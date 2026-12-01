@@ -1,0 +1,139 @@
+import os
+import time
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from tandem import progress, sender
+from tandem.config import Settings
+
+SETTINGS = Settings(token="token-1", email="user@example.com", upload=False, debug=False, limit=20000, images=True)
+
+
+@pytest.fixture
+def gateway(data, monkeypatch):
+    state = SimpleNamespace(events=[], paths=[], status=200)
+
+    def request(method, path, token="", body=None, timeout=5, client=""):
+        state.paths.append(path)
+        if path == "/v1/events" and state.status == 200:
+            state.events.extend(event["event_id"] for event in body["events"])
+        return state.status, {}, ""
+
+    monkeypatch.setattr(sender, "request", request)
+    return state
+
+
+@pytest.fixture
+def uploads(upstream, monkeypatch):
+    from tandem import content
+
+    calls = []
+    monkeypatch.setattr(content, "send", lambda session, transcript, final, log: calls.append((session, final)))
+    return calls
+
+
+@pytest.fixture
+def flow(stats, gateway, uploads):
+    from tandem import flow
+
+    return flow
+
+
+def test_stop_sends_closed_turns(flow, gateway, uploads, transcript, log):
+    path = transcript(1, 2)
+    assert flow.track("session-a", path, SETTINGS, log) == 1
+    assert gateway.events == ["session-a:1"]
+    record = progress.read("session-a")
+    assert (record["queue"], record["ended"]) == ([], False)
+    assert uploads == []
+
+
+def test_failed_delivery_is_retried(flow, gateway, uploads, transcript, log):
+    settings = replace(SETTINGS, upload=True)
+    gateway.status = 503
+    path = transcript(1, 2)
+    assert flow.track("session-a", path, settings, log) == 0
+    assert [event["event_id"] for event in progress.read("session-a")["queue"]] == ["session-a:1"]
+    assert uploads == []
+
+    gateway.status = 200
+    transcript(3)
+    assert flow.track("session-a", path, settings, log) == 2
+    assert gateway.events == ["session-a:1", "session-a:2"]
+    assert uploads == [("session-a", False)]
+
+
+def test_halted_token_keeps_the_queue(flow, gateway, uploads, transcript, log):
+    sender.HALT.parent.mkdir(parents=True, exist_ok=True)
+    sender.HALT.write_text(sender.fingerprint("token-1"), encoding="utf-8")
+    path = transcript(1, 2)
+    assert flow.track("session-a", path, replace(SETTINGS, upload=True), log) == 0
+    assert gateway.paths == []
+    assert uploads == []
+    assert len(progress.read("session-a")["queue"]) == 1
+
+
+def test_locked_session_is_skipped(flow, gateway, transcript, log):
+    path = transcript(1, 2)
+    with progress.locked("session-a", 0):
+        assert flow.track("session-a", path, SETTINGS, log, wait=0) == 0
+    assert gateway.paths == []
+
+
+def test_session_end_flushes_everything(flow, gateway, uploads, transcript, log):
+    path = transcript(1)
+    flow.report({"session_id": "session-a", "transcript_path": str(path), "reason": "clear"}, replace(SETTINGS, upload=True), log, True)
+    assert gateway.events[0] == "session-a:1"
+    assert gateway.events[1].startswith("session-a:end:")
+    assert uploads == [("session-a", True)]
+    assert progress.read("session-a")["ended"] is True
+
+
+def test_session_start_finishes_idle_sessions(flow, gateway, uploads, transcript, log, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
+    path = transcript(1)
+    settings = replace(SETTINGS, upload=True)
+    flow.track("session-a", path, settings, log)
+    assert gateway.events == []
+    past = time.time() - 2 * flow.IDLE
+    os.utime(path, (past, past))
+
+    payload = {"session_id": "session-b", "transcript_path": str(path.with_name("session-b.jsonl")), "source": "startup"}
+    flow.start(payload, settings, log)
+    assert gateway.paths[0] == "/v1/config"
+    assert gateway.events[0].startswith("session-b:start:")
+    assert gateway.events[1:] == ["session-a:1"]
+    assert uploads == [("session-a", False), ("session-a", True)]
+    assert progress.read("session-a")["ended"] is True
+
+    flow.start(payload, settings, log)
+    assert uploads == [("session-a", False), ("session-a", True)]
+
+
+def test_session_start_finishes_cut_off_session_ends(flow, gateway, uploads, transcript, log, monkeypatch):
+    from tandem import content
+
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
+    monkeypatch.setattr(content, "WAIT", 0)
+    path = transcript(1)
+    settings = replace(SETTINGS, upload=True)
+    with progress.locked("langfuse", 0):
+        flow.report({"session_id": "session-a", "transcript_path": str(path)}, settings, log, True)
+    record = progress.read("session-a")
+    assert (record["closed"], record["ended"], uploads) == (True, False, [])
+    assert gateway.events[0] == "session-a:1"
+
+    flow.start({"session_id": "session-b"}, settings, log)
+    assert uploads == [("session-a", True)]
+    assert progress.read("session-a")["ended"] is True
+
+
+def test_session_start_skips_active_sessions(flow, gateway, uploads, transcript, log):
+    path = transcript(1)
+    flow.track("session-a", path, SETTINGS, log)
+    flow.start({"session_id": "session-b"}, SETTINGS, log)
+    assert "session-a:1" not in gateway.events

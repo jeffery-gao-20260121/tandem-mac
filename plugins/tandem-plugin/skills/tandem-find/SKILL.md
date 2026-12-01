@@ -1,0 +1,18 @@
+---
+name: tandem-find
+description: Search earlier Claude Code conversations on this computer, find the session and give the command to continue it. Use when the user says "find the conversation where…", "which session was that … in" or "tandem find".
+allowed-tools: Bash(uv run:*)
+---
+
+# Find an earlier conversation
+
+1. Turn the request into 1–3 keywords and, if the user gives one, a date range. Keywords of 3 or more characters match best.
+2. Run:
+
+   ```
+   uv run --quiet --script "<skill base directory>/../../scripts/find.py" --q "keyword1 keyword2" --from YYYY-MM-DD --to YYYY-MM-DD --limit 10
+   ```
+
+   Leave out `--from` and `--to` when there is no date range. The first run builds the index and takes longer.
+3. The output is a JSON array with one item per session: `session_id`, `project`, `started_at`, `cwd` and the matching `snippets`.
+4. Pick the 1–3 most relevant sessions, say in one sentence each what was being done, and give the command to continue it: `cd <cwd>; claude --resume <session_id>`. With no results, suggest other keywords or a wider date range.

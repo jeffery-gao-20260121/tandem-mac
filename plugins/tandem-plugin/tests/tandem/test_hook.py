@@ -1,0 +1,70 @@
+import io
+import json
+import logging
+import os
+from unittest import mock
+
+import pytest
+
+import tandem_hook
+from tandem import config
+
+
+@pytest.fixture
+def quiet():
+    yield
+    base = logging.getLogger("tandem")
+    for handler in list(base.handlers):
+        base.removeHandler(handler)
+        handler.close()
+
+
+def test_internal_runs_do_nothing(monkeypatch):
+    monkeypatch.setenv("TANDEM_INTERNAL", "1")
+    assert tandem_hook.main(["stop"]) == 0
+
+
+def test_without_a_token_the_hook_stays_silent(data, monkeypatch):
+    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", raising=False)
+    with mock.patch.dict(os.environ):
+        assert tandem_hook.main(["stop"]) == 0
+        assert os.environ.get("LANGFUSE_BASE_URL") != config.GATEWAY + "/lf"
+    assert not data.exists()
+
+
+def test_payload_is_read_as_utf8(data, upstream, monkeypatch, quiet):
+    from tandem import flow, log
+
+    seen = []
+    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    monkeypatch.setattr(log, "DATA", data)
+    monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: seen.append((command, payload)))
+    payload = {"session_id": "session-a", "transcript_path": "C:/Users/Zoë/.claude/projects/work/session-a.jsonl"}
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(raw), encoding="cp1252"))
+    with mock.patch.dict(os.environ):
+        assert tandem_hook.main(["stop"]) == 0
+    assert seen == [("stop", payload)]
+
+
+def test_prepare_points_the_upstream_hook_at_the_gateway(data):
+    settings = config.Settings(token="token-1", email="user@example.com", upload=True, debug=False, limit=5000, images=False)
+    with mock.patch.dict(os.environ, {"CC_LANGFUSE_PARENT_TRACE_ID": "a" * 32, "CC_LANGFUSE_CAPTURE_SKILL_CONTENT": "true"}):
+        tandem_hook.prepare(settings)
+        assert os.environ["LANGFUSE_BASE_URL"] == config.GATEWAY + "/lf"
+        assert (os.environ["LANGFUSE_PUBLIC_KEY"], os.environ["LANGFUSE_SECRET_KEY"]) == ("tandem", "token-1")
+        assert os.environ["LANGFUSE_USER_ID"] == "user@example.com"
+        assert os.environ["CC_LANGFUSE_MAX_CHARS"] == "5000"
+        assert (os.environ["CC_LANGFUSE_CAPTURE_IMAGES"], os.environ["LANGFUSE_MEDIA_UPLOAD_ENABLED"]) == ("false", "false")
+        assert os.environ["CC_LANGFUSE_CAPTURE_SKILL_CONTENT"] == "false"
+        assert os.environ["CC_LANGFUSE_STATE_DIR"] == str(data / "langfuse")
+        assert "CC_LANGFUSE_PARENT_TRACE_ID" not in os.environ
+
+
+def test_parse_tolerates_bad_input():
+    assert tandem_hook.parse("") == {}
+    assert tandem_hook.parse("[1]") == {}
+    assert tandem_hook.parse("{broken") == {}
+    assert tandem_hook.parse('{"session_id": "session-a"}') == {"session_id": "session-a"}

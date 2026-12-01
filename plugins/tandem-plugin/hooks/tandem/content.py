@@ -1,0 +1,57 @@
+import json
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import langfuse_hook as upstream
+
+from tandem import progress
+
+LIMIT = 60
+WAIT = 30.0
+
+
+def sync(session: str, transcript: Path, state: upstream.SessionState, upload: bool, final: bool, log: logging.LoggerAdapter) -> bool:
+    with progress.locked("langfuse", WAIT) as acquired:
+        if not acquired:
+            log.info("content busy, skipped")
+            return False
+        if upload:
+            send(session, transcript, final, log)
+        else:
+            skip(session, transcript, state)
+        return True
+
+
+def send(session: str, transcript: Path, final: bool, log: logging.LoggerAdapter) -> None:
+    payload = {"session_id": session, "transcript_path": str(transcript), "hook_event_name": "SessionEnd" if final else "Stop"}
+    try:
+        result = subprocess.run(
+            [sys.executable, upstream.__file__],
+            input=json.dumps(payload),
+            text=True,
+            env={**os.environ, "CC_LANGFUSE_TRACE_SEED": session, "PYTHONUTF8": "1"},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=LIMIT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        log.info("content failed=%s", type(error).__name__)
+        return
+    log.info("content exit=%d final=%s", result.returncode, final)
+
+
+def skip(session: str, transcript: Path, state: upstream.SessionState) -> None:
+    key = upstream.get_session_state_key(session, str(transcript))
+    position = upstream.SessionState(
+        offset=state.offset,
+        buffer=state.buffer,
+        turn_count=state.turn_count,
+        turn_numbers=dict(state.turn_numbers),
+    )
+    states = upstream.load_hook_state()
+    if upstream.get_session_state(states, key).offset < position.offset:
+        upstream.save_session_state(states, key, position)

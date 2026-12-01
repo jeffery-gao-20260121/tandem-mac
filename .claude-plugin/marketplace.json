@@ -1,0 +1,12 @@
+{
+  "name": "mspbots",
+  "description": "MSPbots plugins for Claude Code",
+  "owner": { "name": "MSPbots" },
+  "plugins": [
+    {
+      "name": "tandem-plugin",
+      "source": "./plugins/tandem-plugin",
+      "description": "Claude Code usage stats, conversation traces and local commands for Tandem"
+    }
+  ]
+}

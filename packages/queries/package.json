@@ -1,0 +1,19 @@
+{
+  "name": "@tandem/queries",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tandem/models": "workspace:*",
+    "@tanstack/vue-query": "^5.108.4",
+    "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "typescript": "~7.0.2"
+  }
+}

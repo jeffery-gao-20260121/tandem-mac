@@ -1,0 +1,10 @@
+import { h } from 'vue'
+import { createFileRoute } from '@tanstack/vue-router'
+
+export const Route = createFileRoute('/_shell/admin/namespaces/')({
+  component: RouteComponent,
+})
+
+function RouteComponent() {
+  return h('div', {}, 'Hello "/_shell/admin/namespaces/"!')
+}

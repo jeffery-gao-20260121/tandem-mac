@@ -1,0 +1,14 @@
+{
+  "name": "tandem",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "dev": "pnpm --filter @tandem/web dev",
+    "build": "pnpm --filter @tandem/web build",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "typescript": "~7.0.2"
+  }
+}

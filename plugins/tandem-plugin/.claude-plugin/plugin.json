@@ -1,0 +1,33 @@
+{
+  "name": "tandem-plugin",
+  "displayName": "Tandem",
+  "version": "0.1.0",
+  "description": "Claude Code usage stats, conversation traces and local commands for Tandem. Forked from the Langfuse Claude Code observability plugin.",
+  "author": { "name": "MSPbots" },
+  "license": "MIT",
+  "userConfig": {
+    "TANDEM_TOKEN": {
+      "type": "string",
+      "title": "Personal token",
+      "description": "Written by /tandem-login",
+      "sensitive": true
+    },
+    "TANDEM_EMAIL": {
+      "type": "string",
+      "title": "Email",
+      "description": "Written by /tandem-login"
+    },
+    "CONTENT_UPLOAD": {
+      "type": "boolean",
+      "title": "Upload conversations",
+      "description": "Turn off to upload usage stats only",
+      "default": true
+    },
+    "TANDEM_DEBUG": {
+      "type": "boolean",
+      "title": "Debug logging",
+      "description": "Write verbose logs for troubleshooting",
+      "default": false
+    }
+  }
+}

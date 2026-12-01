@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="850" viewBox="0 0 1600 850" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .t{font-size:15px;font-weight:600;fill:#0f172a}
+      .s{font-size:12.5px;fill:#475569}
+      .box{fill:#ffffff;stroke:#cbd5e1;stroke-width:1}
+      .lt{font-size:16px;font-weight:700;fill:#ffffff}
+      .ls{font-size:12px;fill:#ffffff;fill-opacity:.85}
+      .chip{fill:#f8fafc;stroke:#94a3b8;stroke-width:1}
+      .ct{font-size:13px;fill:#0f172a;font-family:Consolas,'Microsoft YaHei',monospace}
+      .ph{font-size:16px;font-weight:700;fill:#ffffff}
+      .it{font-size:14px;font-weight:600;fill:#0f172a}
+      .is{font-size:12px;fill:#475569}
+      .note{font-size:12.5px;fill:#64748b}
+      .flow{stroke:#64748b;stroke-width:1.5;fill:none}
+      .gap{fill:#94a3b8}
+    </style>
+  </defs>
+
+  <rect width="1600" height="850" fill="#ffffff"/>
+  <text x="40" y="58" font-size="28" font-weight="700" fill="#0f172a">总体架构 · Claude Code 使用统计与报表</text>
+  <text x="40" y="88" font-size="14" fill="#64748b">统计通道：白名单字段 → 统计库　　内容通道：完整对话 trace → 私有 Langfuse，可一键关闭　　报表只读统计库</text>
+
+  <!-- 展示层 -->
+  <rect x="40" y="110" width="1250" height="84" rx="10" fill="#eff6ff"/>
+  <rect x="40" y="110" width="146" height="84" rx="10" fill="#1d4ed8"/>
+  <text x="113" y="150" text-anchor="middle" class="lt">展示层</text>
+  <text x="113" y="168" text-anchor="middle" class="ls">web · 报表网站</text>
+  <rect x="200" y="124" width="204" height="56" rx="8" class="box"/>
+  <text x="302" y="148" text-anchor="middle" class="t">我的报表</text>
+  <text x="302" y="168" text-anchor="middle" class="s">会话 · 轮数 · token · 估算费用</text>
+  <rect x="418" y="124" width="204" height="56" rx="8" class="box"/>
+  <text x="520" y="148" text-anchor="middle" class="t">我的插件</text>
+  <text x="520" y="168" text-anchor="middle" class="s">安装码 · 设备 · 删除申请</text>
+  <rect x="636" y="124" width="204" height="56" rx="8" class="box"/>
+  <text x="738" y="148" text-anchor="middle" class="t">收到的周报</text>
+  <text x="738" y="168" text-anchor="middle" class="s">员工确认后分享给经理</text>
+  <rect x="854" y="124" width="204" height="56" rx="8" class="box"/>
+  <text x="956" y="148" text-anchor="middle" class="t">管理层报表</text>
+  <text x="956" y="168" text-anchor="middle" class="s">总览 · 按人 · 按部门 · 名单</text>
+  <rect x="1072" y="124" width="204" height="56" rx="8" class="box"/>
+  <text x="1174" y="148" text-anchor="middle" class="t">管理后台</text>
+  <text x="1174" y="168" text-anchor="middle" class="s">名单 · 令牌 · 开关 · 对话 · 审计</text>
+
+  <path d="M565,199 L581,199 L573,211 z" class="gap"/>
+  <text x="592" y="210" class="note">/api/* · 登录会话（Microsoft 账号）</text>
+
+  <!-- 服务层 -->
+  <rect x="40" y="216" width="920" height="104" rx="10" fill="#f0fdfa"/>
+  <rect x="40" y="216" width="146" height="104" rx="10" fill="#0f766e"/>
+  <text x="113" y="264" text-anchor="middle" class="lt">服务层</text>
+  <text x="113" y="282" text-anchor="middle" class="ls">api 的业务逻辑</text>
+  <rect x="200" y="226" width="140" height="84" rx="8" class="box"/>
+  <text x="270" y="252" text-anchor="middle" class="t">入库</text>
+  <text x="270" y="274" text-anchor="middle" class="s">去重 · 汇总会话</text>
+  <text x="270" y="294" text-anchor="middle" class="s">估算费用</text>
+  <rect x="351.5" y="226" width="140" height="84" rx="8" class="box"/>
+  <text x="421.5" y="252" text-anchor="middle" class="t">统计口径</text>
+  <text x="421.5" y="274" text-anchor="middle" class="s">报表查询</text>
+  <text x="421.5" y="294" text-anchor="middle" class="s">按角色授权</text>
+  <rect x="503" y="226" width="140" height="84" rx="8" class="box"/>
+  <text x="573" y="252" text-anchor="middle" class="t">人员 · 令牌 · 开关</text>
+  <text x="573" y="274" text-anchor="middle" class="s">名单 · 角色现查</text>
+  <text x="573" y="294" text-anchor="middle" class="s">安装码 · 内容开关</text>
+  <rect x="654.5" y="226" width="140" height="84" rx="8" class="box"/>
+  <text x="724.5" y="252" text-anchor="middle" class="t">分享和删除</text>
+  <text x="724.5" y="274" text-anchor="middle" class="s">周报分享</text>
+  <text x="724.5" y="294" text-anchor="middle" class="s">删除申请 · 审计</text>
+  <rect x="806" y="226" width="140" height="84" rx="8" class="box"/>
+  <text x="876" y="252" text-anchor="middle" class="t">定时任务</text>
+  <text x="876" y="274" text-anchor="middle" class="s">清理 · 沉默检测</text>
+  <text x="876" y="294" text-anchor="middle" class="s">对账（可选）</text>
+
+  <path d="M565,339 L581,339 L573,327 z" class="gap"/>
+  <text x="592" y="338" class="note">统计事件交给服务层入库</text>
+
+  <!-- 接入层 -->
+  <rect x="40" y="346" width="920" height="150" rx="10" fill="#eef2ff"/>
+  <rect x="40" y="346" width="146" height="150" rx="10" fill="#4338ca"/>
+  <text x="113" y="416" text-anchor="middle" class="lt">接入层</text>
+  <text x="113" y="434" text-anchor="middle" class="ls">caddy + api 网关</text>
+  <rect x="200" y="356" width="170" height="130" rx="8" class="box"/>
+  <text x="285" y="386" text-anchor="middle" class="t">caddy</text>
+  <text x="285" y="410" text-anchor="middle" class="s">TLS · 压缩 · 10 MB 上限</text>
+  <text x="285" y="430" text-anchor="middle" class="s">web 的静态文件</text>
+  <text x="285" y="450" text-anchor="middle" class="s">接口转给 api</text>
+  <line x1="370" y1="421" x2="398" y2="421" class="flow" marker-end="url(#arrow)"/>
+  <rect x="400" y="356" width="532" height="130" rx="8" class="box"/>
+  <text x="666" y="382" text-anchor="middle" class="t">api · 接收网关</text>
+  <text x="666" y="404" text-anchor="middle" class="s">个人令牌鉴权 · 限流 · 字段校验 · 下发开关</text>
+  <rect x="482.5" y="416" width="92" height="24" rx="12" class="chip"/>
+  <text x="528.5" y="433" text-anchor="middle" class="ct">/v1/events</text>
+  <rect x="584.5" y="416" width="92" height="24" rx="12" class="chip"/>
+  <text x="630.5" y="433" text-anchor="middle" class="ct">/v1/config</text>
+  <rect x="686.5" y="416" width="163" height="24" rx="12" class="chip"/>
+  <text x="768" y="433" text-anchor="middle" class="ct">/v1/install/exchange</text>
+  <rect x="562" y="450" width="142" height="24" rx="12" class="chip"/>
+  <text x="633" y="467" text-anchor="middle" class="ct">/v1/weekly-shares</text>
+  <rect x="714" y="450" width="56" height="24" rx="12" class="chip"/>
+  <text x="742" y="467" text-anchor="middle" class="ct">/lf/*</text>
+
+  <path d="M565,515 L581,515 L573,503 z" class="gap"/>
+  <text x="592" y="514" class="note">HTTPS · 个人令牌</text>
+
+  <!-- 端侧层 -->
+  <rect x="40" y="522" width="920" height="150" rx="10" fill="#f1f5f9"/>
+  <rect x="40" y="522" width="146" height="150" rx="10" fill="#475569"/>
+  <text x="113" y="592" text-anchor="middle" class="lt">端侧层</text>
+  <text x="113" y="610" text-anchor="middle" class="ls">员工电脑 · Windows</text>
+  <rect x="200" y="532" width="170" height="130" rx="8" class="box"/>
+  <text x="285" y="574" text-anchor="middle" class="t">Claude Code</text>
+  <text x="285" y="597" text-anchor="middle" class="s">命令行 · IDE 插件</text>
+  <text x="285" y="617" text-anchor="middle" class="s">Desktop 的 Code 模式</text>
+  <text x="285" y="637" text-anchor="middle" class="s">claude.ai 组织插件安装</text>
+  <line x1="370" y1="597" x2="398" y2="597" class="flow" marker-end="url(#arrow)"/>
+  <rect x="400" y="532" width="546" height="130" rx="8" class="box"/>
+  <text x="673" y="556" text-anchor="middle" class="t">插件 tandem-plugin</text>
+  <text x="673" y="578" text-anchor="middle" class="s">读取对话记录 → 统计事件、对话 trace · 断点续传</text>
+  <text x="418" y="607" class="is">hook</text>
+  <rect x="482" y="590" width="106" height="24" rx="12" class="chip"/>
+  <text x="535" y="607" text-anchor="middle" class="ct">SessionStart</text>
+  <rect x="598" y="590" width="52" height="24" rx="12" class="chip"/>
+  <text x="624" y="607" text-anchor="middle" class="ct">Stop</text>
+  <rect x="660" y="590" width="92" height="24" rx="12" class="chip"/>
+  <text x="706" y="607" text-anchor="middle" class="ct">SessionEnd</text>
+  <text x="418" y="641" class="is">本机命令</text>
+  <rect x="482" y="624" width="120" height="24" rx="12" class="chip"/>
+  <text x="542" y="641" text-anchor="middle" class="ct">/tandem-weekly</text>
+  <rect x="612" y="624" width="106" height="24" rx="12" class="chip"/>
+  <text x="665" y="641" text-anchor="middle" class="ct">/tandem-find</text>
+  <rect x="728" y="624" width="114" height="24" rx="12" class="chip"/>
+  <text x="785" y="641" text-anchor="middle" class="ct">/tandem-login</text>
+
+  <!-- 数据层 -->
+  <rect x="976" y="216" width="314" height="456" rx="10" fill="#fff7ed"/>
+  <rect x="976" y="216" width="314" height="36" rx="10" fill="#9a3412"/>
+  <rect x="976" y="242" width="314" height="10" fill="#9a3412"/>
+  <text x="1133" y="240" text-anchor="middle" class="ph">数据层</text>
+  <rect x="990" y="262" width="286" height="72" rx="8" class="box"/>
+  <text x="1133" y="286" text-anchor="middle" class="t">统计库 · Postgres 16</text>
+  <text x="1133" y="306" text-anchor="middle" class="s">统计和管理数据，报表只读这里</text>
+  <text x="1133" y="324" text-anchor="middle" class="s">明细保留 2 年</text>
+  <line x1="946" y1="290" x2="988" y2="290" class="flow" marker-end="url(#arrow)"/>
+  <path d="M946,306 L966,306 L966,398 L988,398" class="flow" marker-end="url(#arrow)"/>
+  <rect x="990" y="376" width="286" height="90" rx="8" class="box"/>
+  <text x="1133" y="402" text-anchor="middle" class="t">私有 Langfuse · SRE 维护</text>
+  <text x="1133" y="424" text-anchor="middle" class="s">api 转发 /lf/* 写入 · 读取给管理员看</text>
+  <text x="1133" y="444" text-anchor="middle" class="s">对话 trace，保留 90 天</text>
+  <line x1="932" y1="421" x2="988" y2="421" class="flow" marker-end="url(#arrow)"/>
+  <rect x="990" y="552" width="286" height="90" rx="8" class="box"/>
+  <text x="1133" y="578" text-anchor="middle" class="t">员工电脑 · 插件数据目录</text>
+  <text x="1133" y="600" text-anchor="middle" class="s">发送进度 · 开关缓存</text>
+  <text x="1133" y="620" text-anchor="middle" class="s">搜索索引 · 日志</text>
+  <line x1="946" y1="597" x2="988" y2="597" class="flow" marker-end="url(#arrow)"/>
+
+  <!-- 基础设施层 -->
+  <rect x="40" y="698" width="1250" height="84" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="40" y="698" width="146" height="84" rx="10" fill="#334155"/>
+  <text x="113" y="738" text-anchor="middle" class="lt">基础设施层</text>
+  <text x="113" y="756" text-anchor="middle" class="ls">单台云主机</text>
+  <rect x="200" y="712" width="204" height="56" rx="8" class="box"/>
+  <text x="302" y="736" text-anchor="middle" class="t">云主机</text>
+  <text x="302" y="756" text-anchor="middle" class="s">4 核 16 GB · Ubuntu 24.04</text>
+  <rect x="418" y="712" width="204" height="56" rx="8" class="box"/>
+  <text x="520" y="736" text-anchor="middle" class="t">Docker Compose</text>
+  <text x="520" y="756" text-anchor="middle" class="s">caddy · api · cron · db</text>
+  <rect x="636" y="712" width="204" height="56" rx="8" class="box"/>
+  <text x="738" y="736" text-anchor="middle" class="t">证书和密钥</text>
+  <text x="738" y="756" text-anchor="middle" class="s">Caddy 自动证书 · .env</text>
+  <rect x="854" y="712" width="204" height="56" rx="8" class="box"/>
+  <text x="956" y="736" text-anchor="middle" class="t">CI/CD</text>
+  <text x="956" y="756" text-anchor="middle" class="s">api 镜像 · web · 插件 tag</text>
+  <rect x="1072" y="712" width="204" height="56" rx="8" class="box"/>
+  <text x="1174" y="736" text-anchor="middle" class="t">监控和备份</text>
+  <text x="1174" y="756" text-anchor="middle" class="s">Uptime Kuma · 每天备份</text>
+
+  <!-- 安全与隐私 -->
+  <rect x="1306" y="110" width="254" height="672" rx="10" fill="#fff1f2" stroke="#fecdd3"/>
+  <rect x="1306" y="110" width="254" height="36" rx="10" fill="#9f1239"/>
+  <rect x="1306" y="136" width="254" height="10" fill="#9f1239"/>
+  <text x="1433" y="134" text-anchor="middle" class="ph">安全与隐私 · 贯穿各层</text>
+  <text x="1326" y="180" class="it">数据分级</text>
+  <text x="1326" y="200" class="is">秘密 · 机密 · 内部 · 个人</text>
+  <line x1="1320" y1="216" x2="1546" y2="216" stroke="#fecdd3"/>
+  <text x="1326" y="244" class="it">两条通道</text>
+  <text x="1326" y="264" class="is">统计只含白名单字段 · 内容可关闭</text>
+  <line x1="1320" y1="280" x2="1546" y2="280" stroke="#fecdd3"/>
+  <text x="1326" y="308" class="it">日志</text>
+  <text x="1326" y="328" class="is">不记请求体、对话内容和令牌</text>
+  <line x1="1320" y1="344" x2="1546" y2="344" stroke="#fecdd3"/>
+  <text x="1326" y="372" class="it">个人令牌</text>
+  <text x="1326" y="392" class="is">只能写 · 只存哈希 · 可吊销</text>
+  <line x1="1320" y1="408" x2="1546" y2="408" stroke="#fecdd3"/>
+  <text x="1326" y="436" class="it">密钥不下发</text>
+  <text x="1326" y="456" class="is">Langfuse 项目密钥只在 api</text>
+  <line x1="1320" y1="472" x2="1546" y2="472" stroke="#fecdd3"/>
+  <text x="1326" y="500" class="it">访问控制</text>
+  <text x="1326" y="520" class="is">按名单角色授权 · 对话只给管理员看</text>
+  <line x1="1320" y1="536" x2="1546" y2="536" stroke="#fecdd3"/>
+  <text x="1326" y="564" class="it">审计</text>
+  <text x="1326" y="584" class="is">管理操作和导出只增不改</text>
+  <line x1="1320" y1="600" x2="1546" y2="600" stroke="#fecdd3"/>
+  <text x="1326" y="628" class="it">告知与同意</text>
+  <text x="1326" y="648" class="is">安装前告知 · 国内员工书面同意</text>
+  <line x1="1320" y1="664" x2="1546" y2="664" stroke="#fecdd3"/>
+  <text x="1326" y="692" class="it">保留和删除</text>
+  <text x="1326" y="712" class="is">统计 2 年 · 对话 90 天 · 可申请删除</text>
+  <line x1="1320" y1="728" x2="1546" y2="728" stroke="#fecdd3"/>
+  <text x="1326" y="756" class="it">回退</text>
+  <text x="1326" y="772" class="is">关闭内容通道，对话不离开电脑</text>
+
+  <text x="40" y="818" class="note">箭头是数据流向。员工电脑只连 Tandem 的域名，不直接连 Langfuse；api 挂了不影响使用，恢复后插件从断点补发。</text>
+</svg>

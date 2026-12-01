@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#   "langfuse>=4.7,<5",
+# ]
+# ///
+import json
+import os
+import sys
+
+from tandem import config
+
+PARENTS = ("CC_LANGFUSE_TRACEPARENT", "CC_LANGFUSE_PARENT_TRACE_ID", "CC_LANGFUSE_PARENT_SPAN_ID")
+
+
+def prepare(settings: config.Settings) -> None:
+    for name in PARENTS:
+        os.environ.pop(name, None)
+    os.environ.update(
+        LANGFUSE_BASE_URL=f"{config.GATEWAY}/lf",
+        LANGFUSE_PUBLIC_KEY="tandem",
+        LANGFUSE_SECRET_KEY=settings.token,
+        LANGFUSE_USER_ID=settings.email,
+        CC_LANGFUSE_MAX_CHARS=str(settings.limit),
+        CC_LANGFUSE_CAPTURE_IMAGES="true" if settings.images else "false",
+        LANGFUSE_MEDIA_UPLOAD_ENABLED="true" if settings.images else "false",
+        CC_LANGFUSE_CAPTURE_SKILL_CONTENT="false",
+        CC_LANGFUSE_STATE_DIR=str(config.DATA / "langfuse"),
+        CC_LANGFUSE_DEBUG="true" if settings.debug else "false",
+    )
+
+
+def parse(raw: str) -> dict:
+    try:
+        value = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def main(arguments: list[str]) -> int:
+    if os.environ.get("TANDEM_INTERNAL") == "1":
+        return 0
+    command = arguments[0] if arguments else ""
+    settings = config.load()
+    if not settings.token and command != "--selftest":
+        return 0
+    prepare(settings)
+    from tandem import flow, log
+
+    if command == "--selftest":
+        return flow.selftest(settings)
+    payload = parse(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    logger = log.logger(command, str(payload.get("session_id") or ""), settings.debug)
+    try:
+        flow.handle(command, payload, settings, logger)
+    except Exception:
+        logger.exception("hook failed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
