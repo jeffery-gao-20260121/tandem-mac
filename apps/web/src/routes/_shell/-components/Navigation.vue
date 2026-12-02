@@ -114,7 +114,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>
-    <SidebarFooter class="p-3 [@media(max-height:760px)]:hidden">
+    <SidebarFooter class="p-3">
       <div class="space-y-2.5 rounded-xl bg-muted p-3">
         <div class="flex items-center gap-2">
           <span class="grid size-6 shrink-0 place-items-center rounded-md bg-background text-good shadow-xs" aria-hidden="true">

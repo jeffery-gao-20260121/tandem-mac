@@ -9,9 +9,9 @@ import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Health from '../../../components/Health.vue'
-import Scope from '../../../components/Scope.vue'
-import { scope, useNamespaces } from '../../../namespaces'
+import { Health, Scope } from '../../../components'
+import { useNamespaces } from '../../../composables'
+import { scope } from '../../../utils'
 
 interface Entry {
   name: string

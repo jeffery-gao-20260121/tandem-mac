@@ -29,8 +29,7 @@ import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Range from '../../../components/Range.vue'
-import Scope from '../../../components/Scope.vue'
+import { Range, Scope } from '../../../components'
 
 const route = getRouteApi('/_shell/org/')
 const search = route.useSearch()

@@ -2,8 +2,13 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@tandem/shadcn/*": ["./src/*"]
+      "@tandem/shadcn/*": [
+        "./*"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.vue"]
+  "include": [
+    "**/*.ts",
+    "**/*.vue"
+  ]
 }

@@ -8,8 +8,9 @@ import { Input } from '@tandem/shadcn/components/input'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Scope from '../../../components/Scope.vue'
-import { grants, scope, useNamespaces } from '../../../namespaces'
+import { Scope } from '../../../components'
+import { useNamespaces } from '../../../composables'
+import { grants, scope } from '../../../utils'
 
 interface Member {
   name: string

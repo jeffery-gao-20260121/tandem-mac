@@ -7,7 +7,7 @@ Tandem 的展示层，只负责界面：员工、经理、管理层、管理员�
 | 依赖 | 用途 |
 |---|---|
 | api 的 `/api/*` | 全部数据；未登录时跳转到 api 提供的 Microsoft 登录 |
-| 工作区的包 | components、composables、i18n、models、shadcn，分工见 [AGENTS.md](../../AGENTS.md#目录结构) |
+| 工作区的包 | common、components、composables、i18n、models、shadcn，分工见 [AGENTS.md](../../AGENTS.md#目录结构)；models 里的 `api` 从 api 的契约生成 |
 
 主要的库：Vue 3.5、Vite 8、TanStack Router（文件路由、按路由分包、开发工具）、TanStack Table、shadcn-vue（reka-ui）、Tailwind CSS 4、tailwind-scrollbar、vue-i18n 11、Unovis、Lucide。
 
@@ -17,12 +17,15 @@ Tandem 的展示层，只负责界面：员工、经理、管理层、管理员�
 
 ```
 index.html
-vite.config.ts               插件：Tailwind、TanStack Router（文件路由、自动分包）、Vue；包的源码别名
+vite.config.ts               插件：Tailwind、TanStack Router（文件路由、自动分包）、Vue
 src/
-├── main.ts                  创建路由和 i18n，挂载应用；声明 staticData 的类型
+├── main.ts                  创建应用：装上 i18n，挂载
+├── router.ts                创建路由，注册路由和 staticData 的类型
 ├── styles.css               Tailwind、主题、全局滚动条（细、悬停时显示）
 ├── routeTree.gen.ts         路由树，由 TanStack Router 插件生成
 ├── components/              跨区域的应用组件：Logo、时间范围 Range、范围 Scope、用量 Usage、插件状态 Health
+├── composables/             useNamespaces：命名空间的显示名、层级路径、下拉选项和开关值的写法
+├── utils/                   命名空间的示例数据（树、授权、开关）和计算：上下级、人数、生效的授权和开关
 └── routes/
     ├── __root.*             根路由：通知、开发工具、界面语言、404
     ├── pending.*            未开通
@@ -53,5 +56,4 @@ pnpm typecheck     # 所有包的类型检查
 ## 开发
 
 - 页面目前用页面内的示例数据，还没有接 `/api/*`。
-- 新增页面：在 `src/routes/` 对应区域下加 `<路由>.ts` 和 `<路由>.component.vue`，`staticData.title` 写 i18n 键；在 `-components/menu.ts` 加菜单项；在 `packages/i18n` 的两个语言包里加文字。
 - 开发服务器右下角是 TanStack Router 的开发工具，生产构建里不包含。

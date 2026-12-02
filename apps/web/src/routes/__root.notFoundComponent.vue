@@ -3,7 +3,7 @@ import { FileQuestion } from '@lucide/vue'
 import { Button } from '@tandem/shadcn/components/button'
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import Logo from '../components/Logo.vue'
+import { Logo } from '../components'
 
 const { t } = useI18n()
 </script>

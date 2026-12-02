@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "pnpm --filter @tandem/web dev",
     "build": "pnpm --filter @tandem/web build",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "generate": "orval"
   },
   "devDependencies": {
+    "orval": "8.51.0",
     "typescript": "~7.0.2"
   }
 }

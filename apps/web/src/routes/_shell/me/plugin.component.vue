@@ -6,7 +6,7 @@ import { useCopy } from '@tandem/composables'
 import { Button } from '@tandem/shadcn/components/button'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Health from '../../../components/Health.vue'
+import { Health } from '../../../components'
 
 interface Device {
   hint: string

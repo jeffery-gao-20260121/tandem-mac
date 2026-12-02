@@ -3,17 +3,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tandem/common": "workspace:*",
     "@tandem/i18n": "workspace:*",
-    "@tandem/models": "workspace:*",
-    "@tandem/queries": "workspace:*",
-    "@tanstack/vue-query": "^5.108.4",
     "@vueuse/core": "^15.1.0",
     "vue": "^3.5.46",
     "vue-i18n": "^11.4.24",

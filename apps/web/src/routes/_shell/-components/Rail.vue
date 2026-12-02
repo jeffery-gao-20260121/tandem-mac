@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/componen
 import { Link } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Logo from '../../../components/Logo.vue'
+import { Logo } from '../../../components'
 import { areas, useArea } from './menu'
 
 const emit = defineEmits<{ command: [] }>()

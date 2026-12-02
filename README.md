@@ -14,7 +14,6 @@ Tandem 把员工的 Claude Code 使用情况汇总到公司：员工电脑上的
 - [关键决策](#关键决策)
 - [调研结论](#调研结论)：账号类型、全员推广、额度百分比
 - [术语](#术语)
-- [文档约定](#文档约定)
 - [来源](#来源)
 
 ## 范围
@@ -73,7 +72,7 @@ Tandem 把员工的 Claude Code 使用情况汇总到公司：员工电脑上的
 ```
 tandem/
 ├── README.md               项目的总文档（本文）
-├── AGENTS.md               代码约定：目录结构、路由、语言、接口、代码风格
+├── AGENTS.md               规范：编码、文档、目录结构、服务目录结构、路由、国际化、语言、接口、插件
 ├── docs/
 │   ├── layers/             各层的详细设计
 │   └── images/             插图，只放 SVG
@@ -81,25 +80,25 @@ tandem/
 │   ├── web/                报表网站的界面：Vue 3 单页应用
 │   └── api/                插件接口、转发到 Langfuse、网站接口、任务接口：Go
 ├── packages/
-│   ├── models/             zod 模型：领域对象、接口契约、路由的 search 参数
-│   ├── queries/            接口请求和 TanStack Query 查询
-│   ├── common/             与框架无关的工具：权限判断、文件下载
+│   ├── models/             数据模型校验层：从 api 契约生成的类型和 zod 模型；另有手写的路由 search 参数，和 api 还没提供接口的命名空间、授权、开关等模型
+│   ├── queries/            查询层：从 api 契约生成的请求函数和 TanStack Vue Query 的查询、变更
+│   ├── common/             与框架无关的工具：命名空间的前缀判断
 │   ├── i18n/               语言包（中文、英文）和数字、日期格式
-│   ├── composables/        Vue 组合式函数：权限、复制、导出、语言、选项
+│   ├── composables/        Vue 组合式函数：复制、语言、选项
 │   ├── shadcn/             shadcn-vue 基础组件和主题
 │   └── components/         业务组件：页面骨架、图表、筛选、表格
 ├── plugins/
 │   └── tandem-plugin/      Claude Code 插件：fork 自 Langfuse 官方插件，Python 3.12 + uv
 ├── .claude-plugin/
 │   └── marketplace.json    插件市场 mspbots，登记 plugins/ 下的插件，claude.ai 组织插件从这里同步
-├── package.json            工作区脚本：dev、build、typecheck
+├── package.json            工作区脚本：dev、build、typecheck、generate
+├── orval.config.ts         从 api 契约生成 models、queries 的配置
 ├── pnpm-workspace.yaml
-└── tsconfig.base.json      TypeScript 公共配置和各包的路径
+└── tsconfig.base.json      TypeScript 公共配置
 ```
 
 - 包的分工、依赖方向和路由写法见 [AGENTS.md](AGENTS.md)；web 的结构和运行见 [apps/web/README.md](apps/web/README.md)。
-- 包直接导出 TypeScript 源码，不单独构建，应用按路径引用。
-- 网站接口的契约写在 `models` 里，web 按它校验，api 用 Go 实现同样的字段和类型；统计库的表结构是 api 里的 SQL 迁移，查询由 sqlc 生成。api 的结构和运行见 [apps/api/README.md](apps/api/README.md)。
+- 接口契约是 api 的 `docs/openapi.json`，从 api 的代码生成；web 的 `models`、`queries` 用 Orval 从契约生成。统计库的表结构是 api 里的 SQL 迁移，查询由 sqlc 生成。api 的结构和运行见 [apps/api/README.md](apps/api/README.md)。
 - 插件的结构见[端侧层.md](docs/layers/端侧层.md#插件结构)，测试和合并上游见 [plugins/tandem-plugin/README.md](plugins/tandem-plugin/README.md)。claude.ai 组织插件从本仓库的插件市场同步，员工电脑从 claude.ai 拿到插件，不直接访问本仓库。
 
 ### 端到端流程
@@ -169,9 +168,10 @@ tandem/
 | 15 | 不做额度百分比 | 要读取员工本机的登录凭据、调用非公开接口，安全上不可取；Team 席位没有官方渠道 | [额度百分比](#额度百分比) |
 | 16 | 插件只由 claude.ai 组织插件安装，设为 Required | 在 claude.ai 后台设一次就下发到全员，不用动每台电脑；员工首次使用时运行 `/tandem-login` 绑定身份 | [端侧层.md](docs/layers/端侧层.md#组织下发) |
 | 17 | 单机 Docker Compose 部署 | 规模小，部署快 | [基础设施层.md](docs/layers/基础设施层.md) |
-| 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [文档约定](#文档约定) |
+| 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
 | 19 | 人员归属用命名空间表示，参照 skillroute：路径如 `rd/platform`，`*` 表示全部；授权和开关挂在路径前缀上，授权向下继承，开关取最长的匹配前缀 | 层级和叫法都不固定，部门、小组、项目组、地区都能表示；负责人只看自己的范围；某个范围可以单独设报表时区或关内容通道；新增层级或开关不用改表结构 | [服务层.md](docs/layers/服务层.md#命名空间和授权namespaces) |
-| 20 | api 用 Go 实现，按 Go 社区通行的工程结构（`cmd/`、`internal/`）组织；统计库的表结构用 goose 的 SQL 迁移，查询用 sqlc 生成；用 Langfuse 项目的 API key 访问 Langfuse，读对话用 v2 观测接口 | 编译成一个静态二进制，镜像小、启动快；标准库自带 HTTP 服务、反向代理和跨站请求保护，依赖少；表结构只有一份，查询和表对不上时生成代码就会报错；Langfuse v4 起旧的读取接口已弃用 | [apps/api/README.md](apps/api/README.md) |
+| 20 | api 用 Go 实现，按仓库统一的服务目录结构分层；接口用 huma 登记在标准库的 ServeMux 上；统计库的表结构用 goose 的 SQL 迁移，查询用 sqlc 生成；用 Langfuse 项目的 API key 访问 Langfuse，读对话用 v2 观测接口 | 编译成一个静态二进制，镜像小、启动快；标准库自带 HTTP 服务、反向代理和跨站请求保护，huma 从 models 和路由登记生成契约；表结构只有一份，查询和表对不上时生成代码就会报错；Langfuse v4 起旧的读取接口已弃用 | [apps/api/README.md](apps/api/README.md) |
+| 21 | 接口契约只有一份：api 从代码生成 `docs/openapi.json`，web 的 `models`、`queries` 用 Orval（8.51）从契约生成：`models` 是 zod 模型和由它推出的类型，和 api 的 `models` 是同一份数据模型；`queries` 是请求函数和 TanStack Vue Query 的代码 | 前后端的字段和类型不会对不上，接口改了重新生成即可；数据模型和调用接口的代码分开，依赖只有 queries 到 models 一个方向；Orval 不依赖 TypeScript 编译器，能和 TypeScript 7 一起用 | [AGENTS.md](AGENTS.md#目录结构) |
 
 ## 调研结论
 
@@ -233,17 +233,6 @@ api 和报表对两种账号的处理完全一样，人员名单里记一列“�
 | 开关 | 挂在前缀上的服务端设置，取最长的匹配前缀；`*` 上的是默认值 |
 | 估算费用 | token 数 × API 标价 |
 | 沉默 | 以前经常有数据、最近突然没有，可能是插件出了问题 |
-
-## 文档约定
-
-- 文档结构：本文是唯一的总文档，跨层的结论、决策、调研都写在这里；架构每层一份，放在 docs/layers/，只写该层的设计。
-- 文件名：文档除 README.md、AGENTS.md 外一律用中文。层文档与一级标题一致，如 `docs/layers/端侧层.md`；图片与引用处的图题一致，如 `docs/images/总体架构.svg`。
-- 图只放 SVG，统一放在 docs/images/：体积小、可以直接改文字、能看 diff。需要 PNG（PPT、聊天）时从 SVG 临时导出，不入库，例如 `msedge --headless=new --force-device-scale-factor=2 --window-size=1600,850 --screenshot=out.png file:///…/docs/images/总体架构.svg`。
-- 图片用 `<img src="…" alt="图题">` 引用，不用 `![图题](…)`：Markdown 图片语法会把路径里的中文编码成 `%E6…`，有的预览器不解码就找不到文件。
-- 正文用中文；代码标识符、API、参数、命令用英文。
-- 改变设计时先改[关键决策](#关键决策)，再同步对应的层文档。文档只写最终的架构与分层设计：不写实施计划和阶段，不保留被替换的内容和放弃的方案。
-- 官方文档没写清楚、要实测的地方标【需实测】，实测后改写成结论。
-- 涉及外部规范和第三方项目的结论注明版本或日期，如 Claude Code v2.1.273、Langfuse 官方插件 v1.2.2、2026-11-30 查阅。
 
 ## 来源
 

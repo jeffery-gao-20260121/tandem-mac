@@ -9,10 +9,9 @@ import { Input } from '@tandem/shadcn/components/input'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Health from '../../../../components/Health.vue'
-import Range from '../../../../components/Range.vue'
-import Scope from '../../../../components/Scope.vue'
-import { scope, useNamespaces } from '../../../../namespaces'
+import { Health, Range, Scope } from '../../../../components'
+import { useNamespaces } from '../../../../composables'
+import { scope } from '../../../../utils'
 
 interface Member {
   name: string

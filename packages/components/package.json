@@ -3,14 +3,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./index.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
     "@lucide/vue": "^1.84.0",
-    "@tandem/models": "workspace:*",
     "@tandem/shadcn": "workspace:*",
     "@tanstack/vue-table": "^9.3.1",
     "@unovis/ts": "^1.8.1",

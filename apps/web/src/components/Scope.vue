@@ -2,7 +2,7 @@
 import { FolderTree } from '@lucide/vue'
 import { Choice } from '@tandem/components'
 import { useI18n } from 'vue-i18n'
-import { useNamespaces } from '../namespaces'
+import { useNamespaces } from '../composables'
 
 const model = defineModel<string>({ required: true })
 

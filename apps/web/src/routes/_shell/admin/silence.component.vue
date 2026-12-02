@@ -4,7 +4,7 @@ import { columnHelper, DataTable, Page, Panel, Person, Tag } from '@tandem/compo
 import { Button } from '@tandem/shadcn/components/button'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useNamespaces } from '../../../namespaces'
+import { useNamespaces } from '../../../composables'
 
 interface Silent {
   name: string

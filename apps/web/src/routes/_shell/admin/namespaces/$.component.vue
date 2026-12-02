@@ -12,8 +12,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/componen
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { assignments, children, effective, headcount, tree, useNamespaces } from '../../../../namespaces'
-import { useCrumb } from '../../-components/menu'
+import { useCrumb } from '../../-components'
+import { useNamespaces } from '../../../../composables'
+import { assignments, children, effective, headcount, tree } from '../../../../utils'
 
 const route = getRouteApi('/_shell/admin/namespaces/$')
 const params = route.useParams()

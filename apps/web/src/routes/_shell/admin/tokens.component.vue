@@ -9,7 +9,7 @@ import { Switch } from '@tandem/shadcn/components/switch'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Health from '../../../components/Health.vue'
+import { Health } from '../../../components'
 
 interface Token {
   name: string

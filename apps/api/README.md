@@ -18,31 +18,29 @@ Tandem 的接入层和服务层：插件接口、到 Langfuse 的转发、网站
 | 依赖 | 用途 |
 |---|---|
 | Langfuse（v4） | 用项目的 API key（public key 加 secret key，Basic 认证）访问：读对话用 `GET /api/public/v2/observations`；插件的上报转发到 `/api/public/otel/v1/traces` 和 `/api/public/media` |
-| 统计库（Postgres） | 令牌、人员名单、授权、开关、审计等。表结构是 `internal/database/migrations` 里的 SQL 迁移，api 启动时用 goose 执行；查询写在 `internal/database/queries`，由 sqlc 生成 Go 代码 |
+| 统计库（Postgres） | 令牌、人员名单、授权、开关、审计等。表结构是 `migrations/` 里的 SQL 迁移，api 启动时用 goose 执行；查询写在 `queries/`，由 sqlc 生成 Go 代码 |
 | Microsoft Entra ID | 网站登录：OIDC 授权码流程加 PKCE |
 
-主要的库：标准库 net/http（路由、反向代理、跨站请求保护）和 log/slog、pgx、goose、go-oidc、x/oauth2、gorilla/securecookie、httprate、golang-lru、caarlos0/env；查询代码用 sqlc 生成；测试另用 mockoidc。
+主要的库：huma（接到标准库的 ServeMux 上，登记接口并生成契约）、标准库 net/http（反向代理、跨站请求保护）和 log/slog、cobra、pgx、goose、go-oidc、x/oauth2、gorilla/securecookie、httprate、golang-lru、caarlos0/env；查询代码用 sqlc 生成；测试另用 mockoidc。
 
 ## 代码结构
 
-按 Go 社区通行的结构：`cmd/` 放可执行程序，`internal/` 放不对外暴露的包；一个包一种功能，接口由使用方定义。
+按仓库统一的[服务目录结构](../../AGENTS.md#服务目录结构)：
 
 ```
-cmd/api/              入口：读配置，组装依赖和路由，收到信号后优雅退出
+main.go               命令行：serve 启动服务，openapi 输出契约，health 请求本机的 /healthz（容器健康检查用）
 internal/
-├── config/           环境变量
-├── server/           中间件（请求 ID、访问日志、panic 恢复），JSON 和错误格式
-├── database/         统计库：migrations/ 是 goose 的 SQL 迁移，queries/ 是查询，其余是 sqlc 生成的代码；
-│                     Migrate 在启动时执行迁移；databasetest/ 给集成测试执行迁移、开事务
-├── langfuse/         Langfuse 客户端：API key 认证、观测数据的游标分页、健康检查
-├── gateway/          /lf/* 转发：令牌、路径白名单、内容开关、限流、换认证头
-├── tokens/           个人令牌的校验（缓存 60 秒）和使用记录
-├── policies/         开关，取最长的匹配前缀
-├── namespaces/       人员名单、授权判断、第一个管理员
-├── audit/            审计记录
-├── auth/             Entra 登录和会话
-├── conversations/    读取对话：会话列表、每轮的内容、思考过程
-└── health/           健康检查
+├── api/              huma 登记的接口、处理函数，错误格式，请求 ID、访问日志和 panic 恢复，登录会话，/lf/* 转发
+├── models/           接口的请求、响应和校验规则：健康检查、登录、对话、错误
+├── services/         应用服务：读取对话和审计、登录、令牌校验（缓存 60 秒）和使用记录、开关、名单和授权、健康检查
+├── domain/           人员、令牌、登录过程、Langfuse 的观测，和由 clients 实现的接口
+├── schemas/          sqlc 从迁移和查询生成的代码
+├── repositories/     连接统计库、执行迁移
+├── clients/          Langfuse（API key 认证、观测的游标分页、健康检查）和 Microsoft Entra（OIDC）
+└── app/              读环境变量，组装各层，启动和优雅退出
+migrations/           goose 的 SQL 迁移，编进二进制
+queries/              sqlc 的查询
+docs/openapi.json     接口契约，由 openapi 命令生成
 ```
 
 ## 配置
@@ -63,16 +61,17 @@ internal/
 ## 开发
 
 ```
-go run ./cmd/api
+go run . serve
+go run . openapi > docs/openapi.json
 go test ./...
 golangci-lint run ./...
 sqlc generate
 docker build -t tandem-api .
 ```
 
-- **改表或查询**：表结构只在 `internal/database/migrations` 里改，新加一个编号更大的迁移文件，不改已有的；查询改在 `internal/database/queries`；然后运行 `sqlc generate`，生成的代码一起提交。CI 用 `sqlc diff` 检查生成的代码是否最新。
+- **改表或查询**：迁移在 `migrations/`，查询在 `queries/`，改完运行 `sqlc generate`。迁移和生成代码的规则见 [AGENTS.md](../../AGENTS.md#服务目录结构)。
 - **没装 Go 或 sqlc 时**：用官方镜像，`docker run --rm -v "${PWD}:/src" -w /src golang:1.27-alpine go test ./...`，`docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc generate`。国内网络给 Go 加 `-e GOPROXY=https://goproxy.cn,direct`；构建镜像时加 `--build-arg GOPROXY=https://goproxy.cn,direct`。
-- **数据库集成测试**：tokens、policies、namespaces、audit 的测试要一个空的测试库，用 `TANDEM_TEST_DATABASE_URL` 指定，没有设置就跳过；测试先执行迁移，每个测试都在事务里跑，结束时回滚。
+- **数据库集成测试**：services 里令牌、开关、名单、授权和审计的测试要一个空的测试库，用 `TANDEM_TEST_DATABASE_URL` 指定，没有设置就跳过；测试先执行迁移，每个测试都在事务里跑，结束时回滚。
   - 用本机的 Postgres：新建 `tandem_test` 库，地址写 `postgres://postgres@localhost:5432/tandem_test`。
   - 密码不写进地址，放在 pgpass 文件里（Windows 是 `%APPDATA%\postgresql\pgpass.conf`）；在容器里跑测试时，把它挂载成 `/root/.pgpass`，地址里的主机写 `host.docker.internal`。
-- **契约**：网站接口的入参和出参以 `packages/models` 的 `api` 为准，JSON 字段和类型要和那里的 zod schema 一致。
+- **契约**：`docs/openapi.json` 是接口唯一的契约，改了 `models` 或接口登记后用 `go run . openapi > docs/openapi.json` 重新生成；web 的 `models`、`queries` 再在仓库根目录用 `pnpm generate` 从它生成。

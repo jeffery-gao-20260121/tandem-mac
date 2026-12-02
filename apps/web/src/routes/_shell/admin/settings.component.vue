@@ -9,7 +9,8 @@ import { Switch } from '@tandem/shadcn/components/switch'
 import { useNavigate } from '@tanstack/vue-router'
 import { h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { policies, useNamespaces } from '../../../namespaces'
+import { useNamespaces } from '../../../composables'
+import { policies } from '../../../utils'
 
 type Override = Policy & { prefix: Prefix }
 

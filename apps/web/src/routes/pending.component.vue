@@ -2,7 +2,7 @@
 import { UserRoundX } from '@lucide/vue'
 import { Button } from '@tandem/shadcn/components/button'
 import { useI18n } from 'vue-i18n'
-import Logo from '../components/Logo.vue'
+import { Logo } from '../components'
 
 const { t } = useI18n()
 </script>

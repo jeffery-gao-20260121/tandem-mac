@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@lucide/vue": "^1.84.0",
+    "@tandem/common": "workspace:*",
     "@tandem/components": "workspace:*",
     "@tandem/composables": "workspace:*",
     "@tandem/i18n": "workspace:*",
@@ -25,7 +26,6 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-plugin": "^1.170.0",
-    "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
     "tailwind-scrollbar": "^4.0.2",
     "tailwindcss": "^4.3.5",

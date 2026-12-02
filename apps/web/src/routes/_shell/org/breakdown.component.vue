@@ -9,9 +9,9 @@ import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi, Link, useNavigate } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Range from '../../../components/Range.vue'
-import Scope from '../../../components/Scope.vue'
-import { children, lineage, scope, tree, useNamespaces } from '../../../namespaces'
+import { Range, Scope } from '../../../components'
+import { useNamespaces } from '../../../composables'
+import { children, lineage, scope, tree } from '../../../utils'
 
 interface Usage {
   users: number

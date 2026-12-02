@@ -1,3 +1,4 @@
+import type { MaybeRefOrGetter } from 'vue'
 import {
   BadgeDollarSign,
   BellOff,
@@ -17,11 +18,10 @@ import {
   Trash2,
   Users,
 } from '@lucide/vue'
-import type { MaybeRefOrGetter } from 'vue'
 import { linkOptions, useMatches } from '@tanstack/vue-router'
 import { computed, onScopeDispose, shallowRef, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { children } from '../../../namespaces'
+import { children } from '../../../utils'
 
 const loose = { includeSearch: false }
 

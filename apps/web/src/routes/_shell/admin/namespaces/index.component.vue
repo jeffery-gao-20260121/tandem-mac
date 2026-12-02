@@ -6,7 +6,8 @@ import { Button } from '@tandem/shadcn/components/button'
 import { useNavigate } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { children, grants, headcount, policies, tree, useNamespaces } from '../../../../namespaces'
+import { useNamespaces } from '../../../../composables'
+import { children, grants, headcount, policies, tree } from '../../../../utils'
 
 interface Row {
   prefix: Prefix

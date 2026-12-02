@@ -4,10 +4,9 @@ import { Page, Tag } from '@tandem/components'
 import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
-import Range from '../../../../components/Range.vue'
-import Usage from '../../../../components/Usage.vue'
-import { useNamespaces } from '../../../../namespaces'
-import { useCrumb } from '../../-components/menu'
+import { useCrumb } from '../../-components'
+import { Range, Usage } from '../../../../components'
+import { useNamespaces } from '../../../../composables'
 
 const route = getRouteApi('/_shell/org/people/$email')
 const search = route.useSearch()
