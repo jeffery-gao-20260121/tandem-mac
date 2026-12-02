@@ -21,10 +21,10 @@ const update = (patch: Partial<typeof search.value>) => navigate({ search: (prev
 const { t, d } = useI18n()
 
 const shares: Share[] = [
-  { id: 'a', name: '林晓', from: new Date('2026-11-24T00:00'), to: new Date('2026-11-30T00:00'), time: new Date('2026-11-28T17:40'), color: 'var(--chart-1)' },
-  { id: 'b', name: '王磊', from: new Date('2026-11-24T00:00'), to: new Date('2026-11-30T00:00'), time: new Date('2026-11-28T18:05'), color: 'var(--chart-2)' },
-  { id: 'c', name: '赵雪', from: new Date('2026-11-17T00:00'), to: new Date('2026-11-23T00:00'), time: new Date('2026-11-21T17:12'), color: 'var(--chart-3)' },
-  { id: 'd', name: '刘洋', from: new Date('2026-11-17T00:00'), to: new Date('2026-11-23T00:00'), time: new Date('2026-11-21T16:48'), color: 'var(--chart-4)' },
+  { id: 'a', name: 'Lin Xiao', from: new Date('2026-11-24T00:00'), to: new Date('2026-11-30T00:00'), time: new Date('2026-11-28T17:40'), color: 'var(--chart-1)' },
+  { id: 'b', name: 'Wang Lei', from: new Date('2026-11-24T00:00'), to: new Date('2026-11-30T00:00'), time: new Date('2026-11-28T18:05'), color: 'var(--chart-2)' },
+  { id: 'c', name: 'Zhao Xue', from: new Date('2026-11-17T00:00'), to: new Date('2026-11-23T00:00'), time: new Date('2026-11-21T17:12'), color: 'var(--chart-3)' },
+  { id: 'd', name: 'Liu Yang', from: new Date('2026-11-17T00:00'), to: new Date('2026-11-23T00:00'), time: new Date('2026-11-21T16:48'), color: 'var(--chart-4)' },
 ]
 
 const selected = computed(() => shares.find((share) => share.id === search.value.share) ?? shares[0]!)

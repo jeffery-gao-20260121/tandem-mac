@@ -32,11 +32,11 @@ const { t, d } = useI18n()
 
 const tokens = computed<Token[]>(() =>
   ([
-    { name: '林晓', color: 'var(--chart-1)', hint: '…a3f2', issued: d(new Date('2026-10-21T09:00'), 'day'), seen: t('ago.minute', { n: 12 }), ip: '10.12.8.41', plugin: '0.1.1', client: '2.1.284', status: 'active' },
-    { name: '王磊', color: 'var(--chart-2)', hint: '…9d07', issued: d(new Date('2026-11-27T10:31'), 'day'), seen: t('ago.minute', { n: 8 }), ip: '10.12.14.7', plugin: '0.1.1', client: '2.1.286', status: 'active' },
-    { name: '郑楠', color: 'var(--chart-1)', hint: '…e51c', issued: d(new Date('2026-10-15T09:00'), 'day'), seen: t('ago.day', { n: 6 }), ip: '10.12.3.88', plugin: '0.1.0', client: '2.1.279', status: 'silent' },
-    { name: '方舟', color: 'var(--chart-3)', hint: '…40ab', issued: d(new Date('2026-10-18T09:00'), 'day'), seen: t('ago.day', { n: 5 }), ip: '10.12.22.19', plugin: '0.1.1', client: '2.1.281', status: 'silent' },
-    { name: '钱进', color: 'var(--chart-5)', hint: '…c2f8', issued: d(new Date('2026-10-09T09:00'), 'day'), seen: d(new Date('2026-11-12T09:00'), 'day'), ip: '10.12.5.63', plugin: '0.1.0', client: '2.1.266', status: 'revoked' },
+    { name: 'Lin Xiao', color: 'var(--chart-1)', hint: '…a3f2', issued: d(new Date('2026-10-21T09:00'), 'day'), seen: t('ago.minute', { n: 12 }), ip: '10.12.8.41', plugin: '0.1.1', client: '2.1.284', status: 'active' },
+    { name: 'Wang Lei', color: 'var(--chart-2)', hint: '…9d07', issued: d(new Date('2026-11-27T10:31'), 'day'), seen: t('ago.minute', { n: 8 }), ip: '10.12.14.7', plugin: '0.1.1', client: '2.1.286', status: 'active' },
+    { name: 'Zheng Nan', color: 'var(--chart-1)', hint: '…e51c', issued: d(new Date('2026-10-15T09:00'), 'day'), seen: t('ago.day', { n: 6 }), ip: '10.12.3.88', plugin: '0.1.0', client: '2.1.279', status: 'silent' },
+    { name: 'Fang Zhou', color: 'var(--chart-3)', hint: '…40ab', issued: d(new Date('2026-10-18T09:00'), 'day'), seen: t('ago.day', { n: 5 }), ip: '10.12.22.19', plugin: '0.1.1', client: '2.1.281', status: 'silent' },
+    { name: 'Qian Jin', color: 'var(--chart-5)', hint: '…c2f8', issued: d(new Date('2026-10-09T09:00'), 'day'), seen: d(new Date('2026-11-12T09:00'), 'day'), ip: '10.12.5.63', plugin: '0.1.0', client: '2.1.266', status: 'revoked' },
   ] satisfies Token[]).filter((token) => search.value.revoked || token.status !== 'revoked'),
 )
 

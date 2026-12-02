@@ -14,9 +14,9 @@ import (
 )
 
 type Identity struct {
-	Client string `env:"ID,required"`
-	Secret string `env:"SECRET,required"`
-	Issuer string `env:"ISSUER,required"`
+	Client string
+	Secret string
+	Issuer string
 }
 
 type Entra struct {
@@ -27,7 +27,7 @@ type Entra struct {
 func NewEntra(ctx context.Context, identity Identity, callback string) (*Entra, error) {
 	provider, err := oidc.NewProvider(ctx, identity.Issuer)
 	if err != nil {
-		return nil, fmt.Errorf("读取 %s 的 OIDC 配置失败：%w", identity.Issuer, err)
+		return nil, fmt.Errorf("discover the OIDC configuration of %s: %w", identity.Issuer, err)
 	}
 	return &Entra{
 		oauth: oauth2.Config{
@@ -49,29 +49,29 @@ func (e *Entra) Begin(next string) (domain.Attempt, string) {
 func (e *Entra) Identify(ctx context.Context, code string, a domain.Attempt) (string, error) {
 	token, err := e.oauth.Exchange(ctx, code, oauth2.VerifierOption(a.Verifier))
 	if err != nil {
-		return "", fmt.Errorf("用授权码换令牌失败：%w", err)
+		return "", fmt.Errorf("exchange the authorization code: %w", err)
 	}
 	raw, ok := token.Extra("id_token").(string)
 	if !ok {
-		return "", errors.New("响应里没有 id_token")
+		return "", errors.New("the response has no id_token")
 	}
 	id, err := e.verifier.Verify(ctx, raw)
 	if err != nil {
-		return "", fmt.Errorf("校验 id_token 失败：%w", err)
+		return "", fmt.Errorf("verify the id_token: %w", err)
 	}
 	if id.Nonce != a.Nonce {
-		return "", errors.New("nonce 不一致")
+		return "", errors.New("the nonce does not match")
 	}
 	var claims struct {
 		Email    string `json:"email"`
 		Username string `json:"preferred_username"`
 	}
 	if err := id.Claims(&claims); err != nil {
-		return "", fmt.Errorf("读取 id_token 的声明失败：%w", err)
+		return "", fmt.Errorf("read the id_token claims: %w", err)
 	}
 	email := strings.ToLower(strings.TrimSpace(cmp.Or(claims.Email, claims.Username)))
 	if !strings.Contains(email, "@") {
-		return "", errors.New("id_token 里没有邮箱")
+		return "", errors.New("the id_token has no email")
 	}
 	return email, nil
 }

@@ -31,7 +31,7 @@ type Langfuse struct {
 func NewLangfuse(base, public, secret string, client *http.Client) (*Langfuse, error) {
 	parsed, err := url.Parse(strings.TrimRight(base, "/"))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, fmt.Errorf("无效的 Langfuse 地址：%q", base)
+		return nil, fmt.Errorf("invalid Langfuse URL: %q", base)
 	}
 	return &Langfuse{
 		base:          parsed,
@@ -76,14 +76,14 @@ func (c *Langfuse) Observations(ctx context.Context, q domain.Query) ([]domain.O
 		}
 		rows = append(rows, out.Data...)
 		if len(rows) > ceiling {
-			return nil, errors.New("观测太多，请缩小时间范围")
+			return nil, errors.New("too many observations, narrow the time range")
 		}
 		cursor := out.Meta.Cursor
 		if cursor == "" {
 			return rows, nil
 		}
 		if seen[cursor] {
-			return nil, errors.New("分页游标重复")
+			return nil, errors.New("the pagination cursor repeats")
 		}
 		seen[cursor] = true
 		values.Set("cursor", cursor)
@@ -116,21 +116,21 @@ func (c *Langfuse) get(ctx context.Context, path string, query url.Values, out a
 	target.RawQuery = query.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
-		return fmt.Errorf("请求 Langfuse 失败：%w", err)
+		return fmt.Errorf("request Langfuse: %w", err)
 	}
 	request.Header.Set("Authorization", c.authorization)
 	request.Header.Set("Accept", "application/json")
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("请求 Langfuse 失败：%w", err)
+		return fmt.Errorf("request Langfuse: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
-		return fmt.Errorf("请求 Langfuse 返回 %d：%s", response.StatusCode, strings.TrimSpace(string(detail)))
+		return fmt.Errorf("request to Langfuse returned %d: %s", response.StatusCode, strings.TrimSpace(string(detail)))
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
-		return fmt.Errorf("解析 Langfuse 的 %s 响应失败：%w", path, err)
+		return fmt.Errorf("decode the Langfuse response of %s: %w", path, err)
 	}
 	return nil
 }

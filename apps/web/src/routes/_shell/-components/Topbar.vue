@@ -94,14 +94,14 @@ const personal = areas.find((item) => item.key === 'me')!.pages
           <button type="button" class="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50" :aria-label="t('shell.account')">
             <Avatar class="size-8 border">
               <AvatarFallback class="bg-[#eaf0ff] text-xs font-semibold text-[#1d4ed8]">
-                陈
+                CM
               </AvatarFallback>
             </Avatar>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
           <DropdownMenuLabel class="font-normal">
-            <span class="block font-semibold">陈默</span>
+            <span class="block font-semibold">Chen Mo</span>
             <span class="block text-xs text-muted-foreground">chen.mo@example.com · MSPbots</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />

@@ -12,11 +12,11 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/services"
 )
 
-const description = `Tandem 的网站接口和健康检查。
+const description = `Website API and health check of Tandem.
 
-- 网站接口 /api/* 用登录会话鉴权：/api/auth/callback 写入会话 cookie，有效 8 小时。
-- 错误响应的格式是 {"error": {"code": "…", "message": "…"}}，错误码见接入层.md。
-- 插件的内容转发 /lf/* 原样转给 Langfuse，不在这份契约里。`
+- The website API under /api/* uses the sign-in session: /api/auth/callback sets the session cookie, valid for 8 hours.
+- Errors have the shape {"error": {"code": "…", "message": "…"}}.
+- Plugin content sent to /lf/* is forwarded to Langfuse unchanged and is not part of this contract.`
 
 type Options struct {
 	Services *services.Services
@@ -58,7 +58,7 @@ func New(o Options) *Server {
 	mux.HandleFunc("/", missing)
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		refuse(w, http.StatusForbidden, "forbidden", "拒绝跨站请求")
+		refuse(w, http.StatusForbidden, "forbidden", "Cross-origin request rejected")
 	}))
 	return &Server{API: public, Handler: wrap(guard.Handler(mux), o.Log)}
 }

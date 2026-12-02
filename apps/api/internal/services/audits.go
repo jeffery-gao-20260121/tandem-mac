@@ -14,7 +14,7 @@ func (s *Services) view(ctx context.Context, viewer, target string, detail map[s
 		return err
 	}
 	if err := s.store.Record(ctx, schemas.RecordParams{Actor: viewer, Action: "view", Target: &target, Detail: encoded}); err != nil {
-		return fmt.Errorf("记录审计失败：%w", err)
+		return fmt.Errorf("record the audit entry: %w", err)
 	}
 	return nil
 }

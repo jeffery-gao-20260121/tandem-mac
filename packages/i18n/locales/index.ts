@@ -7,7 +7,4 @@ export const messages = { 'zh-CN': zhCN, 'en-US': enUS }
 
 export type Language = keyof typeof messages
 
-export const languages: Array<{ value: Language; label: string }> = [
-  { value: 'zh-CN', label: '简体中文' },
-  { value: 'en-US', label: 'English' },
-]
+export const languages: Array<{ value: Language; label: string }> = (Object.keys(messages) as Language[]).map((value) => ({ value, label: messages[value].name }))

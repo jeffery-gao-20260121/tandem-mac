@@ -19,7 +19,7 @@ const { t } = useI18n()
           {{ t('auth.pending') }}
         </h1>
         <p class="text-muted-foreground">
-          {{ t('auth.contact', { name: '陈默' }) }}
+          {{ t('auth.contact', { name: 'Chen Mo' }) }}
         </p>
       </div>
       <Button variant="outline" class="w-full">

@@ -1,6 +1,7 @@
 import type { Messages } from './zh-CN'
 
 export const enUS: Messages = {
+  name: 'English',
   shell: {
     navigation: 'Navigation',
     areas: { me: 'Workspace', org: 'Management', admin: 'Admin' },

@@ -43,7 +43,7 @@ const periods = useOptions('period', Lookback.options)
 const conversations: Conversation[] = [
   {
     id: 'a',
-    name: '林晓',
+    name: 'Lin Xiao',
     color: 'var(--chart-1)',
     project: 'billing-api',
     started: new Date('2026-11-30T14:05'),
@@ -68,7 +68,7 @@ const conversations: Conversation[] = [
   },
   {
     id: 'b',
-    name: '赵雪',
+    name: 'Zhao Xue',
     color: 'var(--chart-3)',
     project: 'halo-soc2',
     started: new Date('2026-11-28T11:03'),
@@ -78,7 +78,7 @@ const conversations: Conversation[] = [
   },
   {
     id: 'c',
-    name: '宋雨',
+    name: 'Song Yu',
     color: 'var(--chart-4)',
     project: 'portal-web',
     started: new Date('2026-11-27T16:40'),

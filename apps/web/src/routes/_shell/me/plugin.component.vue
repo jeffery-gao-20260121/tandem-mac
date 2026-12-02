@@ -26,7 +26,7 @@ const steps = computed(() => [t('plugin.run'), t('plugin.paste'), t('plugin.rest
 
 const uploads = computed(() => [
   { title: t('plugin.stats'), detail: t('plugin.statsDetail'), icon: ChartColumn },
-  { title: t('plugin.content'), detail: t('plugin.contentDetail', { name: '陈默' }), icon: MessageSquareText },
+  { title: t('plugin.content'), detail: t('plugin.contentDetail', { name: 'Chen Mo' }), icon: MessageSquareText },
 ])
 
 const devices = computed<Device[]>(() => [
@@ -100,7 +100,7 @@ const columns = column.columns([
           {{ t('plugin.rights') }}
         </p>
         <p class="text-muted-foreground">
-          {{ t('plugin.contact', { name: '陈默' }) }}
+          {{ t('plugin.contact', { name: 'Chen Mo' }) }}
         </p>
       </Panel>
     </Board>

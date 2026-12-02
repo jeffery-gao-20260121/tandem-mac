@@ -5,15 +5,15 @@
         "additionalProperties": false,
         "properties": {
           "input": {
-            "description": "主要入参，超过 300 个字符时截断",
+            "description": "Main input, truncated after 300 characters",
             "type": "string"
           },
           "ok": {
-            "description": "是否成功",
+            "description": "Whether the call succeeded",
             "type": "boolean"
           },
           "tool": {
-            "description": "工具名",
+            "description": "Tool name",
             "type": "string"
           }
         },
@@ -28,33 +28,33 @@
         "additionalProperties": false,
         "properties": {
           "ended": {
-            "description": "最后一轮结束的时间",
+            "description": "End of the last turn",
             "format": "date-time",
             "type": "string"
           },
           "project": {
-            "description": "项目名，没有记录时为 null",
+            "description": "Project name, null when not recorded",
             "type": [
               "string",
               "null"
             ]
           },
           "session": {
-            "description": "会话 ID",
+            "description": "Session ID",
             "type": "string"
           },
           "started": {
-            "description": "第一轮开始的时间",
+            "description": "Start of the first turn",
             "format": "date-time",
             "type": "string"
           },
           "tokens": {
-            "description": "模型调用的 token 数",
+            "description": "Tokens used by model calls",
             "format": "int64",
             "type": "integer"
           },
           "turns": {
-            "description": "轮数",
+            "description": "Number of turns",
             "format": "int64",
             "type": "integer"
           }
@@ -85,7 +85,7 @@
         "additionalProperties": false,
         "properties": {
           "db": {
-            "description": "统计库",
+            "description": "Database",
             "enum": [
               "ok",
               "error"
@@ -101,7 +101,7 @@
             "type": "string"
           },
           "status": {
-            "description": "有依赖异常时为 degraded",
+            "description": "Degraded when any dependency fails",
             "enum": [
               "ok",
               "degraded"
@@ -109,7 +109,7 @@
             "type": "string"
           },
           "version": {
-            "description": "api 的版本",
+            "description": "Version of the api",
             "type": "string"
           }
         },
@@ -125,16 +125,16 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "错误码，见接入层.md 的错误码表",
+            "description": "Error code",
             "examples": [
               "forbidden"
             ],
             "type": "string"
           },
           "message": {
-            "description": "给人看的说明",
+            "description": "Human-readable message",
             "examples": [
-              "没有权限"
+              "Forbidden"
             ],
             "type": "string"
           }
@@ -149,26 +149,26 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "description": "员工邮箱",
+            "description": "Employee email",
             "type": "string"
           },
           "name": {
-            "description": "员工姓名",
+            "description": "Employee name",
             "type": "string"
           },
           "project": {
-            "description": "项目名，没有记录时为 null",
+            "description": "Project name, null when not recorded",
             "type": [
               "string",
               "null"
             ]
           },
           "session": {
-            "description": "会话 ID",
+            "description": "Session ID",
             "type": "string"
           },
           "turns": {
-            "description": "各轮，按轮次排序",
+            "description": "Turns in order",
             "items": {
               "$ref": "#/components/schemas/Turn"
             },
@@ -188,32 +188,32 @@
         "additionalProperties": false,
         "properties": {
           "answer": {
-            "description": "回答",
+            "description": "Answer",
             "type": "string"
           },
           "calls": {
-            "description": "工具调用，按时间排序",
+            "description": "Tool calls in time order",
             "items": {
               "$ref": "#/components/schemas/Call"
             },
             "type": "array"
           },
           "ended": {
-            "description": "结束时间",
+            "description": "End time",
             "format": "date-time",
             "type": "string"
           },
           "prompt": {
-            "description": "提问",
+            "description": "Prompt",
             "type": "string"
           },
           "started": {
-            "description": "开始时间",
+            "description": "Start time",
             "format": "date-time",
             "type": "string"
           },
           "state": {
-            "description": "完成、中断或失败",
+            "description": "Done, interrupted or failed",
             "enum": [
               "done",
               "interrupted",
@@ -222,7 +222,7 @@
             "type": "string"
           },
           "turn": {
-            "description": "第几轮",
+            "description": "Turn number",
             "format": "int64",
             "type": "integer"
           }
@@ -248,7 +248,7 @@
     }
   },
   "info": {
-    "description": "Tandem 的网站接口和健康检查。\n\n- 网站接口 /api/* 用登录会话鉴权：/api/auth/callback 写入会话 cookie，有效 8 小时。\n- 错误响应的格式是 {\"error\": {\"code\": \"…\", \"message\": \"…\"}}，错误码见接入层.md。\n- 插件的内容转发 /lf/* 原样转给 Langfuse，不在这份契约里。",
+    "description": "Website API and health check of Tandem.\n\n- The website API under /api/* uses the sign-in session: /api/auth/callback sets the session cookie, valid for 8 hours.\n- Errors have the shape {\"error\": {\"code\": \"…\", \"message\": \"…\"}}.\n- Plugin content sent to /lf/* is forwarded to Langfuse unchanged and is not part of this contract.",
     "title": "Tandem API",
     "version": "0.1.0"
   },
@@ -259,25 +259,25 @@
         "operationId": "list-conversations",
         "parameters": [
           {
-            "description": "员工邮箱",
+            "description": "Employee email",
             "explode": false,
             "in": "query",
             "name": "email",
             "required": true,
             "schema": {
-              "description": "员工邮箱",
+              "description": "Employee email",
               "format": "email",
               "type": "string"
             }
           },
           {
-            "description": "最近一天、一周、30 天或 90 天",
+            "description": "The last day, week, 30 days or 90 days",
             "explode": false,
             "in": "query",
             "name": "period",
             "required": true,
             "schema": {
-              "description": "最近一天、一周、30 天或 90 天",
+              "description": "The last day, week, 30 days or 90 days",
               "enum": [
                 "day",
                 "week",
@@ -300,7 +300,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "400": {
             "content": {
@@ -310,7 +310,7 @@
                 }
               }
             },
-            "description": "请求无效"
+            "description": "Invalid request"
           },
           "401": {
             "content": {
@@ -320,7 +320,7 @@
                 }
               }
             },
-            "description": "没有登录、会话过期或账号已停用"
+            "description": "Not signed in, session expired or account deactivated"
           },
           "403": {
             "content": {
@@ -330,7 +330,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -340,7 +340,7 @@
                 }
               }
             },
-            "description": "资源不存在"
+            "description": "Not found"
           },
           "500": {
             "content": {
@@ -350,7 +350,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -360,7 +360,7 @@
                 }
               }
             },
-            "description": "依赖不可用"
+            "description": "A dependency is unavailable"
           }
         },
         "security": [
@@ -368,9 +368,9 @@
             "session": []
           }
         ],
-        "summary": "某个员工在一段时间里的会话（管理）",
+        "summary": "Sessions of one employee in a period (admin)",
         "tags": [
-          "对话"
+          "conversations"
         ]
       }
     },
@@ -379,12 +379,12 @@
         "operationId": "get-conversation",
         "parameters": [
           {
-            "description": "会话 ID",
+            "description": "Session ID",
             "in": "path",
             "name": "session",
             "required": true,
             "schema": {
-              "description": "会话 ID",
+              "description": "Session ID",
               "type": "string"
             }
           }
@@ -398,7 +398,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "401": {
             "content": {
@@ -408,7 +408,7 @@
                 }
               }
             },
-            "description": "没有登录、会话过期或账号已停用"
+            "description": "Not signed in, session expired or account deactivated"
           },
           "403": {
             "content": {
@@ -418,7 +418,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -428,7 +428,7 @@
                 }
               }
             },
-            "description": "资源不存在"
+            "description": "Not found"
           },
           "500": {
             "content": {
@@ -438,7 +438,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -448,7 +448,7 @@
                 }
               }
             },
-            "description": "依赖不可用"
+            "description": "A dependency is unavailable"
           }
         },
         "security": [
@@ -456,9 +456,9 @@
             "session": []
           }
         ],
-        "summary": "一个会话每轮的提问、回答和工具调用，记入审计（管理）",
+        "summary": "Prompts, answers and tool calls of each turn in a session, audited (admin)",
         "tags": [
-          "对话"
+          "conversations"
         ]
       }
     },
@@ -467,22 +467,22 @@
         "operationId": "get-thinking",
         "parameters": [
           {
-            "description": "会话 ID",
+            "description": "Session ID",
             "in": "path",
             "name": "session",
             "required": true,
             "schema": {
-              "description": "会话 ID",
+              "description": "Session ID",
               "type": "string"
             }
           },
           {
-            "description": "第几轮，从 1 开始",
+            "description": "Turn number, starting at 1",
             "in": "path",
             "name": "turn",
             "required": true,
             "schema": {
-              "description": "第几轮，从 1 开始",
+              "description": "Turn number, starting at 1",
               "format": "int64",
               "minimum": 1,
               "type": "integer"
@@ -501,7 +501,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "400": {
             "content": {
@@ -511,7 +511,7 @@
                 }
               }
             },
-            "description": "请求无效"
+            "description": "Invalid request"
           },
           "401": {
             "content": {
@@ -521,7 +521,7 @@
                 }
               }
             },
-            "description": "没有登录、会话过期或账号已停用"
+            "description": "Not signed in, session expired or account deactivated"
           },
           "403": {
             "content": {
@@ -531,7 +531,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -541,7 +541,7 @@
                 }
               }
             },
-            "description": "资源不存在"
+            "description": "Not found"
           },
           "500": {
             "content": {
@@ -551,7 +551,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -561,7 +561,7 @@
                 }
               }
             },
-            "description": "依赖不可用"
+            "description": "A dependency is unavailable"
           }
         },
         "security": [
@@ -569,9 +569,9 @@
             "session": []
           }
         ],
-        "summary": "一轮里主代理的思考过程，记入审计（管理）",
+        "summary": "Thinking of the main agent in one turn, audited (admin)",
         "tags": [
-          "对话"
+          "conversations"
         ]
       }
     },
@@ -580,39 +580,39 @@
         "operationId": "callback",
         "parameters": [
           {
-            "description": "登录时生成的 state",
+            "description": "State generated when the sign-in started",
             "explode": false,
             "in": "query",
             "name": "state",
             "schema": {
-              "description": "登录时生成的 state",
+              "description": "State generated when the sign-in started",
               "type": "string"
             }
           },
           {
-            "description": "Entra 返回的授权码",
+            "description": "Authorization code from Entra",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "Entra 返回的授权码",
+              "description": "Authorization code from Entra",
               "type": "string"
             }
           }
         ],
         "responses": {
           "302": {
-            "description": "跳转",
+            "description": "Redirect",
             "headers": {
               "Location": {
                 "schema": {
-                  "description": "跳转地址",
+                  "description": "Redirect target",
                   "type": "string"
                 }
               },
               "Set-Cookie": {
                 "schema": {
-                  "description": "登录过程和会话的 cookie",
+                  "description": "Cookies of the sign-in attempt and the session",
                   "type": "string"
                 }
               }
@@ -626,7 +626,7 @@
                 }
               }
             },
-            "description": "请求无效"
+            "description": "Invalid request"
           },
           "500": {
             "content": {
@@ -636,7 +636,7 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           },
           "503": {
             "content": {
@@ -646,12 +646,12 @@
                 }
               }
             },
-            "description": "依赖不可用"
+            "description": "A dependency is unavailable"
           }
         },
-        "summary": "Entra 登录回调：建立会话后回到登录前的页面；名单外或已停用的人跳到 /pending",
+        "summary": "Entra sign-in callback: creates the session and returns to the page before the sign-in; people not on the roster or deactivated go to /pending",
         "tags": [
-          "登录"
+          "auth"
         ]
       }
     },
@@ -660,29 +660,29 @@
         "operationId": "login",
         "parameters": [
           {
-            "description": "登录后回到的站内路径，默认是 /",
+            "description": "Path on this site to return to after the sign-in, / by default",
             "explode": false,
             "in": "query",
             "name": "next",
             "schema": {
-              "description": "登录后回到的站内路径，默认是 /",
+              "description": "Path on this site to return to after the sign-in, / by default",
               "type": "string"
             }
           }
         ],
         "responses": {
           "302": {
-            "description": "跳转",
+            "description": "Redirect",
             "headers": {
               "Location": {
                 "schema": {
-                  "description": "跳转地址",
+                  "description": "Redirect target",
                   "type": "string"
                 }
               },
               "Set-Cookie": {
                 "schema": {
-                  "description": "登录过程和会话的 cookie",
+                  "description": "Cookies of the sign-in attempt and the session",
                   "type": "string"
                 }
               }
@@ -696,12 +696,12 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
-        "summary": "跳转到 Microsoft Entra 登录",
+        "summary": "Redirect to the Microsoft Entra sign-in",
         "tags": [
-          "登录"
+          "auth"
         ]
       }
     },
@@ -710,11 +710,11 @@
         "operationId": "logout",
         "responses": {
           "204": {
-            "description": "成功，没有响应体",
+            "description": "No content",
             "headers": {
               "Set-Cookie": {
                 "schema": {
-                  "description": "清除会话 cookie",
+                  "description": "Clears the session cookie",
                   "type": "string"
                 }
               }
@@ -728,7 +728,7 @@
                 }
               }
             },
-            "description": "没有权限"
+            "description": "Forbidden"
           },
           "500": {
             "content": {
@@ -738,12 +738,12 @@
                 }
               }
             },
-            "description": "内部错误"
+            "description": "Internal error"
           }
         },
-        "summary": "退出登录",
+        "summary": "Sign out",
         "tags": [
-          "登录"
+          "auth"
         ]
       }
     },
@@ -759,7 +759,7 @@
                 }
               }
             },
-            "description": "成功"
+            "description": "OK"
           },
           "503": {
             "content": {
@@ -769,12 +769,12 @@
                 }
               }
             },
-            "description": "依赖不可用"
+            "description": "A dependency is unavailable"
           }
         },
-        "summary": "统计库和 Langfuse 的健康检查",
+        "summary": "Health of the database and Langfuse",
         "tags": [
-          "运维"
+          "health"
         ]
       }
     }

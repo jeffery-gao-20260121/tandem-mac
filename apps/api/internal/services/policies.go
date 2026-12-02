@@ -15,11 +15,11 @@ func (s *Services) Enabled(ctx context.Context, namespace, key string) (bool, er
 		return true, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("读取开关 %s 失败：%w", key, err)
+		return false, fmt.Errorf("read policy %s: %w", key, err)
 	}
 	var enabled bool
 	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, fmt.Errorf("开关 %s 不是布尔值：%w", key, err)
+		return false, fmt.Errorf("policy %s is not a boolean: %w", key, err)
 	}
 	return enabled, nil
 }

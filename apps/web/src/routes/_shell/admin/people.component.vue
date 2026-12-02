@@ -35,14 +35,14 @@ const tones = { admin: 'orange', write: 'blue', read: 'gray' } as const
 
 const members = computed(() =>
   ([
-    { name: '陈默', color: 'var(--chart-1)', email: 'chen.mo@example.com', namespace: 'ops', manager: '—', zone: 'Asia/Shanghai', account: 'team', active: true },
-    { name: '徐婷', color: 'var(--chart-2)', email: 'xu.ting@example.com', namespace: 'product', manager: 'chen.mo', zone: 'Asia/Shanghai', account: 'team', active: true },
-    { name: '周敏', color: 'var(--chart-3)', email: 'zhou.min@example.com', namespace: 'rd', manager: 'xu.ting', zone: 'Asia/Shanghai', account: 'team', active: true },
-    { name: '王磊', color: 'var(--chart-2)', email: 'wang.lei@example.com', namespace: 'rd/platform', manager: 'zhou.min', zone: 'Asia/Shanghai', account: 'team', active: true },
-    { name: '林晓', color: 'var(--chart-1)', email: 'lin.xiao@example.com', namespace: 'rd/app', manager: 'zhou.min', zone: 'Asia/Shanghai', account: 'team', active: true },
-    { name: '宋雨', color: 'var(--chart-4)', email: 'song.yu@example.com', namespace: 'product', manager: 'xu.ting', zone: 'Asia/Shanghai', account: 'api', active: true },
-    { name: '邓涛', color: 'var(--chart-5)', email: 'deng.tao@example.com', namespace: 'sales/global', manager: 'xu.ting', zone: 'America/Los_Angeles', account: 'team', active: true },
-    { name: '钱进', color: 'var(--chart-5)', email: 'qian.jin@example.com', namespace: 'rd/platform', manager: 'wang.lei', zone: 'Asia/Shanghai', account: 'none', active: false },
+    { name: 'Chen Mo', color: 'var(--chart-1)', email: 'chen.mo@example.com', namespace: 'ops', manager: '—', zone: 'Asia/Shanghai', account: 'team', active: true },
+    { name: 'Xu Ting', color: 'var(--chart-2)', email: 'xu.ting@example.com', namespace: 'product', manager: 'chen.mo', zone: 'Asia/Shanghai', account: 'team', active: true },
+    { name: 'Zhou Min', color: 'var(--chart-3)', email: 'zhou.min@example.com', namespace: 'rd', manager: 'xu.ting', zone: 'Asia/Shanghai', account: 'team', active: true },
+    { name: 'Wang Lei', color: 'var(--chart-2)', email: 'wang.lei@example.com', namespace: 'rd/platform', manager: 'zhou.min', zone: 'Asia/Shanghai', account: 'team', active: true },
+    { name: 'Lin Xiao', color: 'var(--chart-1)', email: 'lin.xiao@example.com', namespace: 'rd/app', manager: 'zhou.min', zone: 'Asia/Shanghai', account: 'team', active: true },
+    { name: 'Song Yu', color: 'var(--chart-4)', email: 'song.yu@example.com', namespace: 'product', manager: 'xu.ting', zone: 'Asia/Shanghai', account: 'api', active: true },
+    { name: 'Deng Tao', color: 'var(--chart-5)', email: 'deng.tao@example.com', namespace: 'sales/global', manager: 'xu.ting', zone: 'America/Los_Angeles', account: 'team', active: true },
+    { name: 'Qian Jin', color: 'var(--chart-5)', email: 'qian.jin@example.com', namespace: 'rd/platform', manager: 'wang.lei', zone: 'Asia/Shanghai', account: 'none', active: false },
   ] satisfies Member[]).filter((member) => within(member.namespace, scope(search.value.namespace))),
 )
 

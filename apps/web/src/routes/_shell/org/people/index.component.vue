@@ -41,14 +41,14 @@ const { trail } = useNamespaces()
 
 const members = computed<Member[]>(() =>
   ([
-    { name: '王磊', email: 'wang.lei', color: 'var(--chart-2)', namespace: 'rd/platform', account: 'team', days: 5, sessions: 21, turns: 642, tokens: 11200000, cost: 96.4, skills: ['code-review', 'test-writer', 'tandem-find'], connectors: ['github', 'jira'], last: t('ago.minute', { n: 8 }), status: 'active' },
-    { name: '叶青', email: 'ye.qing', color: 'var(--chart-3)', namespace: 'ops', account: 'team', days: 5, sessions: 18, turns: 588, tokens: 9800000, cost: 84.1, skills: ['sql-helper', 'code-review'], connectors: ['sentry', 'github', 'slack'], last: t('ago.minute', { n: 25 }), status: 'active' },
-    { name: '林晓', email: 'lin.xiao', color: 'var(--chart-1)', namespace: 'rd/app', account: 'team', days: 4, sessions: 12, turns: 412, tokens: 7100000, cost: 41.2, skills: ['code-review', 'test-writer', 'tandem-find'], connectors: ['github', 'clickup', 'notion'], last: t('ago.hour', { n: 2 }), status: 'active' },
-    { name: '宋雨', email: 'song.yu', color: 'var(--chart-4)', namespace: 'product', account: 'api', days: 4, sessions: 9, turns: 236, tokens: 3900000, cost: 28.7, skills: ['docx', 'frontend-design'], connectors: ['notion', 'figma'], last: t('ago.yesterday'), status: 'active' },
-    { name: '韩梅', email: 'han.mei', color: 'var(--chart-5)', namespace: 'success', account: 'team', days: 3, sessions: 6, turns: 118, tokens: 1800000, cost: 12.3, skills: ['xlsx'], connectors: ['microsoft365'], last: t('ago.day', { n: 2 }), status: 'active' },
-    { name: '郑楠', email: 'zheng.nan', color: 'var(--chart-1)', namespace: 'rd/platform', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.day', { n: 6 }), status: 'silent' },
-    { name: '梁晨', email: 'liang.chen', color: 'var(--chart-3)', namespace: 'product', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.day', { n: 14 }), status: 'idle' },
-    { name: '何静', email: 'he.jing', color: 'var(--chart-4)', namespace: 'rd/app', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.never'), status: 'missing' },
+    { name: 'Wang Lei', email: 'wang.lei', color: 'var(--chart-2)', namespace: 'rd/platform', account: 'team', days: 5, sessions: 21, turns: 642, tokens: 11200000, cost: 96.4, skills: ['code-review', 'test-writer', 'tandem-find'], connectors: ['github', 'jira'], last: t('ago.minute', { n: 8 }), status: 'active' },
+    { name: 'Ye Qing', email: 'ye.qing', color: 'var(--chart-3)', namespace: 'ops', account: 'team', days: 5, sessions: 18, turns: 588, tokens: 9800000, cost: 84.1, skills: ['sql-helper', 'code-review'], connectors: ['sentry', 'github', 'slack'], last: t('ago.minute', { n: 25 }), status: 'active' },
+    { name: 'Lin Xiao', email: 'lin.xiao', color: 'var(--chart-1)', namespace: 'rd/app', account: 'team', days: 4, sessions: 12, turns: 412, tokens: 7100000, cost: 41.2, skills: ['code-review', 'test-writer', 'tandem-find'], connectors: ['github', 'clickup', 'notion'], last: t('ago.hour', { n: 2 }), status: 'active' },
+    { name: 'Song Yu', email: 'song.yu', color: 'var(--chart-4)', namespace: 'product', account: 'api', days: 4, sessions: 9, turns: 236, tokens: 3900000, cost: 28.7, skills: ['docx', 'frontend-design'], connectors: ['notion', 'figma'], last: t('ago.yesterday'), status: 'active' },
+    { name: 'Han Mei', email: 'han.mei', color: 'var(--chart-5)', namespace: 'success', account: 'team', days: 3, sessions: 6, turns: 118, tokens: 1800000, cost: 12.3, skills: ['xlsx'], connectors: ['microsoft365'], last: t('ago.day', { n: 2 }), status: 'active' },
+    { name: 'Zheng Nan', email: 'zheng.nan', color: 'var(--chart-1)', namespace: 'rd/platform', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.day', { n: 6 }), status: 'silent' },
+    { name: 'Liang Chen', email: 'liang.chen', color: 'var(--chart-3)', namespace: 'product', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.day', { n: 14 }), status: 'idle' },
+    { name: 'He Jing', email: 'he.jing', color: 'var(--chart-4)', namespace: 'rd/app', account: 'team', days: 0, sessions: 0, turns: 0, tokens: 0, cost: 0, skills: [], connectors: [], last: t('ago.never'), status: 'missing' },
   ] satisfies Member[]).filter((member) => within(member.namespace, scope(search.value.namespace))),
 )
 

@@ -24,7 +24,7 @@ func (s *Services) Verify(ctx context.Context, token, ip string) (domain.Holder,
 			return domain.Holder{}, domain.ErrInvalid
 		}
 		if err != nil {
-			return domain.Holder{}, fmt.Errorf("校验令牌失败：%w", err)
+			return domain.Holder{}, fmt.Errorf("verify the token: %w", err)
 		}
 		holder = domain.Holder{ID: row.ID, Email: row.Email, Namespace: row.Namespace}
 		s.holders.Add(key, holder)
@@ -42,7 +42,7 @@ func (s *Services) touch(ctx context.Context, id, ip string) {
 		address = &parsed
 	}
 	if err := s.store.Touch(ctx, schemas.TouchParams{ID: id, IP: address}); err != nil {
-		s.log.WarnContext(ctx, "没有记下令牌的使用", "token", id, "error", err)
+		s.log.WarnContext(ctx, "token usage not recorded", "token", id, "error", err)
 		return
 	}
 	s.seen.Add(id, struct{}{})

@@ -15,11 +15,11 @@ import (
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
-		return nil, fmt.Errorf("连接统计库失败：%w", err)
+		return nil, fmt.Errorf("connect to the database: %w", err)
 	}
 	if err := migrate(ctx, pool); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("迁移统计库失败：%w", err)
+		return nil, fmt.Errorf("migrate the database: %w", err)
 	}
 	return pool, nil
 }

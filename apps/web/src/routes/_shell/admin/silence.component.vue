@@ -19,8 +19,8 @@ const { t } = useI18n()
 const { trail } = useNamespaces()
 
 const silent = computed<Silent[]>(() => [
-  { name: '郑楠', color: 'var(--chart-1)', namespace: trail('rd/platform'), seen: t('ago.day', { n: 6 }), days: 7, hint: '…e51c' },
-  { name: '方舟', color: 'var(--chart-3)', namespace: trail('ops'), seen: t('ago.day', { n: 5 }), days: 6, hint: '…40ab' },
+  { name: 'Zheng Nan', color: 'var(--chart-1)', namespace: trail('rd/platform'), seen: t('ago.day', { n: 6 }), days: 7, hint: '…e51c' },
+  { name: 'Fang Zhou', color: 'var(--chart-3)', namespace: trail('ops'), seen: t('ago.day', { n: 5 }), days: 6, hint: '…40ab' },
 ])
 
 const column = columnHelper<Silent>()

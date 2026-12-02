@@ -65,17 +65,17 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.ContentLength > limit {
-		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "请求体超过 10 MB")
+		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "The request body is larger than 10 MB")
 		return
 	}
 	_, token, ok := r.BasicAuth()
 	if !ok {
-		refuse(w, http.StatusUnauthorized, "invalid_token", "缺少令牌")
+		refuse(w, http.StatusUnauthorized, "invalid_token", "Missing token")
 		return
 	}
 	holder, err := g.services.Verify(r.Context(), token, address(r))
 	if errors.Is(err, domain.ErrInvalid) {
-		refuse(w, http.StatusUnauthorized, "invalid_token", "令牌无效或已吊销")
+		refuse(w, http.StatusUnauthorized, "invalid_token", "The token is invalid or revoked")
 		return
 	}
 	if err != nil {
@@ -84,7 +84,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	tag(r.Context(), "token", holder.ID)
 	if g.limiter.OnLimit(w, r, holder.ID) {
-		refuse(w, http.StatusTooManyRequests, "rate_limited", "请求太频繁")
+		refuse(w, http.StatusTooManyRequests, "rate_limited", "Too many requests")
 		return
 	}
 	enabled, err := g.services.Enabled(r.Context(), holder.Namespace, "content_upload")
@@ -108,7 +108,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var large *http.MaxBytesError
 	if errors.As(err, &large) {
-		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "请求体超过 10 MB")
+		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "The request body is larger than 10 MB")
 		return
 	}
 	tag(r.Context(), "error", err.Error())

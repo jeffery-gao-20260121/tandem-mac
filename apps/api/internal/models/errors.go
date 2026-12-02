@@ -6,8 +6,8 @@ type Failure struct {
 }
 
 type Problem struct {
-	Code    string `json:"code" doc:"错误码，见接入层.md 的错误码表" example:"forbidden"`
-	Message string `json:"message" doc:"给人看的说明" example:"没有权限"`
+	Code    string `json:"code" doc:"Error code" example:"forbidden"`
+	Message string `json:"message" doc:"Human-readable message" example:"Forbidden"`
 }
 
 func (f *Failure) Error() string {

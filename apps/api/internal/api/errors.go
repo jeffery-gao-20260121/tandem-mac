@@ -12,7 +12,7 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-const unavailable = "依赖暂时不可用，请稍后重试"
+const unavailable = "A dependency is unavailable, try again later"
 
 var codes = map[int]string{
 	http.StatusBadRequest:            "invalid_request",
@@ -42,7 +42,7 @@ func failure(ctx huma.Context, status int, message string, errs ...error) huma.S
 		tag(ctx.Context(), "error", errors.Join(errs...).Error())
 	}
 	if status == http.StatusInternalServerError {
-		message = "内部错误"
+		message = "Internal error"
 	}
 	return &models.Failure{Status: status, Problem: models.Problem{Code: code(status), Message: message}}
 }
@@ -50,9 +50,9 @@ func failure(ctx huma.Context, status int, message string, errs ...error) huma.S
 func classify(err error) (int, string) {
 	switch {
 	case errors.Is(err, domain.ErrMissing):
-		return http.StatusNotFound, "资源不存在"
+		return http.StatusNotFound, "Not found"
 	case errors.Is(err, domain.ErrForbidden):
-		return http.StatusForbidden, "没有权限"
+		return http.StatusForbidden, "Forbidden"
 	}
 	return http.StatusServiceUnavailable, unavailable
 }
@@ -66,9 +66,9 @@ func invalid(errs []error) string {
 		}
 	}
 	if len(fields) == 0 {
-		return "请求无效"
+		return "Invalid request"
 	}
-	return "请求无效：" + strings.Join(fields, "、")
+	return "Invalid request: " + strings.Join(fields, ", ")
 }
 
 func code(status int) string {

@@ -26,9 +26,9 @@ const area = useArea()
 
 const unread = ref(true)
 const notifications = computed(() => [
-  { id: 'share', title: t('notice.shared', { name: '林晓' }), meta: t('ago.minute', { n: 12 }) },
-  { id: 'device', title: t('notice.device', { name: '王磊' }), meta: t('ago.minute', { n: 25 }) },
-  { id: 'silence', title: t('notice.silent', { name: '郑楠' }), meta: t('ago.hour', { n: 1 }) },
+  { id: 'share', title: t('notice.shared', { name: 'Lin Xiao' }), meta: t('ago.minute', { n: 12 }) },
+  { id: 'device', title: t('notice.device', { name: 'Wang Lei' }), meta: t('ago.minute', { n: 25 }) },
+  { id: 'silence', title: t('notice.silent', { name: 'Zheng Nan' }), meta: t('ago.hour', { n: 1 }) },
 ])
 
 const button = 'size-9 rounded-xl text-foreground/60 hover:bg-background hover:text-foreground'

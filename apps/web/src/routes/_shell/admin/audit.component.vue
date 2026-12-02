@@ -47,13 +47,13 @@ const periods = useOptions('period', Lookback.options)
 const records = computed(() =>
   ([
     { at: d(new Date('2026-11-30T09:10'), 'time'), actor: t('audit.system'), color: 'var(--chart-4)', action: 'job', target: 'silence', detail: t('audit.listed', 2) },
-    { at: d(new Date('2026-11-30T08:52'), 'time'), actor: '陈默', color: 'var(--chart-1)', action: 'view', target: '林晓 · 8f1c2a4e', detail: t('audit.viewed', 2) },
-    { at: d(new Date('2026-11-29T16:42'), 'time'), actor: '周敏', color: 'var(--chart-2)', action: 'export', target: t('shell.pages.people'), detail: [t('range.week'), t('count.rows', 31)].join(' · ') },
-    { at: d(new Date('2026-11-28T11:05'), 'time'), actor: '陈默', color: 'var(--chart-1)', action: 'configure', target: t('policy.content_upload.label'), detail: t('audit.switched') },
-    { at: d(new Date('2026-11-28T10:20'), 'time'), actor: '陈默', color: 'var(--chart-1)', action: 'grant', target: 'rd', detail: t('audit.granted', { principal: 'user:zhou.min@example.com', role: t('role.admin') }) },
-    { at: d(new Date('2026-11-27T15:20'), 'time'), actor: '陈默', color: 'var(--chart-1)', action: 'revoke', target: '…c2f8', detail: t('audit.deactivated', { name: '钱进' }) },
-    { at: d(new Date('2026-11-27T15:18'), 'time'), actor: '陈默', color: 'var(--chart-1)', action: 'import', target: t('audit.merge'), detail: t('audit.merged', { added: 2, updated: 4, removed: 0 }) },
-    { at: d(new Date('2026-11-27T10:31'), 'time'), actor: '王磊', color: 'var(--chart-2)', action: 'issue', target: '…9d07', detail: t('audit.exchanged') },
+    { at: d(new Date('2026-11-30T08:52'), 'time'), actor: 'Chen Mo', color: 'var(--chart-1)', action: 'view', target: 'Lin Xiao · 8f1c2a4e', detail: t('audit.viewed', 2) },
+    { at: d(new Date('2026-11-29T16:42'), 'time'), actor: 'Zhou Min', color: 'var(--chart-2)', action: 'export', target: t('shell.pages.people'), detail: [t('range.week'), t('count.rows', 31)].join(' · ') },
+    { at: d(new Date('2026-11-28T11:05'), 'time'), actor: 'Chen Mo', color: 'var(--chart-1)', action: 'configure', target: t('policy.content_upload.label'), detail: t('audit.switched') },
+    { at: d(new Date('2026-11-28T10:20'), 'time'), actor: 'Chen Mo', color: 'var(--chart-1)', action: 'grant', target: 'rd', detail: t('audit.granted', { principal: 'user:zhou.min@example.com', role: t('role.admin') }) },
+    { at: d(new Date('2026-11-27T15:20'), 'time'), actor: 'Chen Mo', color: 'var(--chart-1)', action: 'revoke', target: '…c2f8', detail: t('audit.deactivated', { name: 'Qian Jin' }) },
+    { at: d(new Date('2026-11-27T15:18'), 'time'), actor: 'Chen Mo', color: 'var(--chart-1)', action: 'import', target: t('audit.merge'), detail: t('audit.merged', { added: 2, updated: 4, removed: 0 }) },
+    { at: d(new Date('2026-11-27T10:31'), 'time'), actor: 'Wang Lei', color: 'var(--chart-2)', action: 'issue', target: '…9d07', detail: t('audit.exchanged') },
   ] satisfies Entry[]).filter((entry) => entry.actor.includes(search.value.actor) && (search.value.action === 'all' || entry.action === search.value.action)),
 )
 

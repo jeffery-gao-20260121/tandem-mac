@@ -33,7 +33,7 @@ func Open(ctx context.Context, c Config, version string, log *slog.Logger) (*App
 		return nil, err
 	}
 	callback, _ := url.JoinPath(c.Origin, "/api/auth/callback")
-	entra, err := clients.NewEntra(ctx, c.Identity, callback)
+	entra, err := clients.NewEntra(ctx, clients.Identity(c.Entra), callback)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func Open(ctx context.Context, c Config, version string, log *slog.Logger) (*App
 func (a *App) Serve(ctx context.Context) error {
 	failed := make(chan error, 1)
 	go func() {
-		a.log.Info("api 已启动", "address", a.server.Addr, "version", a.version)
+		a.log.Info("api started", "address", a.server.Addr, "version", a.version)
 		if err := a.server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			failed <- err
 		}
@@ -98,7 +98,7 @@ func Check(ctx context.Context) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("健康检查返回 %d", response.StatusCode)
+		return fmt.Errorf("health check returned %d", response.StatusCode)
 	}
 	return nil
 }

@@ -1,4 +1,5 @@
 export const zhCN = {
+  name: '简体中文',
   shell: {
     navigation: '导航',
     areas: { me: '工作台', org: '管理层', admin: '管理后台' },

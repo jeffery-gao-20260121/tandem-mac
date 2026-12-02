@@ -17,11 +17,11 @@ const params = route.useParams()
 const { t } = useI18n()
 const { trail } = useNamespaces()
 
-useCrumb('林晓')
+useCrumb('Lin Xiao')
 </script>
 
 <template>
-  <Page title="林晓" :description="`${trail('rd/app')} · ${params.email}@example.com`">
+  <Page title="Lin Xiao" :description="`${trail('rd/app')} · ${params.email}@example.com`">
     <template #actions>
       <Tag>{{ t('person.readonly') }}</Tag>
       <Button variant="ghost" size="sm" class="font-normal" as-child>

@@ -5,19 +5,26 @@ linters:
   enable:
     - bodyclose
     - errorlint
+    - forbidigo
     - gosec
     - misspell
     - noctx
     - unconvert
     - usestdlibvars
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: read environment variables only in internal/app/config.go
+        - pattern: ^env\.Parse
+          msg: read environment variables only in internal/app/config.go
   exclusions:
     presets:
       - std-error-handling
     rules:
-      - path: _test\.go
+      - path: internal/app/config\.go
         linters:
-          - gosec
-          - noctx
+          - forbidigo
 
 formatters:
   enable:

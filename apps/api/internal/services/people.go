@@ -23,7 +23,7 @@ func (s *Services) person(ctx context.Context, email string) (domain.Person, err
 		return domain.Person{}, domain.ErrMissing
 	}
 	if err != nil {
-		return domain.Person{}, fmt.Errorf("查询 %s 失败：%w", email, err)
+		return domain.Person{}, fmt.Errorf("find %s: %w", email, err)
 	}
 	return domain.Person{Email: row.Email, Name: row.Name, Namespace: row.Namespace, Active: row.Active}, nil
 }

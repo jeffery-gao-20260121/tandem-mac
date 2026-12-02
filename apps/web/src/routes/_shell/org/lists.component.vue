@@ -34,20 +34,20 @@ const { trail } = useNamespaces()
 
 const lists = computed<Record<Cohort, Entry[]>>(() => ({
   heavy: [
-    { name: '王磊', color: 'var(--chart-2)', namespace: 'rd/platform', turns: 642, last: t('ago.minute', { n: 8 }), status: 'active' },
-    { name: '叶青', color: 'var(--chart-3)', namespace: 'ops', turns: 588, last: t('ago.minute', { n: 25 }), status: 'active' },
-    { name: '苏航', color: 'var(--chart-1)', namespace: 'ops', turns: 534, last: t('ago.hour', { n: 1 }), status: 'active' },
+    { name: 'Wang Lei', color: 'var(--chart-2)', namespace: 'rd/platform', turns: 642, last: t('ago.minute', { n: 8 }), status: 'active' },
+    { name: 'Ye Qing', color: 'var(--chart-3)', namespace: 'ops', turns: 588, last: t('ago.minute', { n: 25 }), status: 'active' },
+    { name: 'Su Hang', color: 'var(--chart-1)', namespace: 'ops', turns: 534, last: t('ago.hour', { n: 1 }), status: 'active' },
   ],
   low: [
-    { name: '罗佳', color: 'var(--chart-4)', namespace: 'product', turns: 3, last: t('ago.day', { n: 3 }), status: 'active' },
-    { name: '蒋雯', color: 'var(--chart-2)', namespace: 'sales/global', turns: 2, last: t('ago.day', { n: 4 }), status: 'active' },
-    { name: '冯阳', color: 'var(--chart-3)', namespace: 'success', turns: 1, last: t('ago.day', { n: 5 }), status: 'active' },
+    { name: 'Luo Jia', color: 'var(--chart-4)', namespace: 'product', turns: 3, last: t('ago.day', { n: 3 }), status: 'active' },
+    { name: 'Jiang Wen', color: 'var(--chart-2)', namespace: 'sales/global', turns: 2, last: t('ago.day', { n: 4 }), status: 'active' },
+    { name: 'Feng Yang', color: 'var(--chart-3)', namespace: 'success', turns: 1, last: t('ago.day', { n: 5 }), status: 'active' },
   ],
   idle: [
-    { name: '郑楠', color: 'var(--chart-1)', namespace: 'rd/platform', turns: 0, last: t('ago.day', { n: 8 }), status: 'idle' },
-    { name: '梁晨', color: 'var(--chart-3)', namespace: 'product', turns: 0, last: t('ago.day', { n: 14 }), status: 'idle' },
-    { name: '何静', color: 'var(--chart-4)', namespace: 'rd/app', turns: 0, last: t('ago.never'), status: 'missing' },
-    { name: '曹琳', color: 'var(--chart-5)', namespace: 'success', turns: 0, last: t('ago.never'), status: 'missing' },
+    { name: 'Zheng Nan', color: 'var(--chart-1)', namespace: 'rd/platform', turns: 0, last: t('ago.day', { n: 8 }), status: 'idle' },
+    { name: 'Liang Chen', color: 'var(--chart-3)', namespace: 'product', turns: 0, last: t('ago.day', { n: 14 }), status: 'idle' },
+    { name: 'He Jing', color: 'var(--chart-4)', namespace: 'rd/app', turns: 0, last: t('ago.never'), status: 'missing' },
+    { name: 'Cao Lin', color: 'var(--chart-5)', namespace: 'success', turns: 0, last: t('ago.never'), status: 'missing' },
   ],
 }))
 

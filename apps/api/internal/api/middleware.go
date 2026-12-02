@@ -61,9 +61,9 @@ func wrap(next http.Handler, log *slog.Logger) http.Handler {
 			reason, _ := failure.(error)
 			aborted := errors.Is(reason, http.ErrAbortHandler)
 			if failure != nil && !aborted {
-				log.ErrorContext(ctx, "处理请求时崩溃", "request", id, "error", fmt.Sprint(failure), "stack", string(debug.Stack()))
+				log.ErrorContext(ctx, "request panicked", "request", id, "error", fmt.Sprint(failure), "stack", string(debug.Stack()))
 				if rec.status == 0 {
-					refuse(rec, http.StatusInternalServerError, "internal", "内部错误")
+					refuse(rec, http.StatusInternalServerError, "internal", "Internal error")
 				}
 			}
 			status := rec.status
@@ -78,7 +78,7 @@ func wrap(next http.Handler, log *slog.Logger) http.Handler {
 			tags.mu.Lock()
 			attrs = append(attrs, tags.attrs...)
 			tags.mu.Unlock()
-			log.Log(ctx, level, "请求", attrs...)
+			log.Log(ctx, level, "request", attrs...)
 			if aborted {
 				panic(failure)
 			}
@@ -108,7 +108,7 @@ func address(r *http.Request) string {
 }
 
 func missing(w http.ResponseWriter, _ *http.Request) {
-	refuse(w, http.StatusNotFound, "not_found", "接口不存在")
+	refuse(w, http.StatusNotFound, "not_found", "Endpoint not found")
 }
 
 func identifier() string {

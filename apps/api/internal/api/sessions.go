@@ -41,12 +41,12 @@ func (h *handlers) authenticate(api huma.API) func(huma.Context, func(huma.Conte
 		var email string
 		received, err := huma.ReadCookie(ctx, session)
 		if err != nil || h.cookies.sessions.Decode(session, received.Value, &email) != nil {
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "请先登录")
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "Sign in first")
 			return
 		}
 		person, err := h.services.Active(ctx.Context(), email)
 		if errors.Is(err, domain.ErrMissing) {
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "账号未开通或已停用")
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "The account is not enabled or has been deactivated")
 			return
 		}
 		if err != nil {

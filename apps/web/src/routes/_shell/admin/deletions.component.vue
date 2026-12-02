@@ -20,9 +20,9 @@ const { t } = useI18n()
 const tones = { pending: 'orange', done: 'green', rejected: 'gray' } as const
 
 const deletions = computed<Deletion[]>(() => [
-  { name: '罗佳', color: 'var(--chart-4)', requested: t('ago.day', { n: 2 }), status: 'pending', handler: '—', handled: '—', note: '—' },
-  { name: '钱进', color: 'var(--chart-5)', requested: t('ago.day', { n: 20 }), status: 'done', handler: '陈默', handled: t('ago.day', { n: 18 }), note: t('sample.left') },
-  { name: '冯阳', color: 'var(--chart-3)', requested: t('ago.day', { n: 26 }), status: 'done', handler: '陈默', handled: t('ago.day', { n: 25 }), note: '—' },
+  { name: 'Luo Jia', color: 'var(--chart-4)', requested: t('ago.day', { n: 2 }), status: 'pending', handler: '—', handled: '—', note: '—' },
+  { name: 'Qian Jin', color: 'var(--chart-5)', requested: t('ago.day', { n: 20 }), status: 'done', handler: 'Chen Mo', handled: t('ago.day', { n: 18 }), note: t('sample.left') },
+  { name: 'Feng Yang', color: 'var(--chart-3)', requested: t('ago.day', { n: 26 }), status: 'done', handler: 'Chen Mo', handled: t('ago.day', { n: 25 }), note: '—' },
 ])
 
 const column = columnHelper<Deletion>()
