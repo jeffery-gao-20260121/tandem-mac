@@ -1,3 +1,4 @@
-import { createRootRoute } from '@tanstack/vue-router'
+import type { QueryClient } from '@tanstack/vue-query'
+import { createRootRouteWithContext } from '@tanstack/vue-router'
 
-export const Route = createRootRoute()
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()()

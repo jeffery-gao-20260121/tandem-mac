@@ -1,82 +1,98 @@
 <script setup lang="ts">
-import type { Path, Status } from '@tandem/models'
-import { Download } from '@lucide/vue'
-import { within } from '@tandem/common'
-import { columnHelper, DataTable, Page, Panel, Person, Segment } from '@tandem/components'
-import { useOptions } from '@tandem/composables'
-import { Cohort } from '@tandem/models'
-import { Button } from '@tandem/shadcn/components/button'
-import { getRouteApi } from '@tanstack/vue-router'
-import { computed, h } from 'vue'
+import type { Activity } from '@tandem/models/api'
+import { midnight } from '@tandem/common'
+import { columnHelper, DataTable, Page, Panel, Person, Tag } from '@tandem/components'
+import { useFormats, useOptions, usePlaceholder } from '@tandem/composables'
+import { GetOrgListParams } from '@tandem/models/api'
+import { useGetOrgList } from '@tandem/queries/api'
+import { Skeleton } from '@tandem/shadcn/components/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tandem/shadcn/components/tabs'
+import { keepPreviousData } from '@tanstack/vue-query'
+import { getRouteApi, useNavigate } from '@tanstack/vue-router'
+import { h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Health, Scope } from '../../../components'
-import { useNamespaces } from '../../../composables'
-import { scope } from '../../../utils'
-
-interface Entry {
-  name: string
-  color: string
-  namespace: Path
-  turns: number
-  last: string
-  status: Status
-}
+import { Status } from '../../../components'
+import { useNames } from '../../../composables'
+import { Export, Scope } from './-components'
 
 const route = getRouteApi('/_shell/org/lists')
 const search = route.useSearch()
 const navigate = route.useNavigate()
 const update = (patch: Partial<typeof search.value>) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+const go = useNavigate()
 
-const { t, n } = useI18n()
+const { t, d } = useI18n()
+const formats = useFormats()
+const { unit } = useNames()
 
-const kinds = useOptions('cohort', Cohort.options)
-const { trail } = useNamespaces()
+const kinds = useOptions('cohort', GetOrgListParams.shape.kind.options)
 
-const lists = computed<Record<Cohort, Entry[]>>(() => ({
-  heavy: [
-    { name: 'Wang Lei', color: 'var(--chart-2)', namespace: 'rd/platform', turns: 642, last: t('ago.minute', { n: 8 }), status: 'active' },
-    { name: 'Ye Qing', color: 'var(--chart-3)', namespace: 'ops', turns: 588, last: t('ago.minute', { n: 25 }), status: 'active' },
-    { name: 'Su Hang', color: 'var(--chart-1)', namespace: 'ops', turns: 534, last: t('ago.hour', { n: 1 }), status: 'active' },
-  ],
-  low: [
-    { name: 'Luo Jia', color: 'var(--chart-4)', namespace: 'product', turns: 3, last: t('ago.day', { n: 3 }), status: 'active' },
-    { name: 'Jiang Wen', color: 'var(--chart-2)', namespace: 'sales/global', turns: 2, last: t('ago.day', { n: 4 }), status: 'active' },
-    { name: 'Feng Yang', color: 'var(--chart-3)', namespace: 'success', turns: 1, last: t('ago.day', { n: 5 }), status: 'active' },
-  ],
-  idle: [
-    { name: 'Zheng Nan', color: 'var(--chart-1)', namespace: 'rd/platform', turns: 0, last: t('ago.day', { n: 8 }), status: 'idle' },
-    { name: 'Liang Chen', color: 'var(--chart-3)', namespace: 'product', turns: 0, last: t('ago.day', { n: 14 }), status: 'idle' },
-    { name: 'He Jing', color: 'var(--chart-4)', namespace: 'rd/app', turns: 0, last: t('ago.never'), status: 'missing' },
-    { name: 'Cao Lin', color: 'var(--chart-5)', namespace: 'success', turns: 0, last: t('ago.never'), status: 'missing' },
-  ],
-}))
+const { data, isPending, error } = useGetOrgList(() => ({ scope: search.value.scope || undefined, kind: search.value.kind }), { query: { placeholderData: keepPreviousData } })
 
-const column = columnHelper<Entry>()
+const placeholder = usePlaceholder({ isPending, error }, () => t('lists.empty'))
+
+const open = (member: Activity) => go({ to: '/org/members/$email', params: { email: member.email }, search: { scope: search.value.scope } })
+
+const column = columnHelper<Activity>()
 const columns = column.columns([
-  column.accessor('name', { header: () => t('term.member'), cell: ({ row }) => h(Person, { name: row.original.name, color: row.original.color }) }),
-  column.accessor('namespace', { header: () => t('term.namespace'), cell: ({ getValue }) => trail(getValue()), meta: { muted: true } }),
-  column.accessor('turns', { header: () => t('term.weekly'), cell: ({ getValue }) => n(getValue(), 'integer'), meta: { align: 'end' } }),
-  column.accessor('last', { header: () => t('term.last'), meta: { muted: true } }),
-  column.accessor('status', { header: () => t('term.plugin'), cell: ({ getValue }) => h(Health, { value: getValue() }) }),
+  column.accessor('name', {
+    header: () => t('term.member'),
+    cell: ({ row }) => h(Person, { name: row.original.name, detail: row.original.email }),
+  }),
+  column.accessor('unit', { header: () => t('term.unit'), cell: ({ getValue }) => unit(getValue()), meta: { muted: true } }),
+  column.accessor('turns', { header: () => t('figure.turns.label'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
+  column.accessor('seen_at', {
+    header: () => t('term.last'),
+    cell: ({ getValue }) => {
+      const value = getValue()
+      return value ? d(new Date(value), 'time') : t('ago.never')
+    },
+    meta: { muted: true },
+  }),
+  column.accessor('plugin', {
+    header: () => t(search.value.kind === 'idle' ? 'lists.binding' : 'term.plugin'),
+    cell: ({ getValue }) =>
+      search.value.kind === 'idle'
+        ? h(Tag, { tone: getValue() === 'unbound' ? 'red' : 'gray', dot: true }, () => t(getValue() === 'unbound' ? 'status.unbound' : 'lists.unused'))
+        : h(Status, { value: getValue() }),
+  }),
 ])
 </script>
 
 <template>
-  <Page :title="t('shell.pages.lists')" :description="t('lists.description')">
+  <Page :title="t('shell.pages.org.lists')" :description="t('lists.description')">
     <template #actions>
-      <Scope :model-value="search.namespace" @update:model-value="(namespace) => update({ namespace })" />
-      <Button size="sm">
-        <Download />
-        {{ t('ui.export') }}
-      </Button>
+      <Export :params="{ view: 'lists', kind: search.kind, scope: search.scope || undefined }" />
     </template>
 
-    <Panel :title="t(`cohort.${search.kind}`)" flush>
-      <template #actions>
-        <span class="hidden text-xs text-muted-foreground lg:inline">{{ t(`lists.${search.kind}`) }}</span>
-        <Segment :model-value="search.kind" :options="kinds" :label="t('shell.pages.lists')" @update:model-value="(kind) => update({ kind })" />
-      </template>
-      <DataTable :columns="columns" :data="lists[search.kind].filter((entry) => within(entry.namespace, scope(search.namespace)))" :sortable="false" />
-    </Panel>
+    <template #filters>
+      <Scope :model-value="search.scope || data?.scope || ''" @update:model-value="(scope) => update({ scope })" />
+      <span v-if="data" class="text-xs text-muted-foreground tabular-nums">{{ t('lists.period', { from: d(midnight(data.range.from), 'day'), to: d(midnight(data.range.to), 'day') }) }}</span>
+    </template>
+
+    <Tabs :model-value="search.kind" class="gap-4" @update:model-value="(kind) => update({ kind: kind as GetOrgListParams['kind'] })">
+      <TabsList class="grid h-auto w-full grid-cols-1 items-stretch gap-4 bg-transparent p-0 text-foreground sm:grid-cols-3">
+        <TabsTrigger
+          v-for="kind in kinds"
+          :key="kind.value"
+          :value="kind.value"
+          class="h-auto flex-col items-start justify-start gap-1.5 rounded-xl border border-border bg-card px-4 pt-3.5 pb-3 text-left font-normal whitespace-normal shadow-none hover:border-primary/30 data-[state=active]:border-primary/60 data-[state=active]:bg-primary/4 data-[state=active]:shadow-none"
+        >
+          <span class="text-[13px] text-foreground/80">{{ kind.label }}</span>
+          <Skeleton v-if="!data" class="h-6 w-12 bg-foreground/6" />
+          <span v-else class="text-2xl leading-none font-semibold tracking-tight">{{ formats.integer(data.segments[kind.value]) }}</span>
+          <span class="text-xs text-muted-foreground">{{ t(`lists.${kind.value}`) }}</span>
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent :value="search.kind">
+        <Panel :title="t(`cohort.${search.kind}`)" :description="t('lists.note')" flush>
+          <DataTable :columns="columns" :data="data?.members ?? []" :sortable="false" @open="open">
+            <template #empty>
+              {{ placeholder }}
+            </template>
+          </DataTable>
+        </Panel>
+      </TabsContent>
+    </Tabs>
   </Page>
 </template>

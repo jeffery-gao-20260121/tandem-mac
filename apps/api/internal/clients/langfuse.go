@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +22,7 @@ const (
 	page    = 1000
 	ceiling = 200_000
 	limit   = 256 << 20
+	chunk   = 1000
 )
 
 type Langfuse struct {
@@ -49,14 +52,8 @@ func (c *Langfuse) Authorization() string {
 	return c.authorization
 }
 
-func (c *Langfuse) Health(ctx context.Context) (string, error) {
-	var out struct {
-		Version string `json:"version"`
-	}
-	if err := c.get(ctx, "/api/public/health", nil, &out); err != nil {
-		return "", err
-	}
-	return out.Version, nil
+func (c *Langfuse) Health(ctx context.Context) error {
+	return c.get(ctx, "/api/public/health", nil, nil)
 }
 
 func (c *Langfuse) Observations(ctx context.Context, q domain.Query) ([]domain.Observation, error) {
@@ -111,6 +108,25 @@ func parameters(q domain.Query) url.Values {
 	return values
 }
 
+func (c *Langfuse) Delete(ctx context.Context, traces []string) error {
+	target := c.base.JoinPath("/api/public/traces").String()
+	for batch := range slices.Chunk(traces, chunk) {
+		encoded, err := json.Marshal(map[string][]string{"traceIds": batch})
+		if err != nil {
+			return fmt.Errorf("encode the trace IDs: %w", err)
+		}
+		request, err := http.NewRequestWithContext(ctx, http.MethodDelete, target, bytes.NewReader(encoded))
+		if err != nil {
+			return fmt.Errorf("request Langfuse: %w", err)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		if err := c.do(request, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (c *Langfuse) get(ctx context.Context, path string, query url.Values, out any) error {
 	target := c.base.JoinPath(path)
 	target.RawQuery = query.Encode()
@@ -118,6 +134,10 @@ func (c *Langfuse) get(ctx context.Context, path string, query url.Values, out a
 	if err != nil {
 		return fmt.Errorf("request Langfuse: %w", err)
 	}
+	return c.do(request, out)
+}
+
+func (c *Langfuse) do(request *http.Request, out any) error {
 	request.Header.Set("Authorization", c.authorization)
 	request.Header.Set("Accept", "application/json")
 	response, err := c.http.Do(request)
@@ -125,12 +145,15 @@ func (c *Langfuse) get(ctx context.Context, path string, query url.Values, out a
 		return fmt.Errorf("request Langfuse: %w", err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
-		return fmt.Errorf("request to Langfuse returned %d: %s", response.StatusCode, strings.TrimSpace(string(detail)))
+		return fmt.Errorf("%s %s on Langfuse returned %d: %s", request.Method, request.URL.Path, response.StatusCode, strings.TrimSpace(string(detail)))
+	}
+	if out == nil {
+		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, limit)).Decode(out); err != nil {
-		return fmt.Errorf("decode the Langfuse response of %s: %w", path, err)
+		return fmt.Errorf("decode the Langfuse response of %s: %w", request.URL.Path, err)
 	}
 	return nil
 }

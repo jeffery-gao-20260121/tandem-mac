@@ -1,8 +1,10 @@
+import type { Requirement } from '@tandem/common'
 import { createRouter } from '@tanstack/vue-router'
 import { routeTree } from './routeTree.gen'
 
 export const router = createRouter({
   routeTree,
+  context: { queryClient: undefined! },
   defaultPreload: 'intent',
   scrollRestoration: true,
 })
@@ -13,7 +15,8 @@ declare module '@tanstack/vue-router' {
   }
 
   interface StaticDataRouteOption {
-    area?: 'me' | 'org' | 'admin'
+    area?: 'me' | 'org' | 'admin' | 'system'
     title?: string
+    access?: Requirement
   }
 }

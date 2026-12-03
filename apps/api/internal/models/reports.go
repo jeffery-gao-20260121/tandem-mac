@@ -1,0 +1,291 @@
+package models
+
+import "time"
+
+type RangeInput struct {
+	Range string `query:"range" enum:"week,previous,recent" default:"week" doc:"This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00"`
+}
+
+type SessionsInput struct {
+	RangeInput
+	Page int `query:"page" minimum:"1" default:"1" doc:"Page of 50 session days, starting at 1"`
+}
+
+type ScopeInput struct {
+	Scope string `query:"scope" maxLength:"800" doc:"organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted"`
+}
+
+type FilterInput struct {
+	Project string `query:"project" pattern:"^([a-z0-9-]{1,64})$" doc:"Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope"`
+}
+
+type ScopeRangeInput struct {
+	ScopeInput
+	FilterInput
+	RangeInput
+}
+
+type ProjectsReportInput struct {
+	ScopeInput
+	RangeInput
+}
+
+type MemberReportInput struct {
+	MemberPath
+	ScopeInput
+	RangeInput
+}
+
+type MemberSessionsInput struct {
+	MemberPath
+	ScopeInput
+	SessionsInput
+}
+
+type ListInput struct {
+	ScopeInput
+	Kind string `query:"kind" required:"true" enum:"heavy,low,idle" doc:"heavy: users whose turns this week put them in the top heavy_user_ratio; low: seats with fewer than low_usage_turns turns this week; idle: seats without a turn in the last 7×24 hours"`
+}
+
+type ExportInput struct {
+	ScopeInput
+	FilterInput
+	RangeInput
+	View string `query:"view" required:"true" enum:"members,units,projects,lists" doc:"Table to export: members, units and projects use range, lists uses kind"`
+	Kind string `query:"kind" enum:"heavy,low,idle" doc:"List to export when view is lists"`
+}
+
+type Span struct {
+	From    string `json:"from" format:"date" doc:"First day of the range in the time zone of the report"`
+	To      string `json:"to" format:"date" doc:"Last day of the range, included"`
+	Elapsed int64  `json:"elapsed" doc:"Days of the range up to today, today included"`
+}
+
+type Figure struct {
+	Name     string     `json:"name" enum:"turns,active_days,sessions,tokens,cost,turns_per_session,cache_hit_rate,tool_success_rate,interruption_rate,subagents,input,output,cache_read,cache_write,users,new_users,active_rate,coverage,active_days_per_user,cost_per_user" doc:"Metric, defined in the statistics rules of the service layer"`
+	Value    *float64   `json:"value" nullable:"true" doc:"Value over the range; null for a rate whose denominator is 0"`
+	Previous *float64   `json:"previous" nullable:"true" doc:"Value over the period of the same length right before the range, up to the same moment; null for a rate whose denominator is 0"`
+	Series   []*float64 `json:"series" doc:"Value of each week in weeks, the current week up to now; null for a rate whose denominator is 0"`
+}
+
+type Model struct {
+	Model  string   `json:"model" doc:"Model ID"`
+	Tokens int64    `json:"tokens" doc:"Tokens of the model in the range"`
+	Cost   *float64 `json:"cost" nullable:"true" doc:"Estimated cost of the model in the range in USD; null when none of its usage in the range has a price"`
+	Series []int64  `json:"series" doc:"Tokens of the model in each week in weeks"`
+}
+
+type Bucket struct {
+	From  int64  `json:"from" doc:"Smallest value in the bucket"`
+	To    *int64 `json:"to" nullable:"true" doc:"Largest value in the bucket, null for the last bucket"`
+	Count int64  `json:"count" doc:"Sessions or people whose value falls in the bucket"`
+}
+
+type Day struct {
+	Date    string   `json:"date" format:"date" doc:"Day in the time zone of the report"`
+	Turns   *int64   `json:"turns" nullable:"true" doc:"Turns started that day, null for days after today"`
+	Average *float64 `json:"average" nullable:"true" doc:"Turns of the 7 days ending that day divided by 7, null for days after today"`
+}
+
+type Use struct {
+	Name  string `json:"name" doc:"Skill or MCP server"`
+	Calls int64  `json:"calls" doc:"Calls"`
+}
+
+type Records struct {
+	Current int64 `json:"current_streak" doc:"Consecutive days with turns up to today, or up to yesterday while today has none"`
+	Longest int64 `json:"longest_streak" doc:"Longest run of consecutive days with turns in days"`
+	Busiest *Day  `json:"busiest,omitempty" doc:"Day in days with the most turns, the earliest on a tie; absent without turns"`
+	Skill   *Use  `json:"skill,omitempty" doc:"Most called skill in days, absent when none was called"`
+}
+
+type Folder struct {
+	Folder *string `json:"folder" nullable:"true" doc:"Folder label of the turns, null for turns without one"`
+	Turns  int64   `json:"turns" doc:"Turns in the range"`
+}
+
+type Category struct {
+	Category string   `json:"category" enum:"read,edit,shell,web,mcp,skill,agent,other" doc:"Tool category"`
+	Calls    int64    `json:"calls" doc:"Calls in the range"`
+	Failures int64    `json:"failures" doc:"Failed calls; the success rate is (calls - failures) / calls"`
+	Median   *float64 `json:"median" nullable:"true" doc:"Median duration in milliseconds of the calls with a duration, null when none has one"`
+	P90      *float64 `json:"p90" nullable:"true" doc:"90th percentile of the same durations in milliseconds, null when none has one"`
+}
+
+type Report struct {
+	Timezone   string       `json:"timezone" doc:"Time zone of the member; days, weeks and hours are counted in it"`
+	Range      Span         `json:"range" doc:"Days of the range"`
+	Weeks      []string     `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range, oldest first; every series follows them"`
+	Figures    []Figure     `json:"figures" doc:"turns, active_days, sessions, tokens, cost, turns_per_session, cache_hit_rate, tool_success_rate, interruption_rate and subagents"`
+	Tokens     []Figure     `json:"tokens" doc:"input, output, cache_read and cache_write"`
+	Models     []Model      `json:"models" doc:"Models used in the weeks, by tokens in the range, then tokens in the weeks"`
+	Days       []Day        `json:"days" doc:"Every day of the 52 weeks ending with this week; the range is a part of them"`
+	Hours      [7][24]int64 `json:"hours" doc:"Turns in the range by weekday, Monday first, and by hour of the day"`
+	Lengths    []Bucket     `json:"lengths" doc:"Sessions with turns in the range by those turns: 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64 or more"`
+	Categories []Category   `json:"categories" doc:"Tool calls in the range by category, most called first"`
+	Records    Records      `json:"records" doc:"Personal records in days"`
+	Folders    []Folder     `json:"folders" doc:"Turns by folder label in the range"`
+	Skills     []Use        `json:"skills" doc:"Skill calls in the range"`
+	Connectors []Use        `json:"connectors" doc:"MCP server calls in the range"`
+}
+
+type SessionItem struct {
+	Session string    `json:"session" doc:"Session ID"`
+	Folder  *string   `json:"folder" nullable:"true" doc:"Folder label of the session, null when not recorded"`
+	Started time.Time `json:"started_at" doc:"Start of the session's first turn that day"`
+	Turns   int64     `json:"turns" doc:"Turns of the session that day"`
+	Tokens  int64     `json:"tokens" doc:"Tokens of those turns"`
+	Cost    float64   `json:"cost" doc:"Estimated cost of those turns in USD"`
+}
+
+type SessionDay struct {
+	Date     string        `json:"date" format:"date" doc:"Day in the time zone of the member"`
+	Sessions int64         `json:"sessions" doc:"Sessions with turns that day, on every page"`
+	Turns    int64         `json:"turns" doc:"Turns that day, on every page"`
+	Items    []SessionItem `json:"items" doc:"Sessions of the day on this page, latest first"`
+}
+
+type SessionPage struct {
+	Total int64        `json:"total" doc:"Session days in the range; a session used on two days counts on both"`
+	Days  []SessionDay `json:"days" doc:"Days on this page, latest first"`
+}
+
+type Scope struct {
+	Scope    string  `json:"scope" doc:"Scope of the report: organization, unit:<slug path>, project:<slug> or reports"`
+	Project  *string `json:"project" nullable:"true" doc:"Project filter: a project slug or none; null without a filter"`
+	Timezone string  `json:"timezone" doc:"report_timezone in effect for the scope; days, weeks and hours are counted in it"`
+}
+
+type Funnel struct {
+	Seats  int64 `json:"seats" doc:"Active members with a Claude account"`
+	Bound  int64 `json:"bound" doc:"Seats with a valid token at the end of the range, or now while the range lasts"`
+	Active int64 `json:"active" doc:"Bound seats with at least one turn in the range"`
+	Heavy  int64 `json:"heavy" doc:"Active seats who are heavy users of the range"`
+}
+
+type Rank struct {
+	Name     string `json:"name" doc:"Skill, MCP server or folder"`
+	Count    int64  `json:"count" doc:"Calls in the range for skills and MCP servers, turns for folders"`
+	Previous int64  `json:"previous" doc:"The same in the period of the same length right before the range, up to the same moment"`
+	People   int64  `json:"people" doc:"People who used it in the range"`
+}
+
+type Overview struct {
+	Scope
+	Range        Span         `json:"range" doc:"Days of the range"`
+	Weeks        []string     `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range, oldest first; every series follows them"`
+	Figures      []Figure     `json:"figures" doc:"users, new_users, active_rate, coverage, active_days_per_user, turns, tokens, cost, cost_per_user and cache_hit_rate"`
+	Models       []Model      `json:"models" doc:"Models used in the weeks, by tokens in the range, then tokens in the weeks"`
+	Funnel       Funnel       `json:"funnel" doc:"Adoption steps, each a part of the one before"`
+	Distribution []Bucket     `json:"distribution" doc:"Seats and the people with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more"`
+	Hours        [7][24]int64 `json:"hours" doc:"Turns in the range by weekday, Monday first, and by hour of the day"`
+	Skills       []Rank       `json:"skills" doc:"The 10 most called skills in the range"`
+	Connectors   []Rank       `json:"connectors" doc:"The 10 most called MCP servers in the range"`
+	Folders      []Rank       `json:"folders" doc:"The 10 folders with the most turns in the range, turns without a folder left out"`
+}
+
+type Activity struct {
+	Email      string     `json:"email" doc:"Email"`
+	Name       string     `json:"name" doc:"Name"`
+	Unit       *string    `json:"unit" nullable:"true" doc:"Slug path of the unit, null when unassigned"`
+	Account    string     `json:"account" enum:"none,team,api" doc:"Claude account type"`
+	Status     string     `json:"status" enum:"active,inactive" doc:"Member status; inactive members appear only with turns in the range"`
+	Days       int64      `json:"active_days" doc:"Days with turns in the range"`
+	Sessions   int64      `json:"sessions" doc:"Sessions with turns in the range"`
+	Turns      int64      `json:"turns" doc:"Turns in the range"`
+	Tokens     int64      `json:"tokens" doc:"Tokens in the range"`
+	Cost       float64    `json:"cost" doc:"Estimated cost in USD"`
+	Series     []*int64   `json:"series" doc:"Turns of each day of the range, null for days after today"`
+	Skills     []string   `json:"skills" doc:"The 3 most called skills in the range"`
+	Connectors []string   `json:"connectors" doc:"The 3 most called MCP servers in the range"`
+	Seen       *time.Time `json:"seen_at" nullable:"true" doc:"Start of the member's last turn in the scope, null when none"`
+	Plugin     string     `json:"plugin" enum:"unbound,normal,silent,stale" doc:"Plugin status: unbound without a valid token, silent on the silence list, normal with a report in the last 72 hours, otherwise stale"`
+}
+
+type Activities struct {
+	Scope
+	Range   Span       `json:"range" doc:"Days of the range"`
+	Members []Activity `json:"members" doc:"Members of the scope"`
+}
+
+type Segments struct {
+	Heavy int64 `json:"heavy" doc:"Members on the heavy list"`
+	Low   int64 `json:"low" doc:"Members on the low list"`
+	Idle  int64 `json:"idle" doc:"Members on the idle list"`
+}
+
+type List struct {
+	Activities
+	Segments Segments `json:"segments" doc:"Sizes of the three lists"`
+}
+
+type Branch struct {
+	Type         string   `json:"type" enum:"unit,direct,unassigned" doc:"unit: a unit with its descendants; direct: the members of the chosen unit itself; unassigned: members without a unit"`
+	Unit         *string  `json:"unit" nullable:"true" doc:"Slug path of the unit, null for unassigned"`
+	Name         *string  `json:"name" nullable:"true" doc:"Display name of the unit, null for unassigned"`
+	Children     bool     `json:"children" doc:"Whether the unit has child units to drill into"`
+	People       int64    `json:"people" doc:"Active members"`
+	Users        int64    `json:"users" doc:"Members with at least one turn in the range"`
+	Seats        int64    `json:"seats" doc:"Active members with a Claude account"`
+	ActiveRate   *float64 `json:"active_rate" nullable:"true" doc:"Seats with turns in the range divided by seats, null without seats"`
+	Turns        int64    `json:"turns" doc:"Turns in the range"`
+	TurnsPerUser *float64 `json:"turns_per_user" nullable:"true" doc:"Turns divided by users, null without users"`
+	Tokens       int64    `json:"tokens" doc:"Tokens in the range"`
+	Cost         float64  `json:"cost" doc:"Estimated cost of the range in USD"`
+	CostPerUser  *float64 `json:"cost_per_user" nullable:"true" doc:"Estimated cost divided by users, null without users"`
+	Skills       []string `json:"skills" doc:"The 3 most called skills in the range"`
+}
+
+type Breakdown struct {
+	Scope
+	Range Span     `json:"range" doc:"Days of the range"`
+	Units []Branch `json:"units" doc:"Organization scope: top-level units, then unassigned; unit scope: child units, then the direct members; project and reports scopes: the members' top-level units, then unassigned"`
+}
+
+type Spending struct {
+	Project *Choice   `json:"project,omitempty" doc:"The project, absent for unattributed turns"`
+	Users   int64     `json:"users" doc:"Members with turns attributed to it in the range"`
+	Turns   int64     `json:"turns" doc:"Turns in the range"`
+	Tokens  int64     `json:"tokens" doc:"Tokens in the range"`
+	Cost    float64   `json:"cost" doc:"Estimated cost in the range in USD"`
+	Series  []float64 `json:"series" doc:"Estimated cost of each week in weeks"`
+	Budget  *float64  `json:"budget" nullable:"true" doc:"Monthly budget; null without one or unless your tandem.reports.read covers the project"`
+	Spent   *float64  `json:"spent" nullable:"true" doc:"Estimated cost of all of this month's turns attributed to the project, in its report_timezone; null unless your tandem.reports.read covers the project"`
+	Over    bool      `json:"over" doc:"Whether spent exceeds the budget"`
+}
+
+type Spendings struct {
+	Scope
+	Range    Span       `json:"range" doc:"Days of the range"`
+	Weeks    []string   `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range"`
+	Projects []Spending `json:"projects" doc:"Projects by estimated cost, unattributed last"`
+}
+
+type Choice struct {
+	Slug     string     `json:"slug" doc:"Project slug"`
+	Name     string     `json:"name" doc:"Display name"`
+	Kind     string     `json:"kind" doc:"Kind"`
+	Unit     *string    `json:"unit" nullable:"true" doc:"Slug path of the owning unit, null when the organization owns it"`
+	Archived *time.Time `json:"archived_at" nullable:"true" doc:"Archive time, null while active"`
+}
+
+type Node struct {
+	Path   string  `json:"path" doc:"Slug path"`
+	Parent *string `json:"parent" nullable:"true" doc:"Slug path of the parent, null for the top of the choices"`
+	Name   string  `json:"name" doc:"Display name"`
+	Kind   string  `json:"kind" doc:"Kind"`
+}
+
+type Options struct {
+	Organization bool     `json:"organization" doc:"Whether the whole organization can be chosen"`
+	Units        []Node   `json:"units" doc:"Units that can be chosen: the covered ones and their descendants, in tree order"`
+	Projects     []Choice `json:"projects" doc:"Projects that can be chosen, active first"`
+	Reports      bool     `json:"reports" doc:"Whether the reporting line can be chosen"`
+	Filters      []Choice `json:"filters" doc:"Every project of the organization, for the project filter"`
+}
+
+type Export struct {
+	ContentType string `header:"Content-Type" doc:"text/csv; charset=utf-8"`
+	Disposition string `header:"Content-Disposition" doc:"Attachment with the file name"`
+	Body        []byte
+}

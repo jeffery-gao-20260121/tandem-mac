@@ -6,8 +6,11 @@ import argparse
 import json
 import sys
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-import transcripts
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
+
+from tandem import labels, transcripts
 
 LIMIT = 45_000
 TOP = 40
@@ -26,12 +29,12 @@ def digest(first: date, last: date) -> list[dict]:
     for path in transcripts.files():
         if path.stat().st_mtime < floor:
             continue
-        item: dict = {"project": "", "started_at": "", "turns": 0, "prompts": [], "skills": set(), "connectors": set(), "last_answer": ""}
+        item: dict = {"folder": "", "started_at": "", "turns": 0, "prompts": [], "skills": set(), "connectors": set(), "last_answer": ""}
         for row in transcripts.rows(path):
             when = transcripts.moment(row)
             if when is None or not first <= when.date() <= last:
                 continue
-            item["project"] = item["project"] or transcripts.project(row)
+            item["folder"] = item["folder"] or labels.folder(row.get("cwd"))
             if question := transcripts.prompt(row):
                 item["turns"] += 1
                 item["started_at"] = item["started_at"] or when.isoformat(timespec="minutes")

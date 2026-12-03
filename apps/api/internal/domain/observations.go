@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"strconv"
 	"time"
 )
 
@@ -38,12 +37,13 @@ type Query struct {
 	Expand  []string
 }
 
-type Source interface {
+type Archive interface {
 	Observations(ctx context.Context, q Query) ([]Observation, error)
-	Health(ctx context.Context) (string, error)
+	Health(ctx context.Context) error
+	Delete(ctx context.Context, traces []string) error
 }
 
 func Trace(session string, turn int) string {
-	sum := sha256.Sum256([]byte(session + ":" + strconv.Itoa(turn)))
+	sum := sha256.Sum256([]byte(TurnID(session, turn)))
 	return hex.EncodeToString(sum[:16])
 }

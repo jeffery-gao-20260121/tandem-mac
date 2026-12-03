@@ -8,8 +8,21 @@ type LoginInput struct {
 
 type CallbackInput struct {
 	State   string `query:"state" doc:"State generated when the sign-in started"`
-	Code    string `query:"code" doc:"Authorization code from Entra"`
+	Code    string `query:"code" doc:"Authorization code from the identity provider"`
+	Error   string `query:"error" doc:"Error code from the identity provider"`
 	Attempt string `cookie:"tandem_login" hidden:"true"`
+}
+
+type LinkInput struct {
+	Token string `query:"token" required:"true" doc:"Token of the one-time login link"`
+}
+
+type Password struct {
+	Password string `json:"password" minLength:"1" maxLength:"1024" doc:"Password of the administrator, the ADMIN_PASSWORD of the deployment"`
+}
+
+type PasswordRequest struct {
+	Body Password
 }
 
 type Redirect struct {

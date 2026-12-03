@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,7 +16,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 )
+
+const limit = 10 << 20
 
 type notesKey struct{}
 
@@ -74,7 +82,7 @@ func wrap(next http.Handler, log *slog.Logger) http.Handler {
 			if status >= http.StatusInternalServerError {
 				level = slog.LevelWarn
 			}
-			attrs := []any{"request", id, "method", r.Method, "path", r.URL.Path, "status", status, "ms", time.Since(started).Milliseconds(), "in", r.ContentLength, "out", rec.size}
+			attrs := []any{"request", id, "method", r.Method, "path", r.URL.Path, "status", status, "duration", time.Since(started).Milliseconds(), "in", r.ContentLength, "out", rec.size}
 			tags.mu.Lock()
 			attrs = append(attrs, tags.attrs...)
 			tags.mu.Unlock()
@@ -83,8 +91,44 @@ func wrap(next http.Handler, log *slog.Logger) http.Handler {
 				panic(failure)
 			}
 		}()
-		next.ServeHTTP(rec, r.WithContext(ctx))
+		if r.ContentLength > limit {
+			refuse(rec, http.StatusRequestEntityTooLarge, "payload_too_large", "The request body is larger than 10 MB")
+			return
+		}
+		limited := r.WithContext(ctx)
+		limited.Body = http.MaxBytesReader(rec, r.Body, limit)
+		next.ServeHTTP(rec, limited)
 	})
+}
+
+func inflate(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		if !strings.EqualFold(strings.TrimSpace(ctx.Header("Content-Encoding")), "gzip") {
+			next(ctx)
+			return
+		}
+		request, _ := humago.Unwrap(ctx)
+		reader, err := gzip.NewReader(request.Body)
+		if err != nil {
+			_ = huma.WriteErr(api, ctx, http.StatusBadRequest, "The request body is not valid gzip")
+			return
+		}
+		ceiling := ctx.Operation().MaxBodyBytes
+		body, err := io.ReadAll(io.LimitReader(reader, ceiling+1))
+		var large *http.MaxBytesError
+		switch {
+		case errors.As(err, &large) || int64(len(body)) > ceiling:
+			_ = huma.WriteErr(api, ctx, http.StatusRequestEntityTooLarge, fmt.Sprintf("The decompressed request body is larger than %d bytes", ceiling))
+			return
+		case err != nil:
+			_ = huma.WriteErr(api, ctx, http.StatusBadRequest, "The request body is not valid gzip")
+			return
+		}
+		request.Body = io.NopCloser(bytes.NewReader(body))
+		request.ContentLength = int64(len(body))
+		request.Header.Del("Content-Encoding")
+		next(ctx)
+	}
 }
 
 func tag(ctx context.Context, attrs ...any) {
@@ -96,9 +140,11 @@ func tag(ctx context.Context, attrs ...any) {
 }
 
 func address(r *http.Request) string {
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		first, _, _ := strings.Cut(forwarded, ",")
-		return strings.TrimSpace(first)
+	if values := r.Header.Values("X-Forwarded-For"); len(values) > 0 {
+		entries := strings.Split(values[len(values)-1], ",")
+		if last := strings.TrimSpace(entries[len(entries)-1]); last != "" {
+			return last
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

@@ -9,4 +9,10 @@ export default defineConfig({
     __VUE_I18N_FULL_INSTALL__: false,
     __VUE_I18N_LEGACY_API__: false,
   },
+  build: {
+    rolldownOptions: { treeshake: { manualPureFunctions: ['zod'] } },
+  },
+  server: {
+    proxy: { '/api': 'http://localhost:3000' },
+  },
 })

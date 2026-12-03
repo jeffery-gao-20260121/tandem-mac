@@ -16,53 +16,74 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/clients"
 	"github.com/mspbots/tandem/apps/api/internal/repositories"
 	"github.com/mspbots/tandem/apps/api/internal/services"
+	"github.com/mspbots/tandem/apps/api/internal/tasks"
 )
 
-const address = ":3000"
+const (
+	address = ":3000"
+	web     = "/web"
+)
 
 type App struct {
-	server  *http.Server
-	pool    *pgxpool.Pool
-	version string
-	log     *slog.Logger
+	services *services.Services
+	langfuse *clients.Langfuse
+	server   *http.Server
+	pool     *pgxpool.Pool
+	version  string
+	log      *slog.Logger
 }
 
-func Open(ctx context.Context, c Config, version string, log *slog.Logger) (*App, error) {
+func Connect(ctx context.Context, c Config, version string, log *slog.Logger) (*App, error) {
 	langfuse, err := clients.NewLangfuse(c.Langfuse.URL, c.Langfuse.Public, c.Langfuse.Secret, &http.Client{Timeout: time.Minute})
 	if err != nil {
 		return nil, err
 	}
-	callback, _ := url.JoinPath(c.Origin, "/api/auth/callback")
-	entra, err := clients.NewEntra(ctx, clients.Identity(c.Entra), callback)
+	callback, err := url.JoinPath(c.Origin, "/api/auth/callback")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build the callback URL: %w", err)
 	}
 	pool, err := repositories.Connect(ctx, c.Database)
 	if err != nil {
 		return nil, err
 	}
-	s := services.New(services.Options{Store: repositories.New(pool), Source: langfuse, Provider: entra, Ping: pool.Ping, Version: version, Log: log})
-	if c.Admin != "" {
-		if err := s.Bootstrap(ctx, c.Admin); err != nil {
-			pool.Close()
-			return nil, err
-		}
-	}
-	server := api.New(api.Options{
-		Services: s,
-		Secret:   c.Secret,
-		Upstream: api.Upstream{URL: langfuse.Base(), Authorization: langfuse.Authorization(), Public: c.Langfuse.Public},
+	s := services.New(services.Options{
+		Store:    repositories.New(pool),
+		Archive:  langfuse,
+		Provider: clients.NewOIDC(c.OIDC.Issuer, c.OIDC.Client, c.OIDC.Secret, callback, &http.Client{Timeout: 30 * time.Second}),
+		Password: c.Password,
+		Origin:   c.Origin,
+		Version:  version,
 		Log:      log,
 	})
-	return &App{
-		server:  &http.Server{Addr: address, Handler: server.Handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute},
-		pool:    pool,
-		version: version,
-		log:     log,
-	}, nil
+	return &App{services: s, langfuse: langfuse, pool: pool, version: version, log: log}, nil
+}
+
+func Open(ctx context.Context, c Config, version string, log *slog.Logger) (*App, error) {
+	a, err := Connect(ctx, c, version, log)
+	if err != nil {
+		return nil, err
+	}
+	server := api.New(api.Options{
+		Services: a.services,
+		Secret:   c.Secret,
+		Upstream: api.Upstream{URL: a.langfuse.Base(), Authorization: a.langfuse.Authorization(), Public: c.Langfuse.Public},
+		Origin:   c.Origin,
+		Web:      web,
+		Log:      log,
+	})
+	a.server = &http.Server{Addr: address, Handler: server.Handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	return a, nil
+}
+
+func (a *App) Services() *services.Services {
+	return a.services
 }
 
 func (a *App) Serve(ctx context.Context) error {
+	scheduler, err := tasks.Start(ctx, a.services, a.log)
+	if err != nil {
+		return err
+	}
 	failed := make(chan error, 1)
 	go func() {
 		a.log.Info("api started", "address", a.server.Addr, "version", a.version)
@@ -72,13 +93,20 @@ func (a *App) Serve(ctx context.Context) error {
 		close(failed)
 	}()
 	select {
-	case err := <-failed:
-		return err
+	case err = <-failed:
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return a.server.Shutdown(shutdown)
+	stopped := scheduler.Stop()
+	if err == nil {
+		err = a.server.Shutdown(shutdown)
+	}
+	select {
+	case <-stopped.Done():
+	case <-shutdown.Done():
+	}
+	return err
 }
 
 func (a *App) Close() {

@@ -14,10 +14,6 @@ WAIT = 3.0
 IDLE = 3600
 
 
-def client(queue: list[dict]) -> str:
-    return next((str(event["cc_version"]) for event in reversed(queue) if event.get("cc_version")), "")
-
-
 def track(
     session: str,
     transcript: Path,
@@ -37,18 +33,20 @@ def track(
         state = upstream.get_session_state({"stats": record["stats"]}, "stats")
         events: list[dict] = []
         if transcript.is_file():
-            events, dropped, state = stats.collect(session, transcript, state, final)
-            if dropped:
-                log.info("dropped=%d older than 30 days", dropped)
+            reading = stats.collect(session, transcript, state, final=final)
+            events, state = reading.events, reading.state
+            record["client"] = reading.client or record["client"]
+            if reading.dropped:
+                log.info("dropped=%d older than 30 days", reading.dropped)
         holder: dict = {}
         upstream.update_session_state(holder, "stats", state)
         record.update(stats=holder["stats"], transcript_path=str(transcript), queue=record["queue"] + events + (extra or []), closed=final, ended=False)
         progress.write(session, record)
         if sender.halted(settings.token):
             return 0
-        sent = sender.deliver(settings.token, record["queue"][:quota], client(record["queue"]), log) if quota > 0 else 0
+        sent = sender.deliver(settings.token, record["queue"][:quota], log, client=record["client"]) if quota > 0 else 0
         record["queue"] = record["queue"][sent:]
-        done = not transcript.is_file() or (not record["queue"] and content.sync(session, transcript, state, settings.upload, final, log))
+        done = not transcript.is_file() or (not record["queue"] and content.sync(session, transcript, state, log, upload=settings.upload, final=final))
         record["ended"] = final and done and not record["queue"]
         progress.write(session, record)
         return sent
@@ -69,7 +67,7 @@ def pending(session: str) -> tuple[Path, bool] | None:
 
 
 def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None:
-    status, body, request_id = sender.request("GET", "/v1/config", settings.token, timeout=5)
+    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token)
     log.info("config status=%d request=%s", status, request_id)
     if status == 200:
         config.remember(body)
@@ -88,7 +86,7 @@ def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None
     sender.share(settings.token, log)
 
 
-def report(payload: dict, settings: Settings, log: logging.LoggerAdapter, final: bool) -> None:
+def report(payload: dict, settings: Settings, log: logging.LoggerAdapter, *, final: bool) -> None:
     session = str(payload.get("session_id") or "")
     if not session or not payload.get("transcript_path"):
         return
@@ -101,11 +99,11 @@ def handle(command: str, payload: dict, settings: Settings, log: logging.LoggerA
     if command == "session-start":
         start(payload, settings, log)
     elif command in ("stop", "session-end"):
-        report(payload, settings, log, command == "session-end")
+        report(payload, settings, log, final=command == "session-end")
 
 
 def selftest(settings: Settings) -> int:
-    status, body, request_id = sender.request("GET", "/v1/config", settings.token, timeout=5)
+    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token)
     if status == 200:
         config.remember(body)
     result = {

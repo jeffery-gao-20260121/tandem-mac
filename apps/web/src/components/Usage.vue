@@ -1,307 +1,249 @@
 <script setup lang="ts">
-import type { Compare, Range } from '@tandem/models'
-import { Award, CalendarCheck, CircleAlert, CircleDollarSign, Coins, Flame, Folder, Layers, Sparkles, Zap } from '@lucide/vue'
-import { Bars, Board, Donut, Heatmap, Panel, Segment, Split, Tag, Treemap } from '@tandem/components'
-import { useOptions } from '@tandem/composables'
-import { compact } from '@tandem/i18n'
-import { computed, ref } from 'vue'
+import type { Bar, Series } from '@tandem/components'
+import type { Category, Figure, GetMyReportParams } from '@tandem/models/api'
+import { Award, ChartNoAxesColumn, CircleAlert, Flame, Plug, Sparkles, Zap } from '@lucide/vue'
+import { bounds, midnight } from '@tandem/common'
+import { Bars, Chart, columnHelper, DataTable, Delta, Heatmap, Metric, palette, Panel } from '@tandem/components'
+import { useFormats } from '@tandem/composables'
+import { code } from '@tandem/queries'
+import { useGetMyReport, useGetOrgMemberReport } from '@tandem/queries/api'
+import { Button } from '@tandem/shadcn/components/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@tandem/shadcn/components/empty'
+import { Skeleton } from '@tandem/shadcn/components/skeleton'
+import { keepPreviousData } from '@tanstack/vue-query'
+import { Link } from '@tanstack/vue-router'
+import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useFigures, useHours, useModels } from '../composables'
+import Sessions from './Sessions.vue'
 
-interface Session {
-  started: Date
-  project: string
-  turns: number
-  tokens: number
-  cost: number
-}
+const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; email?: string; scope?: string }>(), { email: undefined, scope: undefined })
 
-const props = withDefaults(defineProps<{ range?: Range; compare?: Compare }>(), { range: 'week', compare: 'previous' })
+const { t, d } = useI18n()
+const formats = useFormats()
 
-const { t, n, d } = useI18n()
+const options = { query: { placeholderData: keepPreviousData } }
+const { data: report, error, isPlaceholderData } = props.email === undefined
+  ? useGetMyReport(() => ({ range: props.range }), options)
+  : useGetOrgMemberReport(() => encodeURIComponent(props.email ?? ''), () => ({ scope: props.scope, range: props.range }), options)
 
-const today = new Date(2026, 11, 1)
-const noise = (seed: number) => {
-  const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453
-  return value - Math.floor(value)
-}
+const { tiles, figure, labels, titles, partial, label, change } = useFigures(report)
+const { mix, costs } = useModels(() => report.value?.models)
+const hours = useHours(report)
 
-const calendar = Array.from({ length: 52 * 7 }, (_day, index) => {
-  const date = new Date(2026, 10, 30 - 51 * 7 + index)
-  if (date > today) return { date, value: null }
-  const weekend = date.getDay() % 6 === 0
-  const holiday = date.getMonth() === 9 && date.getDate() <= 7
-  const quiet = holiday || noise(index + 7) < (weekend ? 0.6 : index > 330 ? 0 : 0.08)
-  const level = 20 + (index / 364) * 80
-  return { date, value: quiet ? 0 : Math.round(level * (weekend ? 0.35 : 0.55 + noise(index))) }
+const loading = computed(() => !report.value && !error.value)
+const failure = computed(() => (!report.value && error.value ? t(`error.${code(error.value)}`) : undefined))
+const message = (empty: boolean) => failure.value ?? (empty ? t('report.quiet') : undefined)
+const silent = computed(() => !!report.value && report.value.days.every((day) => !day.turns))
+
+const pick = (names: Figure['name'][]) => computed(() => names.flatMap((name) => tiles.value[name] ?? []))
+const headline = pick(['turns', 'active_days', 'sessions', 'tokens', 'cost', 'turns_per_session', 'cache_hit_rate', 'tool_success_rate'])
+const quality = pick(['interruption_rate', 'subagents'])
+
+const named = (date: string) => `${d(midnight(date), 'day')} ${d(midnight(date), 'weekday')}`
+const days = computed(() => {
+  const span = report.value?.range
+  return (report.value?.days ?? []).filter((day) => !!span && day.date >= span.from && day.date <= span.to)
+})
+const turns = computed(() => figure('turns'))
+const daily = computed(() => (turns.value?.value ?? 0) / Math.max(1, report.value?.range.elapsed ?? 1))
+const pace = computed(() => (turns.value ? change(turns.value) : undefined))
+const activity = computed(() => ({
+  labels: days.value.map((day) => (days.value.length <= 7 ? d(midnight(day.date), 'weekday') : midnight(day.date).getDay() === 1 ? d(midnight(day.date), 'week') : '')),
+  titles: days.value.map((day) => named(day.date)),
+  series: [
+    { key: 'turns', label: label('turns'), color: palette[0], mark: 'bar', values: days.value.map((day) => day.turns) },
+    { key: 'average', label: t('report.average'), color: palette[1], mark: 'line', values: days.value.map((day) => day.average) },
+  ] satisfies Series[],
+}))
+
+const calendar = computed(() => {
+  const all = report.value?.days ?? []
+  const columns = Math.ceil(all.length / 7)
+  return {
+    values: all.map((day) => day.turns),
+    rows: 7,
+    columns,
+    layout: 'column' as const,
+    rowLabels: all.slice(0, 7).map((day, row) => (row % 2 || row > 5 ? '' : d(midnight(day.date), 'weekday'))),
+    columnLabels: Array.from({ length: columns }, (_, column) => {
+      const first = all.slice(column * 7, column * 7 + 7).find((day) => midnight(day.date).getDate() === 1)
+      return first && column < columns - 2 ? d(midnight(first.date), 'month') : ''
+    }),
+    titles: all.map((day) => `${d(midnight(day.date), 'date')} ${d(midnight(day.date), 'weekday')}`),
+    label: label('turns'),
+    caption: t('report.yearly', { n: all.filter((day) => day.turns).length }),
+  }
 })
 
-type Day = (typeof calendar)[number]
+const lengths = computed(() => {
+  const buckets = report.value?.lengths ?? []
+  return {
+    labels: buckets.map(bounds),
+    titles: buckets.map((bucket) => t('report.bucket', { range: bounds(bucket) })),
+    series: [{ key: 'count', label: label('sessions'), color: palette[0], mark: 'bar', values: buckets.map((bucket) => bucket.count) }] satisfies Series[],
+  }
+})
 
-const sum = (days: Day[]) => days.reduce((total, day) => total + (day.value ?? 0), 0)
-const mean = (days: Day[]) => sum(days) / Math.max(1, days.filter((day) => day.value !== null).length)
-const heaviest = (days: Day[]) => days.reduce((best, day) => ((day.value ?? 0) > (best.value ?? 0) ? day : best))
-const turns = (value: number) => t('count.turns', { n: n(value, 'integer') }, value)
-const named = (date: Date) => `${d(date, 'day')} ${d(date, 'weekday')}`
+const tokens = computed(() => (report.value?.tokens ?? []).map((item, index) => ({ key: item.name, label: label(item.name), color: palette[index], mark: 'bar' as const, values: item.series })))
 
-const size = computed(() => (props.range === 'recent' ? 28 : 7))
-const end = computed(() => calendar.length - (props.range === 'previous' ? 7 : 0))
-const slice = computed(() => calendar.slice(end.value - size.value, end.value))
-const before = computed(() => calendar.slice(end.value - 2 * size.value, end.value - size.value))
-const total = computed(() => sum(slice.value))
-const average = computed(() => Math.round(mean(slice.value)))
-const change = computed(() => mean(slice.value) / mean(before.value) - 1)
-const peak = computed(() => heaviest(slice.value))
-const period = computed(() => `${d(slice.value[0]!.date, 'day')} – ${d(slice.value.at(-1)!.date, 'day')}`)
-const marker = computed(() => slice.value.findIndex((day) => day.date.getTime() === today.getTime()))
-
-const bars = computed(() =>
-  slice.value.map((day) => ({
-    label: size.value === 7 ? d(day.date, 'initial') : day.date.getDay() === 1 ? d(day.date, 'week') : '',
-    title: named(day.date),
-    value: day.value,
-  })),
-)
-
-let run = 0
-let longest = 0
-for (const day of calendar) {
-  if (day.value === null) continue
-  run = day.value ? run + 1 : 0
-  longest = Math.max(longest, run)
+function rank(items: Array<{ label: string; value: number }>): Bar[] {
+  const sorted = [...items].sort((a, b) => b.value - a.value)
+  const total = sorted.reduce((sum, item) => sum + item.value, 0) || 1
+  const shown = sorted.length > 8 ? [...sorted.slice(0, 7), { label: t('ui.other'), value: sorted.slice(7).reduce((sum, item) => sum + item.value, 0) }] : sorted
+  return shown.map((item) => ({ ...item, detail: formats.ratio(item.value / total) }))
 }
-const active = calendar.filter((day) => day.value).length
-const best = heaviest(calendar)
+const folders = computed(() => rank((report.value?.folders ?? []).map((item) => ({ label: item.folder ?? t('report.unfiled'), value: item.turns }))))
+const skills = computed(() => rank((report.value?.skills ?? []).map((item) => ({ label: item.name, value: item.calls }))))
+const connectors = computed(() => rank((report.value?.connectors ?? []).map((item) => ({ label: item.name, value: item.calls }))))
 
-const models = [
-  { label: 'Opus', value: 48, color: 'var(--ramp-3)' },
-  { label: 'Sonnet', value: 32, color: 'var(--ramp-2)' },
-  { label: 'Haiku', value: 20, color: 'var(--ramp-1)' },
-]
-
-const clients = computed(() => [
-  { label: t('client.cli'), value: 58, color: 'var(--chart-1)' },
-  { label: t('client.ide'), value: 32, color: 'var(--chart-2)' },
-  { label: t('client.desktop'), value: 10, color: 'var(--chart-3)' },
-])
-
-const figures = computed(() => {
-  const sessions = Math.max(1, Math.round(total.value / 10.8))
+const records = computed(() => {
+  const value = report.value?.records
+  if (!value) return []
   return [
-    { label: t('term.sessions'), hint: t('hint.sessions'), icon: Layers, value: n(sessions, 'integer'), caption: t('report.rate', { n: n(total.value / sessions, 'integer') }) },
-    { label: t('term.days'), hint: t('hint.days'), icon: CalendarCheck, value: n(slice.value.filter((day) => day.value).length, 'integer'), caption: t('report.window', { n: n(calendar.slice(-28).filter((day) => day.value).length, 'integer') }) },
-    { label: t('term.tokens'), hint: t('hint.tokens'), icon: Coins, value: compact(total.value * 17200), caption: t('report.cached', { rate: n(0.7, 'percent') }) },
-    { label: t('term.cost'), hint: t('hint.cost'), icon: CircleDollarSign, value: n(total.value * 0.1, 'currency'), caption: t('report.estimate') },
+    { label: t('report.current'), icon: Flame, value: t('count.days', { n: value.current_streak }, value.current_streak), detail: '' },
+    { label: t('report.longest'), icon: Award, value: t('count.days', { n: value.longest_streak }, value.longest_streak), detail: '' },
+    {
+      label: t('report.best'),
+      icon: Zap,
+      value: value.busiest ? t('count.turns', { n: formats.integer(value.busiest.turns) }, value.busiest.turns ?? 0) : '—',
+      detail: value.busiest ? named(value.busiest.date) : '',
+    },
+    { label: t('report.favorite'), icon: Sparkles, value: value.skill?.name ?? '—', detail: value.skill ? t('count.calls', { n: formats.integer(value.skill.calls) }, value.skill.calls) : '' },
   ]
 })
 
-const records = computed(() => [
-  { label: t('report.current'), icon: Flame, value: t('report.span', { n: run }), detail: '' },
-  { label: t('report.longest'), icon: Award, value: t('report.span', { n: longest }), detail: '' },
-  { label: t('report.best'), icon: Zap, value: turns(best.value ?? 0), detail: named(best.date) },
-  { label: t('report.favorite'), icon: Sparkles, value: 'code-review', detail: t('report.share', { rate: n(0.42, 'percent') }) },
+const success = (category: Category) => (category.calls ? (category.calls - category.failures) / category.calls : null)
+const column = columnHelper<Category>()
+const columns = column.columns([
+  column.accessor('category', { header: () => t('report.category'), cell: ({ getValue }) => t(`tool.${getValue()}`) }),
+  column.accessor('calls', { header: () => t('report.calls'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
+  column.display({
+    id: 'success',
+    header: () => label('tool_success_rate'),
+    cell: ({ row }) => {
+      const rate = success(row.original)
+      return rate !== null && rate < 0.95 ? h('span', { class: 'inline-flex items-center gap-1 text-bad' }, [h(CircleAlert, { class: 'size-3.5', 'aria-hidden': 'true' }), formats.ratio(rate)]) : formats.ratio(rate)
+    },
+    meta: { align: 'end' },
+  }),
+  column.accessor('median', { header: () => t('report.median'), cell: ({ getValue }) => formats.duration(getValue()), meta: { align: 'end' } }),
+  column.accessor('p90', { header: 'P90', cell: ({ getValue }) => formats.duration(getValue()), meta: { align: 'end' } }),
 ])
-
-const projects = computed(() =>
-  Object.entries({ 'tandem': 0.45, 'billing-api': 0.22, 'portal-web': 0.14, 'halo-soc2': 0.11, '(home)': 0.08 }).map(([label, value], index) => ({
-    label,
-    value,
-    color: `var(--chart-${index + 1})`,
-    detail: turns(Math.round(total.value * value)),
-  })),
-)
-
-const kinds = useOptions('kind', ['skill', 'connector'] as const)
-const kind = ref<'skill' | 'connector'>('skill')
-const tops = {
-  skill: { 'code-review': 0.42, 'test-writer': 0.27, 'tandem-find': 0.16, 'docx': 0.09, 'frontend-design': 0.06 },
-  connector: { github: 0.52, clickup: 0.25, notion: 0.14, jira: 0.06, sentry: 0.03 },
-}
-const shares = computed(() => Object.entries(tops[kind.value]).map(([label, value]) => ({ label, value })))
-
-const tools = Object.entries({ shell: [1240, 0.041], read: [986, 0.006], edit: [642, 0.019], web: [214, 0.012], mcp: [168, 0.071] }).map(([tool, [count = 0, failed = 0]]) => ({
-  tool,
-  count,
-  failed,
-}))
-
-const sessions: Session[] = [
-  { started: new Date('2026-12-01T10:12'), project: 'tandem', turns: 18, tokens: 264000, cost: 1.58 },
-  { started: new Date('2026-12-01T09:05'), project: 'billing-api', turns: 23, tokens: 431000, cost: 5.16 },
-  { started: new Date('2026-11-30T16:40'), project: 'billing-api', turns: 46, tokens: 812000, cost: 9.84 },
-  { started: new Date('2026-11-30T09:40'), project: 'tandem', turns: 12, tokens: 196000, cost: 2.31 },
-  { started: new Date('2026-11-27T10:22'), project: 'tandem', turns: 31, tokens: 540000, cost: 6.52 },
-  { started: new Date('2026-11-26T16:40'), project: 'portal-web', turns: 22, tokens: 318000, cost: 1.91 },
-  { started: new Date('2026-11-26T11:03'), project: 'halo-soc2', turns: 17, tokens: 264000, cost: 3.07 },
-  { started: new Date('2026-11-25T15:48'), project: '(home)', turns: 6, tokens: 58000, cost: 0.42 },
-]
-
-function heading(date: Date) {
-  const days = Math.round((today.getTime() - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) / 86_400_000)
-  if (days === 0) return t('report.today')
-  if (days === 1) return t('report.yesterday')
-  return named(date)
-}
-
-const groups = computed(() => {
-  const days = new Map<string, Session[]>()
-  for (const session of sessions) days.set(session.started.toDateString(), [...(days.get(session.started.toDateString()) ?? []), session])
-  return [...days.values()].map((items) => ({
-    label: heading(items[0]!.started),
-    summary: `${t('count.sessions', { n: n(items.length, 'integer') }, items.length)} · ${turns(items.reduce((sum, item) => sum + item.turns, 0))}`,
-    items,
-  }))
-})
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xl border bg-card">
-    <div class="grid gap-8 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-      <div class="flex min-w-0 flex-col gap-6">
-        <div>
-          <p class="flex items-center gap-2 text-foreground/80">
-            {{ t(`range.${range}`) }}
-            <span class="text-xs text-muted-foreground">{{ period }}</span>
-          </p>
-          <p class="mt-3 flex items-baseline gap-2">
-            <span class="text-5xl leading-none font-semibold tracking-tight">{{ n(total, 'integer') }}</span>
-            <span class="text-muted-foreground" :title="t('hint.turns')">{{ t('report.unit') }}</span>
-          </p>
-          <p class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="flex items-center gap-1 font-medium" :class="change >= 0 ? 'text-good' : 'text-bad'">
-              <svg viewBox="0 0 10 8" class="size-2.5 fill-current" :class="{ 'rotate-180': change < 0 }" aria-hidden="true">
-                <path d="M5 0 10 8H0z" />
-              </svg>
-              {{ n(change, 'delta') }}
-            </span>
-            <span class="text-muted-foreground">{{ t(`compare.${compare}`) }} · {{ t('report.daily', { n: n(average, 'integer') }) }}</span>
-          </p>
-          <p class="mt-2 text-muted-foreground">
-            {{ t('report.peak', { day: named(peak.date), n: n(peak.value ?? 0, 'integer') }) }}
-          </p>
-        </div>
-        <div class="mt-auto space-y-4">
-          <div class="space-y-2">
-            <p class="text-xs text-muted-foreground">
-              {{ t('term.model') }}
-            </p>
-            <Split :items="models" />
+  <Empty v-if="silent" class="border bg-card">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <ChartNoAxesColumn />
+      </EmptyMedia>
+      <EmptyTitle>{{ t('report.empty') }}</EmptyTitle>
+      <EmptyDescription>{{ t(email === undefined ? 'report.start' : 'report.absent') }}</EmptyDescription>
+    </EmptyHeader>
+    <EmptyContent v-if="email === undefined">
+      <Button size="sm" as-child>
+        <Link to="/me/plugin">
+          <Plug />
+          {{ t('shell.actions.link') }}
+        </Link>
+      </Button>
+    </EmptyContent>
+  </Empty>
+
+  <div v-else class="flex flex-col gap-4 transition-opacity" :class="{ 'opacity-60': isPlaceholderData }">
+    <div v-if="!failure" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <template v-if="report">
+        <Metric v-for="tile in headline" :key="tile.label" v-bind="tile" />
+      </template>
+      <template v-else>
+        <Skeleton v-for="index in 8" :key="index" class="h-32 rounded-xl bg-foreground/6" />
+      </template>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel class="lg:col-span-2" :title="t('report.activity')" :description="t('report.daily')" :loading="loading" :message="message(!days.some((day) => day.turns))">
+        <template v-if="report" #actions>
+          <div class="flex flex-col items-end gap-1">
+            <span class="text-lg leading-none font-semibold">{{ t('report.rate', { n: formats.decimal(daily) }) }}</span>
+            <Delta v-if="pace" :change="pace" class="text-xs" />
           </div>
-          <div class="space-y-2">
-            <p class="text-xs text-muted-foreground">
-              {{ t('report.clients') }}
-            </p>
-            <Split :items="clients" />
+        </template>
+        <Chart v-bind="activity" :format="formats.integer" :height="220" />
+      </Panel>
+      <Panel :title="t('report.records')" :description="t('report.history')" :loading="loading" :message="failure">
+        <dl class="-my-1 flex flex-1 flex-col justify-center divide-y">
+          <div v-for="record in records" :key="record.label" class="flex min-w-0 items-center gap-3 py-3">
+            <dt class="flex shrink-0 items-center gap-2 text-muted-foreground">
+              <span class="grid size-8 place-items-center rounded-lg bg-muted" aria-hidden="true">
+                <component :is="record.icon" class="size-4" />
+              </span>
+              {{ record.label }}
+            </dt>
+            <dd class="min-w-0 flex-1 text-right">
+              <p class="truncate text-base font-semibold tracking-tight" :title="record.value">
+                {{ record.value }}
+              </p>
+              <p v-if="record.detail" class="truncate text-xs text-muted-foreground">
+                {{ record.detail }}
+              </p>
+            </dd>
           </div>
-        </div>
-      </div>
-      <div class="flex min-w-0 flex-col gap-4">
-        <div class="flex justify-end">
-          <Tag tone="orange">
-            <Flame class="size-3.5" aria-hidden="true" />
-            {{ t('report.streak', { n: run }) }}
-          </Tag>
-        </div>
-        <Bars
-          class="mt-auto"
-          :data="bars"
-          :format="turns"
-          :average="average"
-          :mark="t('report.average', { n: n(average, 'integer') })"
-          :highlight="marker"
-          :height="200"
-        />
+        </dl>
+      </Panel>
+    </div>
+
+    <Panel :title="t('report.calendar')" :description="t('report.year')" :loading="loading" :message="failure">
+      <Heatmap v-bind="calendar" :format="formats.integer" />
+    </Panel>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel class="lg:col-span-2" :title="t('report.hours')" :description="t('report.rhythm')" :loading="loading" :message="message(!hours.values.some(Boolean))">
+        <Heatmap v-bind="hours" :format="formats.integer" />
+      </Panel>
+      <Panel :title="t('report.lengths')" :description="t('report.grouping')" :loading="loading" :message="message(!lengths.series[0]?.values.some(Boolean))">
+        <Chart v-bind="lengths" :format="formats.integer" :height="200" />
+      </Panel>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel :title="t('report.tokens')" :description="t('report.composition')" :loading="loading" :message="message(!tokens.some((item) => item.values.some(Boolean)))">
+        <Chart :labels="labels" :titles="titles" :series="tokens" :partial="partial" :format="formats.tokens" :height="200" />
+      </Panel>
+      <Panel :title="t('report.models')" :description="t('report.mix')" :loading="loading" :message="message(!mix.length)">
+        <Chart :labels="labels" :titles="titles" :series="mix" :partial="partial" :format="formats.tokens" :height="200" />
+      </Panel>
+      <Panel :title="t('report.costs')" :description="t('report.pricing')" :loading="loading" :message="message(!costs.length)">
+        <Bars :items="costs" :label="label('cost')" :format="formats.currency" />
+      </Panel>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel class="lg:col-span-2" :title="t('report.tools')" :description="t('report.toolkit')" flush :loading="loading" :message="message(!report?.categories.length)">
+        <DataTable :columns="columns" :data="report?.categories ?? []" :sort="[{ id: 'calls', desc: true }]" />
+      </Panel>
+      <div class="grid content-start gap-4">
+        <template v-if="report">
+          <Metric v-for="tile in quality" :key="tile.label" v-bind="tile" />
+        </template>
+        <template v-else-if="loading">
+          <Skeleton v-for="index in 2" :key="index" class="h-32 rounded-xl bg-foreground/6" />
+        </template>
       </div>
     </div>
-    <dl class="grid grid-cols-2 gap-px border-t bg-border lg:grid-cols-4">
-      <div v-for="figure in figures" :key="figure.label" class="min-w-0 bg-card px-5 py-4">
-        <dt class="flex items-center gap-2 text-foreground/80" :title="figure.hint">
-          <component :is="figure.icon" class="size-4 shrink-0" aria-hidden="true" />
-          {{ figure.label }}
-        </dt>
-        <dd class="mt-2 text-xl font-semibold tracking-tight">
-          {{ figure.value }}
-        </dd>
-        <dd class="mt-1 truncate text-xs text-muted-foreground">
-          {{ figure.caption }}
-        </dd>
-      </div>
-    </dl>
-  </section>
 
-  <Board class="xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-    <Panel :title="t('report.calendar')">
-      <Heatmap :days="calendar" :format="turns" :summary="t('report.yearly', { n: n(active, 'integer') })" />
-    </Panel>
-    <Panel :title="t('report.records')">
-      <dl class="grid grid-cols-2 gap-3">
-        <div v-for="record in records" :key="record.label" class="min-w-0 rounded-lg bg-muted/70 p-3.5">
-          <dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <component :is="record.icon" class="size-3.5 shrink-0" aria-hidden="true" />
-            {{ record.label }}
-          </dt>
-          <dd class="mt-1.5 truncate text-lg font-semibold tracking-tight">
-            {{ record.value }}
-          </dd>
-          <dd v-if="record.detail" class="truncate text-xs text-muted-foreground">
-            {{ record.detail }}
-          </dd>
-        </div>
-      </dl>
-    </Panel>
-  </Board>
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel :title="t('report.folders')" :description="t('report.share')" :loading="loading" :message="message(!folders.length)">
+        <Bars :items="folders" :label="label('turns')" :format="formats.integer" />
+      </Panel>
+      <Panel :title="t('report.skills')" :description="t('report.calling')" :loading="loading" :message="message(!skills.length)">
+        <Bars :items="skills" :label="t('report.calls')" :format="formats.integer" />
+      </Panel>
+      <Panel :title="t('report.connectors')" :description="t('report.calling')" :loading="loading" :message="message(!connectors.length)">
+        <Bars :items="connectors" :label="t('report.calls')" :format="formats.integer" />
+      </Panel>
+    </div>
 
-  <Board class="lg:grid-cols-3">
-    <Panel :title="t('term.project')">
-      <Donut class="my-auto" :items="projects" :total="n(total, 'integer')" :caption="t('report.unit')" />
-    </Panel>
-    <Panel :title="t('report.top')">
-      <template #actions>
-        <Segment v-model="kind" :options="kinds" :label="t('report.top')" />
-      </template>
-      <Treemap :items="shares" />
-    </Panel>
-    <Panel :title="t('term.categories')">
-      <ul class="-my-2.5 divide-y">
-        <li v-for="item in tools" :key="item.tool" class="flex items-center gap-3 py-2.5">
-          <span class="min-w-0 flex-1 truncate">{{ t(`tool.${item.tool}`) }}</span>
-          <span class="flex items-center gap-1 text-xs tabular-nums" :class="item.failed > 0.05 ? 'text-bad' : 'text-muted-foreground'">
-            <CircleAlert v-if="item.failed > 0.05" class="size-3.5" aria-hidden="true" />
-            {{ t('report.calls', { count: n(item.count, 'integer'), rate: n(item.failed, 'ratio') }) }}
-          </span>
-        </li>
-      </ul>
-    </Panel>
-  </Board>
-
-  <Panel :title="t('report.sessions')" flush>
-    <section v-for="group in groups" :key="group.label">
-      <h3 class="flex items-center justify-between gap-4 border-t bg-muted/50 px-5 py-2 text-xs">
-        <span class="font-medium text-foreground/80">{{ group.label }}</span>
-        <span class="text-muted-foreground tabular-nums">{{ group.summary }}</span>
-      </h3>
-      <ul class="divide-y border-t">
-        <li v-for="session in group.items" :key="session.started.getTime()" class="flex items-center gap-3 px-5 py-3">
-          <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
-            <Folder class="size-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="truncate font-medium">
-              {{ session.project }}
-            </p>
-            <p class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {{ d(session.started, 'clock') }}
-            </p>
-          </div>
-          <div class="shrink-0 text-right">
-            <p class="font-medium tabular-nums">
-              {{ turns(session.turns) }}
-            </p>
-            <p class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-              {{ t('count.tokens', { n: compact(session.tokens) }, session.tokens) }} · {{ n(session.cost, 'currency') }}
-            </p>
-          </div>
-        </li>
-      </ul>
-    </section>
-  </Panel>
+    <Sessions :range="range" :email="email" :scope="scope" />
+  </div>
 </template>

@@ -1,71 +1,46 @@
 <script setup lang="ts">
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@tandem/shadcn/components/tooltip'
+import type { Bar } from './series'
+import type { ChartConfig } from '@tandem/shadcn/components/chart'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@tandem/shadcn/components/chart'
+import { VisStackedBar, VisStackedBarSelectors, VisXYContainer } from '@unovis/vue'
 import { computed } from 'vue'
+import { palette } from './series'
 
-const props = withDefaults(
-  defineProps<{
-    data: Array<{ label: string; title: string; value: number | null }>
-    format: (value: number) => string
-    average?: number
-    mark?: string
-    highlight?: number
-    height?: number
-  }>(),
-  { average: undefined, mark: undefined, highlight: -1, height: 160 },
-)
+type Row = { index: number; value: number | null }
+type Mark = { datum: Row }
 
-const top = computed(() => Math.max(1, props.average ?? 0, ...props.data.map((item) => item.value ?? 0)))
-const scale = (value: number) => `${(value / top.value) * 100}%`
+const props = defineProps<{ items: Bar[]; label: string; format: (value: number) => string }>()
+
+const rows = computed<Row[]>(() => props.items.map((item, index) => ({ index, value: item.value })))
+const top = computed(() => Math.max(0, ...props.items.map((item) => item.value ?? 0)) || 1)
+const config = computed(() => ({ value: { label: props.label, color: palette[0] } }) satisfies ChartConfig)
+const flat = { top: 0, bottom: 0, left: 0, right: 0 }
+
+const x = (row: Row) => row.index
+const y = (row: Row) => row.value ?? undefined
+const tint = (row: Row) => `color-mix(in oklab, ${props.items[row.index]?.color ?? palette[0]} 18%, var(--card))`
+const render = computed(() => componentToString(config.value, ChartTooltipContent, { labelFormatter: (index: number | Date) => props.items[Number(index)]?.label ?? '', valueFormatter: props.format, indicator: 'line' }))
+const triggers = computed(() => {
+  const template = render.value
+  return { [VisStackedBarSelectors.bar]: (mark: Mark) => template?.({ value: mark.datum.value, index: mark.datum.index }, mark.datum.index) }
+})
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="0">
-    <div class="flex flex-col gap-2">
-      <div class="relative border-b" :style="{ height: `${height}px` }">
-        <div v-if="average !== undefined" class="absolute inset-x-0 border-t border-dashed border-foreground/30" :style="{ bottom: scale(average) }" aria-hidden="true">
-          <span class="absolute right-0 bottom-1 rounded bg-card px-1 text-[11px] text-muted-foreground tabular-nums">{{ mark }}</span>
-        </div>
-        <div class="flex h-full items-end gap-0.5">
-          <template v-for="(item, index) in data" :key="index">
-            <Tooltip v-if="item.value !== null">
-              <TooltipTrigger as-child>
-                <div
-                  class="flex h-full flex-1 items-end justify-center rounded-sm outline-none hover:bg-foreground/4 focus-visible:ring-2 focus-visible:ring-ring/50"
-                  tabindex="0"
-                  role="img"
-                  :aria-label="`${item.title} ${format(item.value)}`"
-                >
-                  <div class="relative flex h-full w-full max-w-6 items-end">
-                    <div class="absolute inset-0 rounded-t-[4px] bg-foreground/6" />
-                    <div class="relative w-full rounded-t-[4px] bg-primary" :style="{ height: scale(item.value) }" />
-                  </div>
-                </div>
-              </TooltipTrigger>
-              <TooltipContent class="space-y-0.5">
-                <p class="font-semibold tabular-nums">
-                  {{ format(item.value) }}
-                </p>
-                <p class="opacity-70">
-                  {{ item.title }}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-            <div v-else class="flex h-full flex-1 justify-center" aria-hidden="true">
-              <div class="h-full w-full max-w-6 rounded-t-[4px] bg-foreground/6" />
-            </div>
-          </template>
-        </div>
-      </div>
-      <div class="flex gap-0.5" aria-hidden="true">
-        <span
-          v-for="(item, index) in data"
-          :key="index"
-          class="flex-1 text-center text-[11px] whitespace-nowrap"
-          :class="index === highlight ? 'font-semibold text-foreground' : item.value === null ? 'text-muted-foreground opacity-50' : 'text-muted-foreground'"
-        >
-          {{ item.label }}
-        </span>
-      </div>
-    </div>
-  </TooltipProvider>
+  <div class="relative">
+    <ChartContainer :config="config" class="absolute inset-0 aspect-auto [&_path]:transition-[filter] [&_path:hover]:brightness-95">
+      <VisXYContainer :data="rows" :x-domain="[0, top]" :y-domain="[-0.5, rows.length - 0.5]" y-direction="south" :margin="flat" :bleed="flat">
+        <VisStackedBar :x="x" :y="y" orientation="horizontal" :color="tint" :bar-width="24" :rounded-corners="4" />
+        <ChartTooltip :triggers="triggers" />
+      </VisXYContainer>
+    </ChartContainer>
+    <ol class="pointer-events-none relative">
+      <li v-for="item in items" :key="item.label" class="flex h-8 items-center gap-3 px-2.5">
+        <span v-if="item.color" class="size-2 shrink-0 rounded-[2px]" :style="{ background: item.color }" aria-hidden="true" />
+        <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+        <span v-if="item.detail" class="shrink-0 text-xs text-muted-foreground tabular-nums">{{ item.detail }}</span>
+        <span class="min-w-12 shrink-0 text-right font-medium tabular-nums">{{ item.value === null ? '—' : format(item.value) }}</span>
+      </li>
+    </ol>
+  </div>
 </template>

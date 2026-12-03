@@ -1,22 +1,61 @@
 package domain
 
 import (
-	"crypto/sha256"
 	"regexp"
+	"strings"
 )
 
-var token = regexp.MustCompile(`^tdm_[0-9A-Za-z]{40}$`)
+const (
+	tokenPrefix = "tdm_"
+	tokenLength = 40
+)
+
+var release = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
 
 type Holder struct {
-	ID        string
-	Email     string
-	Namespace string
+	ID           string
+	Organization string
+	Email        string
+	Path         string
 }
 
-func Digest(secret string) ([]byte, error) {
-	if !token.MatchString(secret) {
-		return nil, ErrInvalid
+func (h Holder) Label() string {
+	return h.Email
+}
+
+type Credential struct {
+	Secret string
+	IP     string
+	Agent  string
+}
+
+type Versions struct {
+	Plugin string
+	Client string
+}
+
+func IsToken(secret string) bool {
+	rest, found := strings.CutPrefix(secret, tokenPrefix)
+	return found && len(rest) == tokenLength && base62(rest)
+}
+
+func MintToken() string {
+	return tokenPrefix + Random(tokenLength)
+}
+
+func ParseAgent(agent string) Versions {
+	var versions Versions
+	for _, product := range strings.Fields(agent) {
+		name, version, _ := strings.Cut(product, "/")
+		if !release.MatchString(version) {
+			continue
+		}
+		switch name {
+		case "tandem-plugin":
+			versions.Plugin = version
+		case "claude-code":
+			versions.Client = version
+		}
 	}
-	sum := sha256.Sum256([]byte(secret))
-	return sum[:], nil
+	return versions
 }

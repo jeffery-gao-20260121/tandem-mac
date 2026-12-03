@@ -6,16 +6,147 @@ package schemas
 
 import (
 	"context"
+	"time"
 )
 
 type Querier interface {
-	Allowed(ctx context.Context, arg AllowedParams) (bool, error)
-	Bootstrap(ctx context.Context, email string) error
+	Activity(ctx context.Context, arg ActivityParams) ([]ActivityRow, error)
+	AddMembership(ctx context.Context, arg AddMembershipParams) (int64, error)
+	AddRules(ctx context.Context, arg AddRulesParams) error
+	Administrators(ctx context.Context, arg AdministratorsParams) ([]string, error)
+	Admissions(ctx context.Context, email string) ([]Organization, error)
+	Admitted(ctx context.Context, arg AdmittedParams) (bool, error)
+	Attributions(ctx context.Context, arg AttributionsParams) ([]AttributionsRow, error)
+	Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error)
+	Bindings(ctx context.Context, arg BindingsParams) ([]BindingsRow, error)
+	Caller(ctx context.Context, hash []byte) (CallerRow, error)
+	Categories(ctx context.Context, arg CategoriesParams) ([]CategoriesRow, error)
+	ChangeGroupSources(ctx context.Context, arg ChangeGroupSourcesParams) (int64, error)
+	ChangeMemberSources(ctx context.Context, arg ChangeMemberSourcesParams) (int64, error)
+	ChangeMembershipSources(ctx context.Context, arg ChangeMembershipSourcesParams) (int64, error)
+	ClaimReattribution(ctx context.Context, organization string) (int64, error)
+	ClearRules(ctx context.Context, arg ClearRulesParams) (int64, error)
+	ClearSilences(ctx context.Context, arg ClearSilencesParams) error
+	Code(ctx context.Context, hash []byte) (CodeRow, error)
+	Consumption(ctx context.Context, bounds []time.Time) ([]ConsumptionRow, error)
+	CreateBinding(ctx context.Context, arg CreateBindingParams) (int64, error)
+	CreateCode(ctx context.Context, arg CreateCodeParams) error
+	CreateGroup(ctx context.Context, arg CreateGroupParams) (int64, error)
+	CreateKey(ctx context.Context, arg CreateKeyParams) (string, error)
+	CreateLink(ctx context.Context, arg CreateLinkParams) error
+	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
+	CreateProject(ctx context.Context, arg CreateProjectParams) (int64, error)
+	CreateRole(ctx context.Context, arg CreateRoleParams) error
+	CreateSessionEvent(ctx context.Context, arg CreateSessionEventParams) (int64, error)
+	CreateToken(ctx context.Context, arg CreateTokenParams) (string, error)
+	CreateTools(ctx context.Context, arg CreateToolsParams) error
+	CreateTurn(ctx context.Context, arg CreateTurnParams) (int64, error)
+	CreateUnit(ctx context.Context, arg CreateUnitParams) (int64, error)
+	CreateUsage(ctx context.Context, arg CreateUsageParams) error
+	DeactivateMember(ctx context.Context, arg DeactivateMemberParams) error
+	DeleteBinding(ctx context.Context, arg DeleteBindingParams) (int64, error)
+	DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64, error)
+	DeleteNodeSettings(ctx context.Context, arg DeleteNodeSettingsParams) (int64, error)
+	DeletePrice(ctx context.Context, arg DeletePriceParams) (int64, error)
+	DeletePrincipalBindings(ctx context.Context, arg DeletePrincipalBindingsParams) (int64, error)
+	DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error)
+	DeleteScopeBindings(ctx context.Context, arg DeleteScopeBindingsParams) (int64, error)
+	DeleteSessionEvents(ctx context.Context, arg DeleteSessionEventsParams) (int64, error)
+	DeleteSessions(ctx context.Context, arg DeleteSessionsParams) (int64, error)
+	DeleteShares(ctx context.Context, arg DeleteSharesParams) (int64, error)
+	DeleteTurns(ctx context.Context, arg DeleteTurnsParams) (int64, error)
+	DeleteUnit(ctx context.Context, arg DeleteUnitParams) (int64, error)
+	Deletions(ctx context.Context, arg DeletionsParams) ([]DeletionsRow, error)
+	EndSession(ctx context.Context, arg EndSessionParams) error
+	Folders(ctx context.Context, arg FoldersParams) ([]FoldersRow, error)
+	Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error)
+	Group(ctx context.Context, arg GroupParams) (GroupRow, error)
+	Groups(ctx context.Context, arg GroupsParams) ([]GroupsRow, error)
 	Holder(ctx context.Context, hash []byte) (HolderRow, error)
-	Person(ctx context.Context, email string) (PersonRow, error)
-	Policy(ctx context.Context, arg PolicyParams) ([]byte, error)
+	Hours(ctx context.Context, arg HoursParams) ([]HoursRow, error)
+	Issued(ctx context.Context, arg IssuedParams) ([]IssuedRow, error)
+	Key(ctx context.Context, id string) (KeyRow, error)
+	Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error)
+	Lengths(ctx context.Context, arg LengthsParams) ([]int64, error)
+	Lock(ctx context.Context, key int64) (bool, error)
+	Member(ctx context.Context, arg MemberParams) (MemberRow, error)
+	MemberSessions(ctx context.Context, arg MemberSessionsParams) ([]MemberSessionsRow, error)
+	Members(ctx context.Context, arg MembersParams) ([]MembersRow, error)
+	Memberships(ctx context.Context, arg MembershipsParams) ([]MembershipsRow, error)
+	Mix(ctx context.Context, arg MixParams) ([]MixRow, error)
+	Models(ctx context.Context, arg ModelsParams) ([]ModelsRow, error)
+	Occupancy(ctx context.Context, arg OccupancyParams) (OccupancyRow, error)
+	OpenShare(ctx context.Context, arg OpenShareParams) (string, error)
+	Organization(ctx context.Context, id string) (Organization, error)
+	OrganizationByExternalID(ctx context.Context, externalID *string) (Organization, error)
+	Organizations(ctx context.Context) ([]OrganizationsRow, error)
+	Participants(ctx context.Context, arg ParticipantsParams) ([]string, error)
+	Platform(ctx context.Context) (PlatformRow, error)
+	Price(ctx context.Context, arg PriceParams) (Price, error)
+	Prices(ctx context.Context) ([]Price, error)
+	Project(ctx context.Context, arg ProjectParams) (ProjectRow, error)
+	ProjectTotals(ctx context.Context, arg ProjectTotalsParams) ([]ProjectTotalsRow, error)
+	Projects(ctx context.Context, arg ProjectsParams) ([]ProjectsRow, error)
+	PruneMemberships(ctx context.Context, arg PruneMembershipsParams) (int64, error)
+	PurgeAudits(ctx context.Context, before time.Time) (int64, error)
+	PurgeCodes(ctx context.Context, before time.Time) (int64, error)
+	PurgeKeys(ctx context.Context, before time.Time) (int64, error)
+	PurgeLinks(ctx context.Context, before time.Time) (int64, error)
+	PurgeSessionEvents(ctx context.Context) (int64, error)
+	PurgeSessions(ctx context.Context, before time.Time) (int64, error)
+	PurgeShares(ctx context.Context, before time.Time) (int64, error)
+	PurgeTokens(ctx context.Context, before time.Time) (int64, error)
+	PurgeTurns(ctx context.Context, before time.Time) (int64, error)
+	Reattribute(ctx context.Context, organization string) (int64, error)
+	Reattributions(ctx context.Context) ([]string, error)
+	Recompute(ctx context.Context, arg RecomputeParams) (int64, error)
 	Record(ctx context.Context, arg RecordParams) error
-	Touch(ctx context.Context, arg TouchParams) error
+	RedeemLink(ctx context.Context, hash []byte) (RedeemLinkRow, error)
+	RemoveMembership(ctx context.Context, arg RemoveMembershipParams) (int64, error)
+	Reports(ctx context.Context, arg ReportsParams) ([]string, error)
+	RequestDeletion(ctx context.Context, arg RequestDeletionParams) (int64, error)
+	RequestReattribution(ctx context.Context, organization string) error
+	Reroot(ctx context.Context, arg RerootParams) (int64, error)
+	ResetSetting(ctx context.Context, arg ResetSettingParams) ([]byte, error)
+	ResolveDeletion(ctx context.Context, arg ResolveDeletionParams) (int64, error)
+	RevokeKey(ctx context.Context, id string) error
+	RevokePermissionKeys(ctx context.Context, arg RevokePermissionKeysParams) ([][]byte, error)
+	RevokeToken(ctx context.Context, id string) (int64, error)
+	RevokeTokens(ctx context.Context, arg RevokeTokensParams) ([][]byte, error)
+	RoleUsage(ctx context.Context, organization string) ([]RoleUsageRow, error)
+	Roles(ctx context.Context, organization string) ([]RolesRow, error)
+	Roster(ctx context.Context, arg RosterParams) ([]RosterRow, error)
+	Rules(ctx context.Context, arg RulesParams) ([]RulesRow, error)
+	SaveMember(ctx context.Context, arg SaveMemberParams) error
+	SavePrice(ctx context.Context, arg SavePriceParams) error
+	SaveSession(ctx context.Context, arg SaveSessionParams) (int64, error)
+	SaveShare(ctx context.Context, arg SaveShareParams) (string, error)
+	SaveSilence(ctx context.Context, arg SaveSilenceParams) error
+	SetSetting(ctx context.Context, arg SetSettingParams) error
+	Settings(ctx context.Context, organization string) ([]SettingsRow, error)
+	Shares(ctx context.Context, arg SharesParams) ([]SharesRow, error)
+	Silences(ctx context.Context, arg SilencesParams) ([]SilencesRow, error)
+	Slugs(ctx context.Context, arg SlugsParams) ([]string, error)
+	Spans(ctx context.Context, arg SpansParams) ([]SpansRow, error)
+	Spent(ctx context.Context, arg SpentParams) ([]SpentRow, error)
+	Targets(ctx context.Context, arg TargetsParams) ([]TargetsRow, error)
+	Tokens(ctx context.Context, arg TokensParams) ([]TokensRow, error)
+	Totals(ctx context.Context, arg TotalsParams) ([]TotalsRow, error)
+	TouchKey(ctx context.Context, arg TouchKeyParams) error
+	TouchToken(ctx context.Context, arg TouchTokenParams) error
+	Unbind(ctx context.Context, arg UnbindParams) (int64, error)
+	UnitCounts(ctx context.Context, organization string) ([]UnitCountsRow, error)
+	Units(ctx context.Context, organization string) ([]UnitsRow, error)
+	Unlock(ctx context.Context, key int64) (bool, error)
+	Unpriced(ctx context.Context) ([]UnpricedRow, error)
+	UpdateGroup(ctx context.Context, arg UpdateGroupParams) error
+	UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error)
+	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
+	UpdateRole(ctx context.Context, arg UpdateRoleParams) (int64, error)
+	UpdateUnit(ctx context.Context, arg UpdateUnitParams) error
+	UseCode(ctx context.Context, hash []byte) error
+	Viewable(ctx context.Context, arg ViewableParams) ([]ViewableRow, error)
+	WithdrawShare(ctx context.Context, arg WithdrawShareParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

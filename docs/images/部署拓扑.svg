@@ -16,7 +16,7 @@
 
   <rect width="1600" height="660" fill="#ffffff"/>
   <text x="40" y="58" font-size="28" font-weight="700" fill="#0f172a">部署拓扑</text>
-  <text x="40" y="88" font-size="14" fill="#64748b">一台云主机：4 核 16 GB · Ubuntu 24.04 · Docker Compose　　公网只开放 443（80 只做跳转），SSH 只对公司 IP 开放　　Langfuse 由 SRE 维护</text>
+  <text x="40" y="88" font-size="14" fill="#64748b">一台云主机：4 核 16 GB · Ubuntu 24.04 · Docker Compose　　域名、TLS 和反向代理由部署环境提供，api 只对它开放 3000　　SSH 只对公司 IP 开放　　Langfuse 由 SRE 维护</text>
 
   <!-- 公网 -->
   <text x="40" y="150" class="zone" fill="#475569">公网</text>
@@ -27,41 +27,43 @@
   <rect x="40" y="340" width="240" height="80" rx="8" class="actor"/>
   <text x="160" y="368" text-anchor="middle" class="t">浏览器</text>
   <text x="160" y="390" text-anchor="middle" class="s">web 的页面</text>
-  <text x="160" y="408" text-anchor="middle" class="s">Microsoft 账号登录</text>
+  <text x="160" y="408" text-anchor="middle" class="s">OIDC 登录 · 系统管理员密码</text>
+  <rect x="40" y="450" width="240" height="80" rx="8" class="actor"/>
+  <text x="160" y="478" text-anchor="middle" class="t">外部应用</text>
+  <text x="160" y="500" text-anchor="middle" class="s">用 API key 调用 /v1</text>
+  <text x="160" y="518" text-anchor="middle" class="s">一次性登录链接带员工进来</text>
+
+  <!-- 部署环境 -->
+  <text x="360" y="150" class="zone" fill="#475569">部署环境</text>
+  <rect x="360" y="230" width="190" height="130" rx="8" class="actor" stroke-dasharray="5 4"/>
+  <text x="455" y="262" text-anchor="middle" class="t">部署环境的反向代理</text>
+  <text x="455" y="286" text-anchor="middle" class="s">不属于 Tandem</text>
+  <text x="455" y="306" text-anchor="middle" class="s">域名 · TLS · 证书</text>
+  <text x="455" y="326" text-anchor="middle" class="s">转给 api :3000</text>
 
   <!-- 云主机 -->
-  <rect x="340" y="120" width="960" height="450" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
-  <text x="360" y="150" class="t">云主机 · Docker Compose</text>
-  <rect x="360" y="170" width="420" height="380" rx="10" fill="#eef2ff"/>
-  <text x="376" y="194" class="zone" fill="#4338ca">edge 网络</text>
+  <rect x="580" y="120" width="720" height="450" rx="12" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+  <text x="600" y="150" class="t">云主机 · Docker Compose</text>
+  <rect x="600" y="170" width="180" height="380" rx="10" fill="#eef2ff"/>
+  <text x="616" y="194" class="zone" fill="#4338ca">edge 网络</text>
   <rect x="780" y="170" width="500" height="380" rx="10" fill="#fff7ed"/>
   <text x="1264" y="194" text-anchor="end" class="zone" fill="#9a3412">internal 网络 · 不出公网</text>
 
-  <rect x="420" y="240" width="220" height="110" rx="8" class="box"/>
-  <text x="530" y="266" text-anchor="middle" class="t">caddy</text>
-  <text x="530" y="288" text-anchor="middle" class="s">TLS · gzip · 请求体 10 MB</text>
-  <text x="530" y="308" text-anchor="middle" class="s">web 静态文件</text>
-  <text x="530" y="328" text-anchor="middle" class="s">接口请求转给 api</text>
-
   <rect x="700" y="240" width="200" height="110" rx="8" class="box"/>
   <text x="800" y="266" text-anchor="middle" class="t">api :3000</text>
-  <text x="800" y="288" text-anchor="middle" class="s">插件接口 /v1/* · /lf/*</text>
-  <text x="800" y="308" text-anchor="middle" class="s">网站接口 /api/*</text>
-  <text x="800" y="328" text-anchor="middle" class="s">任务接口 · /healthz</text>
+  <text x="800" y="288" text-anchor="middle" class="s">/v1/* · /lf/* · /scim/v2/*</text>
+  <text x="800" y="308" text-anchor="middle" class="s">网站接口 /api/* · web 页面</text>
+  <text x="800" y="328" text-anchor="middle" class="s">定时任务 · /healthz</text>
 
   <rect x="1000" y="250" width="240" height="90" rx="8" class="box"/>
   <text x="1120" y="278" text-anchor="middle" class="t">db · Postgres 16</text>
   <text x="1120" y="300" text-anchor="middle" class="s">统计库</text>
   <text x="1120" y="320" text-anchor="middle" class="s">只在内网，不对外开放</text>
 
-  <rect x="790" y="430" width="150" height="72" rx="8" class="box"/>
-  <text x="865" y="458" text-anchor="middle" class="t">cron</text>
-  <text x="865" y="480" text-anchor="middle" class="s">调用 /api/jobs/*</text>
-
   <!-- 主机以外 -->
   <rect x="1340" y="160" width="220" height="70" rx="8" class="actor"/>
-  <text x="1450" y="188" text-anchor="middle" class="t">Microsoft Entra ID</text>
-  <text x="1450" y="210" text-anchor="middle" class="s">只允许本租户的账号</text>
+  <text x="1450" y="188" text-anchor="middle" class="t">身份提供方</text>
+  <text x="1450" y="210" text-anchor="middle" class="s">OIDC 登录 · SCIM 同步</text>
   <rect x="1340" y="250" width="220" height="100" rx="8" class="actor"/>
   <text x="1450" y="276" text-anchor="middle" class="t">备份 · 对象存储</text>
   <text x="1450" y="298" text-anchor="middle" class="s">在主机以外</text>
@@ -74,17 +76,17 @@
   <text x="1450" y="496" text-anchor="middle" class="s">api 用项目密钥访问</text>
 
   <!-- 连线 -->
-  <line x1="280" y1="270" x2="418" y2="280" class="flow" marker-end="url(#arrow)"/>
-  <line x1="280" y1="380" x2="418" y2="320" class="flow" marker-end="url(#arrow)"/>
+  <line x1="280" y1="270" x2="358" y2="275" class="flow" marker-end="url(#arrow)"/>
+  <line x1="280" y1="380" x2="358" y2="320" class="flow" marker-end="url(#arrow)"/>
+  <line x1="280" y1="490" x2="358" y2="345" class="flow" marker-end="url(#arrow)"/>
   <text x="292" y="320" class="note">HTTPS</text>
   <text x="292" y="338" class="note">443</text>
-  <line x1="640" y1="295" x2="698" y2="295" class="flow" marker-end="url(#arrow)"/>
+  <line x1="550" y1="295" x2="698" y2="295" class="flow" marker-end="url(#arrow)"/>
+  <text x="640" y="287" text-anchor="middle" class="note">HTTP :3000</text>
   <line x1="900" y1="295" x2="998" y2="295" class="flow" marker-end="url(#arrow)"/>
   <text x="949" y="287" text-anchor="middle" class="note">:5432</text>
-  <line x1="860" y1="430" x2="860" y2="352" class="flow" marker-end="url(#arrow)"/>
-  <text x="852" y="400" text-anchor="end" class="note">任务密钥</text>
   <path d="M800,240 L800,218 L1320,218 L1320,195 L1338,195" class="flow" marker-end="url(#arrow)"/>
-  <text x="1060" y="212" text-anchor="middle" class="note">OIDC 登录 · openid profile email</text>
+  <text x="1060" y="212" text-anchor="middle" class="note">OIDC 登录 · 授权码 + PKCE</text>
   <line x1="1240" y1="300" x2="1338" y2="300" class="flow" marker-end="url(#arrow)"/>
   <path d="M900,335 L960,335 L960,455 L1338,455" class="flow" marker-end="url(#arrow)"/>
   <text x="1150" y="447" text-anchor="middle" class="note">/lf/* 转发 · 读取对话 · 删除数据</text>
@@ -92,5 +94,6 @@
   <!-- 图例 -->
   <line x1="40" y1="610" x2="90" y2="610" class="flow" marker-end="url(#arrow)"/>
   <text x="100" y="614" class="note">请求方向</text>
-  <text x="200" y="614" class="note">web 是静态文件，由 caddy 直接提供；api 同时接入 edge 和 internal 两个网络，db 和 cron 只在 internal 网络里。</text>
+  <text x="200" y="614" class="note">虚线框属于部署环境，不属于 Tandem；web 的静态文件打在 api 的镜像里，由 api 提供；api 同时接入 edge 和 internal 两个网络，db 只在 internal 网络里；定时任务在 api 进程里运行。</text>
+  <text x="200" y="636" class="note">身份提供方的 SCIM 同步和员工、外部应用的请求一样，经部署环境的反向代理进入 api 的 /scim/v2/*。</text>
 </svg>

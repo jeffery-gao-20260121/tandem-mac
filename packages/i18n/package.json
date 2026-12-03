@@ -2,6 +2,7 @@
   "name": "@tandem/i18n",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./index.ts"
   },
@@ -9,6 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "~7.0.2"
+    "typescript": "7.0.2"
   }
 }

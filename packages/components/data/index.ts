@@ -1,2 +1,5 @@
+export { default as Ago } from './Ago.vue'
+export { default as Avatars } from './Avatars.vue'
 export { default as Person } from './Person.vue'
 export { default as Tag } from './Tag.vue'
+export * from './tones'

@@ -34,19 +34,19 @@
   <text x="302" y="168" text-anchor="middle" class="s">会话 · 轮数 · token · 估算费用</text>
   <rect x="418" y="124" width="204" height="56" rx="8" class="box"/>
   <text x="520" y="148" text-anchor="middle" class="t">我的插件</text>
-  <text x="520" y="168" text-anchor="middle" class="s">安装码 · 设备 · 删除申请</text>
+  <text x="520" y="168" text-anchor="middle" class="s">安装码 · 令牌 · 删除申请</text>
   <rect x="636" y="124" width="204" height="56" rx="8" class="box"/>
-  <text x="738" y="148" text-anchor="middle" class="t">收到的周报</text>
+  <text x="738" y="148" text-anchor="middle" class="t">周报</text>
   <text x="738" y="168" text-anchor="middle" class="s">员工确认后分享给经理</text>
   <rect x="854" y="124" width="204" height="56" rx="8" class="box"/>
   <text x="956" y="148" text-anchor="middle" class="t">管理层报表</text>
-  <text x="956" y="168" text-anchor="middle" class="s">总览 · 按人 · 按部门 · 名单</text>
+  <text x="956" y="168" text-anchor="middle" class="s">总览 · 按成员 · 按单元 · 按项目</text>
   <rect x="1072" y="124" width="204" height="56" rx="8" class="box"/>
   <text x="1174" y="148" text-anchor="middle" class="t">管理后台</text>
-  <text x="1174" y="168" text-anchor="middle" class="s">名单 · 令牌 · 开关 · 对话 · 审计</text>
+  <text x="1174" y="168" text-anchor="middle" class="s">单元 · 成员 · 项目 · 授权 · 对话</text>
 
   <path d="M565,199 L581,199 L573,211 z" class="gap"/>
-  <text x="592" y="210" class="note">/api/* · 登录会话（Microsoft 账号）</text>
+  <text x="592" y="210" class="note">/api/* · 登录会话（OIDC 或系统管理员密码）</text>
 
   <!-- 服务层 -->
   <rect x="40" y="216" width="920" height="104" rx="10" fill="#f0fdfa"/>
@@ -60,19 +60,19 @@
   <rect x="351.5" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="421.5" y="252" text-anchor="middle" class="t">统计口径</text>
   <text x="421.5" y="274" text-anchor="middle" class="s">报表查询</text>
-  <text x="421.5" y="294" text-anchor="middle" class="s">按角色授权</text>
+  <text x="421.5" y="294" text-anchor="middle" class="s">按授权的范围</text>
   <rect x="503" y="226" width="140" height="84" rx="8" class="box"/>
-  <text x="573" y="252" text-anchor="middle" class="t">人员 · 令牌 · 开关</text>
-  <text x="573" y="274" text-anchor="middle" class="s">名单 · 角色现查</text>
-  <text x="573" y="294" text-anchor="middle" class="s">安装码 · 内容开关</text>
+  <text x="573" y="252" text-anchor="middle" class="t">组织与权限</text>
+  <text x="573" y="274" text-anchor="middle" class="s">单元 · 成员 · 授权</text>
+  <text x="573" y="294" text-anchor="middle" class="s">登录 · API key · SCIM</text>
   <rect x="654.5" y="226" width="140" height="84" rx="8" class="box"/>
-  <text x="724.5" y="252" text-anchor="middle" class="t">分享和删除</text>
-  <text x="724.5" y="274" text-anchor="middle" class="s">周报分享</text>
-  <text x="724.5" y="294" text-anchor="middle" class="s">删除申请 · 审计</text>
+  <text x="724.5" y="252" text-anchor="middle" class="t">令牌 · 分享 · 删除</text>
+  <text x="724.5" y="274" text-anchor="middle" class="s">安装码 · 吊销令牌</text>
+  <text x="724.5" y="294" text-anchor="middle" class="s">周报分享 · 删除申请</text>
   <rect x="806" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="876" y="252" text-anchor="middle" class="t">定时任务</text>
   <text x="876" y="274" text-anchor="middle" class="s">清理 · 沉默检测</text>
-  <text x="876" y="294" text-anchor="middle" class="s">对账（可选）</text>
+  <text x="876" y="294" text-anchor="middle" class="s">重新归属 · 加锁执行</text>
 
   <path d="M565,339 L581,339 L573,327 z" class="gap"/>
   <text x="592" y="338" class="note">统计事件交给服务层入库</text>
@@ -81,26 +81,30 @@
   <rect x="40" y="346" width="920" height="150" rx="10" fill="#eef2ff"/>
   <rect x="40" y="346" width="146" height="150" rx="10" fill="#4338ca"/>
   <text x="113" y="416" text-anchor="middle" class="lt">接入层</text>
-  <text x="113" y="434" text-anchor="middle" class="ls">caddy + api 网关</text>
-  <rect x="200" y="356" width="170" height="130" rx="8" class="box"/>
-  <text x="285" y="386" text-anchor="middle" class="t">caddy</text>
-  <text x="285" y="410" text-anchor="middle" class="s">TLS · 压缩 · 10 MB 上限</text>
-  <text x="285" y="430" text-anchor="middle" class="s">web 的静态文件</text>
-  <text x="285" y="450" text-anchor="middle" class="s">接口转给 api</text>
+  <text x="113" y="434" text-anchor="middle" class="ls">api 网关</text>
+  <rect x="200" y="356" width="170" height="130" rx="8" class="box" stroke-dasharray="5 4"/>
+  <text x="285" y="386" text-anchor="middle" class="t">部署环境的反向代理</text>
+  <text x="285" y="410" text-anchor="middle" class="s">不属于 Tandem</text>
+  <text x="285" y="430" text-anchor="middle" class="s">TLS · 域名 · 证书</text>
+  <text x="285" y="450" text-anchor="middle" class="s">转给 api :3000</text>
   <line x1="370" y1="421" x2="398" y2="421" class="flow" marker-end="url(#arrow)"/>
   <rect x="400" y="356" width="532" height="130" rx="8" class="box"/>
   <text x="666" y="382" text-anchor="middle" class="t">api · 接收网关</text>
-  <text x="666" y="404" text-anchor="middle" class="s">个人令牌鉴权 · 限流 · 字段校验 · 下发开关</text>
+  <text x="666" y="404" text-anchor="middle" class="s">个人令牌和 API key 鉴权 · 限流 · 10 MB 上限 · 字段校验 · 下发开关</text>
   <rect x="482.5" y="416" width="92" height="24" rx="12" class="chip"/>
   <text x="528.5" y="433" text-anchor="middle" class="ct">/v1/events</text>
   <rect x="584.5" y="416" width="92" height="24" rx="12" class="chip"/>
   <text x="630.5" y="433" text-anchor="middle" class="ct">/v1/config</text>
   <rect x="686.5" y="416" width="163" height="24" rx="12" class="chip"/>
   <text x="768" y="433" text-anchor="middle" class="ct">/v1/install/exchange</text>
-  <rect x="562" y="450" width="142" height="24" rx="12" class="chip"/>
-  <text x="633" y="467" text-anchor="middle" class="ct">/v1/weekly-shares</text>
-  <rect x="714" y="450" width="56" height="24" rx="12" class="chip"/>
-  <text x="742" y="467" text-anchor="middle" class="ct">/lf/*</text>
+  <rect x="479" y="450" width="92" height="24" rx="12" class="chip"/>
+  <text x="525" y="467" text-anchor="middle" class="ct">/v1/shares</text>
+  <rect x="581" y="450" width="92" height="24" rx="12" class="chip"/>
+  <text x="627" y="467" text-anchor="middle" class="ct">/scim/v2/*</text>
+  <rect x="683" y="450" width="56" height="24" rx="12" class="chip"/>
+  <text x="711" y="467" text-anchor="middle" class="ct">/lf/*</text>
+  <rect x="749" y="450" width="104" height="24" rx="12" class="chip"/>
+  <text x="801" y="467" text-anchor="middle" class="ct">web 静态文件</text>
 
   <path d="M565,515 L581,515 L573,503 z" class="gap"/>
   <text x="592" y="514" class="note">HTTPS · 个人令牌</text>
@@ -147,7 +151,7 @@
   <path d="M946,306 L966,306 L966,398 L988,398" class="flow" marker-end="url(#arrow)"/>
   <rect x="990" y="376" width="286" height="90" rx="8" class="box"/>
   <text x="1133" y="402" text-anchor="middle" class="t">私有 Langfuse · SRE 维护</text>
-  <text x="1133" y="424" text-anchor="middle" class="s">api 转发 /lf/* 写入 · 读取给管理员看</text>
+  <text x="1133" y="424" text-anchor="middle" class="s">api 转发 /lf/* 写入 · 读取给审阅者看</text>
   <text x="1133" y="444" text-anchor="middle" class="s">对话 trace，保留 90 天</text>
   <line x1="932" y1="421" x2="988" y2="421" class="flow" marker-end="url(#arrow)"/>
   <rect x="990" y="552" width="286" height="90" rx="8" class="box"/>
@@ -166,13 +170,13 @@
   <text x="302" y="756" text-anchor="middle" class="s">4 核 16 GB · Ubuntu 24.04</text>
   <rect x="418" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="520" y="736" text-anchor="middle" class="t">Docker Compose</text>
-  <text x="520" y="756" text-anchor="middle" class="s">caddy · api · cron · db</text>
+  <text x="520" y="756" text-anchor="middle" class="s">api · db</text>
   <rect x="636" y="712" width="204" height="56" rx="8" class="box"/>
-  <text x="738" y="736" text-anchor="middle" class="t">证书和密钥</text>
-  <text x="738" y="756" text-anchor="middle" class="s">Caddy 自动证书 · .env</text>
+  <text x="738" y="736" text-anchor="middle" class="t">配置和密钥</text>
+  <text x="738" y="756" text-anchor="middle" class="s">.env · TLS 由部署环境负责</text>
   <rect x="854" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="956" y="736" text-anchor="middle" class="t">CI/CD</text>
-  <text x="956" y="756" text-anchor="middle" class="s">api 镜像 · web · 插件 tag</text>
+  <text x="956" y="756" text-anchor="middle" class="s">api 镜像（含 web）· 插件 tag</text>
   <rect x="1072" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="1174" y="736" text-anchor="middle" class="t">监控和备份</text>
   <text x="1174" y="756" text-anchor="middle" class="s">Uptime Kuma · 每天备份</text>
@@ -198,7 +202,7 @@
   <text x="1326" y="456" class="is">Langfuse 项目密钥只在 api</text>
   <line x1="1320" y1="472" x2="1546" y2="472" stroke="#fecdd3"/>
   <text x="1326" y="500" class="it">访问控制</text>
-  <text x="1326" y="520" class="is">按名单角色授权 · 对话只给管理员看</text>
+  <text x="1326" y="520" class="is">组织隔离 · 按授权 · 对话只给审阅者看</text>
   <line x1="1320" y1="536" x2="1546" y2="536" stroke="#fecdd3"/>
   <text x="1326" y="564" class="it">审计</text>
   <text x="1326" y="584" class="is">管理操作和导出只增不改</text>
@@ -212,5 +216,5 @@
   <text x="1326" y="756" class="it">回退</text>
   <text x="1326" y="772" class="is">关闭内容通道，对话不离开电脑</text>
 
-  <text x="40" y="818" class="note">箭头是数据流向。员工电脑只连 Tandem 的域名，不直接连 Langfuse；api 挂了不影响使用，恢复后插件从断点补发。</text>
+  <text x="40" y="818" class="note">箭头是数据流向，虚线框不属于 Tandem。员工电脑只连 Tandem 的域名，不直接连 Langfuse；api 挂了不影响使用，恢复后插件从断点补发。</text>
 </svg>

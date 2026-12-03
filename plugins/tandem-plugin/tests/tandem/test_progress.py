@@ -5,18 +5,17 @@ from tandem import progress
 
 
 def test_records_round_trip(data):
-    assert progress.read("session-a") == {"format": 1, "stats": {}, "queue": []}
-    progress.write("session-a", {"format": 1, "stats": {"offset": 5}, "queue": [{"event_id": "session-a:1"}]})
-    record = progress.read("session-a")
-    assert (record["stats"], record["queue"]) == ({"offset": 5}, [{"event_id": "session-a:1"}])
-    assert record["updated_at"]
+    assert progress.read("session-a") == {"stats": {}, "queue": [], "client": ""}
+    record = {"stats": {"offset": 5}, "queue": [{"event_id": "session-a:1"}], "client": "2.1.300"}
+    progress.write("session-a", record)
+    assert progress.read("session-a") == record
     assert progress.sessions() == ["session-a"]
 
 
 def test_unreadable_records_start_over(data):
     progress.FOLDER.mkdir(parents=True)
-    progress.path("session-a").write_text('{"format": 99, "queue": [1]}', encoding="utf-8")
-    assert progress.read("session-a") == {"format": 1, "stats": {}, "queue": []}
+    progress.path("session-a").write_text("[1]", encoding="utf-8")
+    assert progress.read("session-a") == {"stats": {}, "queue": [], "client": ""}
     progress.path("session-a").write_text("{broken", encoding="utf-8")
     assert progress.read("session-a")["queue"] == []
 
@@ -34,7 +33,7 @@ def test_lock_is_exclusive(data):
 
 def test_prune_removes_stale_records(data):
     for session in ("old", "new"):
-        progress.write(session, {"format": 1, "stats": {}, "queue": []})
+        progress.write(session, {"stats": {}, "queue": [], "client": ""})
         with progress.locked(session, 0):
             pass
     past = time.time() - 40 * 86400

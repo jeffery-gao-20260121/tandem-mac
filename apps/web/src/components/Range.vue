@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { CalendarDays } from '@lucide/vue'
-import { Choice } from '@tandem/components'
+import type { Span } from '@tandem/models/api'
+import { midnight } from '@tandem/common'
+import { Segment } from '@tandem/components'
 import { useOptions } from '@tandem/composables'
-import { Range } from '@tandem/models'
+import { GetMyReportParams } from '@tandem/models/api'
 import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+withDefaults(defineProps<{ span?: Span }>(), { span: undefined })
 
-const model = defineModel<Range>({ default: 'week' })
+const model = defineModel<NonNullable<GetMyReportParams['range']>>({ required: true })
 
-const options = useOptions('range', Range.options)
+const { t, d } = useI18n()
+
+const options = useOptions('range', GetMyReportParams.shape.range.unwrap().options)
 </script>
 
 <template>
-  <Choice v-model="model" :options="options" :label="t('term.range')" :icon="CalendarDays" />
+  <Segment v-model="model" :options="options" :label="t('term.range')" />
+  <span v-if="span" class="text-xs text-muted-foreground tabular-nums">{{ d(midnight(span.from), 'day') }} – {{ d(midnight(span.to), 'day') }}</span>
 </template>

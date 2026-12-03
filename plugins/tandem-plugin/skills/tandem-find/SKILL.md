@@ -10,9 +10,9 @@ allowed-tools: Bash(uv run:*)
 2. Run:
 
    ```
-   uv run --quiet --script "<skill base directory>/../../scripts/find.py" --q "keyword1 keyword2" --from YYYY-MM-DD --to YYYY-MM-DD --limit 10
+   uv run --quiet --script "<skill base directory>/../../scripts/find.py" --query "keyword1 keyword2" --from YYYY-MM-DD --to YYYY-MM-DD --limit 10
    ```
 
    Leave out `--from` and `--to` when there is no date range. The first run builds the index and takes longer.
-3. The output is a JSON array with one item per session: `session_id`, `project`, `started_at`, `cwd` and the matching `snippets`.
+3. The output is a JSON array with one item per session: `session_id`, `folder` (the last segment of `cwd`), `started_at`, `cwd` and the matching `snippets`.
 4. Pick the 1–3 most relevant sessions, say in one sentence each what was being done, and give the command to continue it: `cd <cwd>; claude --resume <session_id>`. With no results, suggest other keywords or a wider date range.

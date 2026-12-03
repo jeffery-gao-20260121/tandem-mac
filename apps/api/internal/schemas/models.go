@@ -7,47 +7,320 @@ package schemas
 import (
 	"database/sql/driver"
 	"fmt"
+	"time"
 )
 
-type Role string
+type Account string
 
 const (
-	RoleRead  Role = "read"
-	RoleWrite Role = "write"
-	RoleAdmin Role = "admin"
+	AccountNone Account = "none"
+	AccountTeam Account = "team"
+	AccountApi  Account = "api"
 )
 
-func (e *Role) Scan(src interface{}) error {
+func (e *Account) Scan(src interface{}) error {
 	switch s := src.(type) {
 	case []byte:
-		*e = Role(s)
+		*e = Account(s)
 	case string:
-		*e = Role(s)
+		*e = Account(s)
 	default:
-		return fmt.Errorf("unsupported scan type for Role: %T", src)
+		return fmt.Errorf("unsupported scan type for Account: %T", src)
 	}
 	return nil
 }
 
-type NullRole struct {
-	Role  Role
-	Valid bool // Valid is true if Role is not NULL
+type NullAccount struct {
+	Account Account
+	Valid   bool // Valid is true if Account is not NULL
 }
 
 // Scan implements the Scanner interface.
-func (ns *NullRole) Scan(value interface{}) error {
+func (ns *NullAccount) Scan(value interface{}) error {
 	if value == nil {
-		ns.Role, ns.Valid = "", false
+		ns.Account, ns.Valid = "", false
 		return nil
 	}
 	ns.Valid = true
-	return ns.Role.Scan(value)
+	return ns.Account.Scan(value)
 }
 
 // Value implements the driver Valuer interface.
-func (ns NullRole) Value() (driver.Value, error) {
+func (ns NullAccount) Value() (driver.Value, error) {
 	if !ns.Valid {
 		return nil, nil
 	}
-	return string(ns.Role), nil
+	return string(ns.Account), nil
+}
+
+func (e Account) Valid() bool {
+	switch e {
+	case AccountNone,
+		AccountTeam,
+		AccountApi:
+		return true
+	}
+	return false
+}
+
+type Category string
+
+const (
+	CategoryRead  Category = "read"
+	CategoryEdit  Category = "edit"
+	CategoryShell Category = "shell"
+	CategoryWeb   Category = "web"
+	CategoryMcp   Category = "mcp"
+	CategorySkill Category = "skill"
+	CategoryAgent Category = "agent"
+	CategoryOther Category = "other"
+)
+
+func (e *Category) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Category(s)
+	case string:
+		*e = Category(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Category: %T", src)
+	}
+	return nil
+}
+
+type NullCategory struct {
+	Category Category
+	Valid    bool // Valid is true if Category is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCategory) Scan(value interface{}) error {
+	if value == nil {
+		ns.Category, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Category.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCategory) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Category), nil
+}
+
+func (e Category) Valid() bool {
+	switch e {
+	case CategoryRead,
+		CategoryEdit,
+		CategoryShell,
+		CategoryWeb,
+		CategoryMcp,
+		CategorySkill,
+		CategoryAgent,
+		CategoryOther:
+		return true
+	}
+	return false
+}
+
+type Level string
+
+const (
+	LevelSystem       Level = "system"
+	LevelOrganization Level = "organization"
+	LevelUser         Level = "user"
+)
+
+func (e *Level) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Level(s)
+	case string:
+		*e = Level(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Level: %T", src)
+	}
+	return nil
+}
+
+type NullLevel struct {
+	Level Level
+	Valid bool // Valid is true if Level is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.Level, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Level.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Level), nil
+}
+
+func (e Level) Valid() bool {
+	switch e {
+	case LevelSystem,
+		LevelOrganization,
+		LevelUser:
+		return true
+	}
+	return false
+}
+
+type Resolution string
+
+const (
+	ResolutionPending  Resolution = "pending"
+	ResolutionDone     Resolution = "done"
+	ResolutionRejected Resolution = "rejected"
+)
+
+func (e *Resolution) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Resolution(s)
+	case string:
+		*e = Resolution(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Resolution: %T", src)
+	}
+	return nil
+}
+
+type NullResolution struct {
+	Resolution Resolution
+	Valid      bool // Valid is true if Resolution is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullResolution) Scan(value interface{}) error {
+	if value == nil {
+		ns.Resolution, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Resolution.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullResolution) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Resolution), nil
+}
+
+func (e Resolution) Valid() bool {
+	switch e {
+	case ResolutionPending,
+		ResolutionDone,
+		ResolutionRejected:
+		return true
+	}
+	return false
+}
+
+type Status string
+
+const (
+	StatusActive   Status = "active"
+	StatusInactive Status = "inactive"
+)
+
+func (e *Status) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Status(s)
+	case string:
+		*e = Status(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Status: %T", src)
+	}
+	return nil
+}
+
+type NullStatus struct {
+	Status Status
+	Valid  bool // Valid is true if Status is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.Status, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Status.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Status), nil
+}
+
+func (e Status) Valid() bool {
+	switch e {
+	case StatusActive,
+		StatusInactive:
+		return true
+	}
+	return false
+}
+
+type Member struct {
+	Organization string  `db:"organization"`
+	Email        string  `db:"email"`
+	Name         string  `db:"name"`
+	Unit         *int64  `db:"unit"`
+	Manager      *string `db:"manager"`
+	Timezone     string  `db:"timezone"`
+	Account      Account `db:"account"`
+	Status       Status  `db:"status"`
+	Source       string  `db:"source"`
+	ExternalID   *string `db:"external_id"`
+	Attributes   []byte  `db:"attributes"`
+}
+
+type Organization struct {
+	ID         string  `db:"id"`
+	Name       string  `db:"name"`
+	ExternalID *string `db:"external_id"`
+	Active     bool    `db:"active"`
+}
+
+type Price struct {
+	Model        string    `db:"model"`
+	Effective    time.Time `db:"effective"`
+	Input        float64   `db:"input"`
+	Output       float64   `db:"output"`
+	CacheRead    float64   `db:"cache_read"`
+	CacheWrite5m float64   `db:"cache_write_5m"`
+	CacheWrite1h float64   `db:"cache_write_1h"`
+}
+
+type Project struct {
+	ID           int64      `db:"id"`
+	Organization string     `db:"organization"`
+	Slug         string     `db:"slug"`
+	Name         string     `db:"name"`
+	Kind         string     `db:"kind"`
+	Unit         *int64     `db:"unit"`
+	Archived     *time.Time `db:"archived"`
+	Budget       *float64   `db:"budget"`
 }

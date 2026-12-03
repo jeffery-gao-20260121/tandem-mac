@@ -145,7 +145,7 @@ web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: '
 
 ## 接口约定
 
-- 插件接口 `/v1/*` 和网站接口 `/api/*` 遵守[接入层.md 的通用约定](docs/layers/接入层.md#通用约定)：JSON、带时区的 ISO 8601 时间、`X-Request-Id`、错误格式 `{"error": {"code": "…", "message": "…"}}`。
+- 插件和外部应用的接口 `/v1/*`、网站接口 `/api/*` 都遵守[接入层.md 的通用约定](docs/layers/接入层.md#通用约定)：JSON、带时区的 ISO 8601 时间、`X-Request-Id`、错误格式 `{"error": {"code": "…", "message": "…"}}`。
 - 契约是 `apps/api/docs/openapi.json`，由 api 的 `models` 和路由登记生成；web 的 `models`、`queries` 从它生成，见[目录结构](#目录结构)。
 
 ## 插件

@@ -1,43 +1,48 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import type { Change, Trend } from './series'
+import { CircleHelp } from '@lucide/vue'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/components/tooltip'
+import { useI18n } from 'vue-i18n'
+import Delta from './Delta.vue'
+import Sparkline from './Sparkline.vue'
 
-withDefaults(
-  defineProps<{
-    label: string
-    icon: Component
-    value: string
-    suffix?: string
-    hint?: string
-    change?: { text: string; up: boolean; good: boolean; basis?: string }
-    rows?: Array<{ label: string; value: string; icon: Component }>
-  }>(),
-  { suffix: undefined, hint: undefined, change: undefined, rows: () => [] },
-)
+withDefaults(defineProps<{ label: string; value: string; hint?: string; detail?: string; change?: Change; trend?: Trend }>(), {
+  hint: undefined,
+  detail: undefined,
+  change: undefined,
+  trend: undefined,
+})
+
+const { t } = useI18n()
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col rounded-xl border bg-card p-4">
-    <div class="flex items-center gap-2 text-foreground/80" :title="hint">
-      <component :is="icon" class="size-4 shrink-0" aria-hidden="true" />
-      <span class="truncate">{{ label }}</span>
-    </div>
-    <div class="mt-3 flex items-baseline gap-0.5">
-      <span class="text-2xl leading-none font-semibold tracking-tight tabular-nums">{{ value }}</span>
-      <span v-if="suffix" class="text-sm text-muted-foreground">{{ suffix }}</span>
-    </div>
-    <p v-if="change" class="mt-2 flex items-center gap-1 text-xs">
-      <svg viewBox="0 0 10 8" class="size-2.5 fill-current" :class="[change.good ? 'text-good' : 'text-bad', { 'rotate-180': !change.up }]" aria-hidden="true">
-        <path d="M5 0 10 8H0z" />
-      </svg>
-      <span class="font-medium" :class="change.good ? 'text-good' : 'text-bad'">{{ change.text }}</span>
-      <span v-if="change.basis" class="truncate text-muted-foreground">{{ change.basis }}</span>
+  <section class="flex min-w-0 flex-col rounded-xl border bg-card px-4 pt-3.5 pb-3">
+    <header class="flex min-w-0 items-center gap-1.5 text-foreground/80">
+      <h3 class="truncate">
+        {{ label }}
+      </h3>
+      <Tooltip v-if="hint">
+        <TooltipTrigger as-child>
+          <button type="button" class="shrink-0 rounded-sm text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50" :aria-label="hint">
+            <CircleHelp class="size-3.5" aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent class="max-w-64">
+          {{ hint }}
+        </TooltipContent>
+      </Tooltip>
+    </header>
+    <p class="mt-2 truncate text-2xl leading-none font-semibold tracking-tight">
+      {{ value }}
     </p>
-    <ul v-if="rows.length" class="mt-4 space-y-2.5 border-t border-dashed pt-3.5">
-      <li v-for="row in rows" :key="row.label" class="flex items-center gap-2">
-        <component :is="row.icon" class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate text-foreground/80">{{ row.label }}</span>
-        <span class="font-medium tabular-nums">{{ row.value }}</span>
-      </li>
-    </ul>
+    <p v-if="change" class="mt-2 flex min-w-0 items-center gap-1.5 text-xs">
+      <Delta :change="change" />
+      <span class="truncate text-muted-foreground">{{ t('ui.compare') }}</span>
+    </p>
+    <p v-if="detail" class="truncate text-xs text-muted-foreground" :class="change ? 'mt-1' : 'mt-2'" :title="detail">
+      {{ detail }}
+    </p>
+    <Sparkline v-if="trend" v-bind="trend" class="-mx-1 mt-auto pt-2" />
   </section>
 </template>

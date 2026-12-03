@@ -2,14 +2,12 @@ import json
 import os
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
 from tandem.config import DATA
 
 FOLDER = DATA / "state"
-FORMAT = 1
 
 
 def path(session: str) -> Path:
@@ -21,14 +19,11 @@ def read(session: str) -> dict:
         record = json.loads(path(session).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         record = None
-    if not isinstance(record, dict) or record.get("format") != FORMAT:
-        return {"format": FORMAT, "stats": {}, "queue": []}
-    return record
+    return record if isinstance(record, dict) else {"stats": {}, "queue": [], "client": ""}
 
 
 def write(session: str, record: dict) -> None:
     FOLDER.mkdir(parents=True, exist_ok=True)
-    record["updated_at"] = datetime.now(timezone.utc).isoformat()
     temporary = path(session).with_suffix(".tmp")
     temporary.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
     os.replace(temporary, path(session))
@@ -51,7 +46,7 @@ def prune(age: float) -> None:
             continue
 
 
-def hold(handle, release: bool) -> None:
+def hold(handle, *, release: bool) -> None:
     if os.name == "nt":
         import msvcrt
 
@@ -64,13 +59,13 @@ def hold(handle, release: bool) -> None:
 
 
 @contextmanager
-def locked(session: str, wait: float) -> Iterator[bool]:
+def locked(name: str, wait: float) -> Iterator[bool]:
     FOLDER.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + wait
-    with open(FOLDER / f"{session}.lock", "a+b") as handle:
+    with open(FOLDER / f"{name}.lock", "a+b") as handle:
         while True:
             try:
-                hold(handle, False)
+                hold(handle, release=False)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -80,4 +75,4 @@ def locked(session: str, wait: float) -> Iterator[bool]:
         try:
             yield True
         finally:
-            hold(handle, True)
+            hold(handle, release=True)

@@ -1,10 +1,14 @@
 const numbers = {
   integer: { maximumFractionDigits: 0 },
+  decimal: { minimumFractionDigits: 1, maximumFractionDigits: 1 },
   currency: { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' },
+  dollars: { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 },
   percent: { style: 'percent', maximumFractionDigits: 0 },
   ratio: { style: 'percent', maximumFractionDigits: 1 },
   delta: { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' },
-  signed: { signDisplay: 'exceptZero' },
+  points: { maximumFractionDigits: 1, signDisplay: 'exceptZero' },
+  millisecond: { style: 'unit', unit: 'millisecond', maximumFractionDigits: 0 },
+  second: { style: 'unit', unit: 'second', maximumFractionDigits: 1 },
 } as const
 
 const dates = {
@@ -13,7 +17,6 @@ const dates = {
   week: { month: 'numeric', day: 'numeric' },
   month: { month: 'short' },
   weekday: { weekday: 'short' },
-  initial: { weekday: 'narrow' },
   time: { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false },
 } as const
 

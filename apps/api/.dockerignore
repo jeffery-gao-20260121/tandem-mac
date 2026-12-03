@@ -1,9 +1,0 @@
-Dockerfile
-.dockerignore
-.env
-.env.*
-.golangci.yml
-README.md
-sqlc.yaml
-docs
-queries

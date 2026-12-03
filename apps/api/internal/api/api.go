@@ -4,24 +4,34 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"reflect"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/go-chi/httprate"
+	"github.com/hashicorp/golang-lru/v2/expirable"
 
 	"github.com/mspbots/tandem/apps/api/internal/models"
 	"github.com/mspbots/tandem/apps/api/internal/services"
 )
 
-const description = `Website API and health check of Tandem.
+const description = `Website API, plugin API, external application API and health check of Tandem.
 
-- The website API under /api/* uses the sign-in session: /api/auth/callback sets the session cookie, valid for 8 hours.
+- The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
+- The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+- The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
+- Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
+- Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
 - Errors have the shape {"error": {"code": "…", "message": "…"}}.
-- Plugin content sent to /lf/* is forwarded to Langfuse unchanged and is not part of this contract.`
+- The SCIM 2.0 API under /scim/v2 and plugin content sent to /lf/* are not part of this contract.`
 
 type Options struct {
 	Services *services.Services
 	Secret   string
 	Upstream Upstream
+	Origin   string
+	Web      string
 	Log      *slog.Logger
 }
 
@@ -39,6 +49,11 @@ type Server struct {
 type handlers struct {
 	services *services.Services
 	cookies  cookies
+	limiter  *httprate.RateLimiter
+	guard    *httprate.RateLimiter
+	streaks  *expirable.LRU[string, streak]
+	registry huma.Registry
+	events   map[string]*huma.Schema
 }
 
 func New(o Options) *Server {
@@ -47,15 +62,35 @@ func New(o Options) *Server {
 	config.Info.Description = description
 	config.CreateHooks = nil
 	config.DocsPath, config.OpenAPIPath, config.SchemasPath = "", "", ""
-	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{"session": {Type: "apiKey", In: "cookie", Name: session}}
+	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: sessionCookie, Description: "Session cookie of the website"},
+		"key":     {Type: "http", Scheme: "bearer", Description: "API key of an external application: tdm_sys_, tdm_org_ or tdm_usr_, 32 random and 6 checksum characters in base62; the scopes of a requirement are the permissions it needs"},
+		"token":   {Type: "http", Scheme: "bearer", Description: "Personal token of the plugin: tdm_ and 40 base62 characters"},
+	}
 	public := humago.New(mux, config)
-	h := &handlers{services: o.Services, cookies: seal(o.Secret)}
-	secured := huma.NewGroup(public)
-	secured.UseSimpleModifier(func(op *huma.Operation) { op.Security = []map[string][]string{{"session": {}}} })
-	secured.UseMiddleware(h.authenticate(public))
-	register(public, secured, h)
+	public.UseMiddleware(inflate(public))
+	registry := public.OpenAPI().Components.Schemas
+	h := &handlers{
+		services: o.Services,
+		cookies:  seal(o.Secret),
+		limiter:  httprate.NewRateLimiter(keyQuota, time.Minute),
+		guard:    httprate.NewRateLimiter(guardQuota, time.Minute),
+		streaks:  expirable.NewLRU[string, streak](10_000, nil, lockout),
+		registry: registry,
+		events: map[string]*huma.Schema{
+			"turn":    registry.Schema(reflect.TypeFor[models.TurnEvent](), false, ""),
+			"session": registry.Schema(reflect.TypeFor[models.SessionEvent](), false, ""),
+		},
+	}
+	signed := huma.NewGroup(public)
+	signed.UseSimpleModifier(func(op *huma.Operation) { op.Security = []map[string][]string{{"session": {}}} })
+	signed.UseMiddleware(h.authenticate(public))
+	keyed := huma.NewGroup(public)
+	keyed.UseMiddleware(h.authorize)
+	register(public, signed, keyed, h)
 	mux.Handle(prefix+"/", forward(o.Upstream, o.Services))
-	mux.HandleFunc("/", missing)
+	mux.Handle(scimPrefix+"/", h.scim(o.Origin))
+	mux.Handle("/", files(o.Web))
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusForbidden, "forbidden", "Cross-origin request rejected")
@@ -68,4 +103,22 @@ func respond[T any](body T, err error) (*models.Output[T], error) {
 		return nil, err
 	}
 	return &models.Output[T]{Body: body}, nil
+}
+
+func stored[T any](body T, created bool, err error) (*models.Stored[T], error) {
+	if err != nil {
+		return nil, err
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	return &models.Stored[T]{Status: status, Body: body}, nil
+}
+
+func secret[T any](body T, err error) (*models.Secret[T], error) {
+	if err != nil {
+		return nil, err
+	}
+	return &models.Secret[T]{CacheControl: "no-store", Body: body}, nil
 }

@@ -31,7 +31,7 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--code")
-    code = (parser.parse_args().code or "").strip().upper()
+    code = (parser.parse_args().code or "").strip()
     if not code:
         return reply({"page": f"{config.GATEWAY}/me/plugin"})
     status, body, request_id = request("POST", "/v1/install/exchange", body={"code": code}, timeout=10)

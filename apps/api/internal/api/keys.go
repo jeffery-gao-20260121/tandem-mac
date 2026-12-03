@@ -1,0 +1,68 @@
+package api
+
+import (
+	"context"
+
+	"github.com/mspbots/tandem/apps/api/internal/models"
+)
+
+func (h *handlers) ListMyKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
+	return respond(h.services.MyKeys(ctx, viewer(ctx)))
+}
+
+func (h *handlers) CreateMyKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+	return secret(h.services.CreateMyKey(ctx, viewer(ctx), in.Body))
+}
+
+func (h *handlers) RevokeMyKey(ctx context.Context, in *models.KeyPath) (*struct{}, error) {
+	return nil, h.services.RevokeMyKey(ctx, viewer(ctx), *in)
+}
+
+func (h *handlers) ListIamKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
+	return respond(h.services.OrganizationKeys(ctx, viewer(ctx)))
+}
+
+func (h *handlers) CreateIamKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+	v := viewer(ctx)
+	return secret(h.services.CreateOrganizationKey(ctx, v, v.Organization, in.Body))
+}
+
+func (h *handlers) RevokeIamKey(ctx context.Context, in *models.KeyPath) (*struct{}, error) {
+	return nil, h.services.RevokeOrganizationKey(ctx, viewer(ctx), *in)
+}
+
+func (h *handlers) ListSystemKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
+	return respond(h.services.SystemKeys(ctx, viewer(ctx)))
+}
+
+func (h *handlers) CreateSystemKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+	return secret(h.services.CreateSystemKey(ctx, viewer(ctx), in.Body))
+}
+
+func (h *handlers) RevokeSystemKey(ctx context.Context, in *models.KeyPath) (*struct{}, error) {
+	return nil, h.services.RevokeSystemKey(ctx, viewer(ctx), *in)
+}
+
+func (h *handlers) GetScim(ctx context.Context, _ *struct{}) (*models.Output[models.Sync], error) {
+	return respond(h.services.Sync(ctx, viewer(ctx)))
+}
+
+func (h *handlers) StopScim(ctx context.Context, _ *struct{}) (*struct{}, error) {
+	return nil, h.services.StopSync(ctx, viewer(ctx))
+}
+
+func (h *handlers) GetCaller(ctx context.Context, _ *struct{}) (*models.Output[models.Caller], error) {
+	return &models.Output[models.Caller]{Body: h.services.Describe(caller(ctx))}, nil
+}
+
+func (h *handlers) CreateOrganizationKey(ctx context.Context, in *models.OrganizationKeyRequest) (*models.Secret[models.IssuedKey], error) {
+	return secret(h.services.CreateOrganizationKey(ctx, caller(ctx), in.Organization, in.Body))
+}
+
+func (h *handlers) CreateMemberKey(ctx context.Context, in *models.MemberKeyRequest) (*models.Secret[models.IssuedKey], error) {
+	return secret(h.services.CreateMemberKey(ctx, caller(ctx), *in))
+}
+
+func (h *handlers) RevokeKey(ctx context.Context, in *models.KeyPath) (*struct{}, error) {
+	return nil, h.services.RevokeKey(ctx, caller(ctx), *in)
+}

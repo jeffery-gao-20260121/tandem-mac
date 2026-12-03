@@ -1,0 +1,74 @@
+import json
+import subprocess
+from functools import cache
+from pathlib import Path, PureWindowsPath
+from typing import Any
+from urllib.parse import urlsplit
+
+TIMEOUT = 2
+
+
+@cache
+def labels(cwd: Any) -> dict[str, str]:
+    if not isinstance(cwd, str) or not cwd:
+        return {}
+    values = {"repository": repository(cwd), "folder": folder(cwd), "project": project(cwd)}
+    return {key: value for key, value in values.items() if value}
+
+
+def repository(cwd: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd, "config", "--get-regexp", r"^remote\..*\.url$"],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TIMEOUT,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ""
+    if result.returncode != 0:
+        return ""
+    remotes: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        key, _, url = line.partition(" ")
+        remotes.setdefault(key, url)
+    return normalize(remotes.get("remote.origin.url") or next(iter(remotes.values()), ""))
+
+
+def normalize(url: str) -> str:
+    if "://" in url:
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return ""
+        host = parts.hostname if parts.scheme != "file" else ""
+        path = parts.path
+    else:
+        head, colon, path = url.partition(":")
+        host = head.rpartition("@")[2] if colon and "/" not in head and not PureWindowsPath(url).drive else ""
+    if not host:
+        return ""
+    return f"{host}/{path.strip('/')}".lower().removesuffix(".git").rstrip("/")[:256]
+
+
+def folder(cwd: Any) -> str:
+    if not isinstance(cwd, str) or not cwd:
+        return ""
+    path = Path(cwd)
+    return "(home)" if path == Path.home() else path.name[:128]
+
+
+def project(cwd: str) -> str:
+    path = Path(cwd)
+    for directory in (path, *path.parents):
+        try:
+            value = json.loads((directory / ".tandem.json").read_bytes())
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return ""
+        name = value.get("project") if isinstance(value, dict) else None
+        return name.strip()[:128] if isinstance(name, str) else ""
+    return ""

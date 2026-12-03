@@ -1,41 +1,51 @@
 <script setup lang="ts">
+import type { Silence } from '@tandem/models/api'
 import { BellOff } from '@lucide/vue'
-import { columnHelper, DataTable, Page, Panel, Person, Tag } from '@tandem/components'
-import { Button } from '@tandem/shadcn/components/button'
+import { elapsed, today } from '@tandem/common'
+import { columnHelper, DataTable, Metric, Page, Panel, Person, Tag } from '@tandem/components'
+import { useFormats, usePlaceholder } from '@tandem/composables'
+import { useListAdminSilences } from '@tandem/queries/api'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useNamespaces } from '../../../composables'
+import { useNames } from '../../../composables'
 
-interface Silent {
-  name: string
-  color: string
-  namespace: string
-  seen: string
-  days: number
-  hint: string
-}
+const { t, d } = useI18n()
+const formats = useFormats()
+const { unit } = useNames()
 
-const { t } = useI18n()
-const { trail } = useNamespaces()
+const { data: silences, isPending, error } = useListAdminSilences()
 
-const silent = computed<Silent[]>(() => [
-  { name: 'Zheng Nan', color: 'var(--chart-1)', namespace: trail('rd/platform'), seen: t('ago.day', { n: 6 }), days: 7, hint: '…e51c' },
-  { name: 'Fang Zhou', color: 'var(--chart-3)', namespace: trail('ops'), seen: t('ago.day', { n: 5 }), days: 6, hint: '…40ab' },
-])
+const placeholder = usePlaceholder({ isPending, error }, () => t('silence.empty'))
+const summary = computed(() => {
+  const list = silences.value ?? []
+  const days = list.map((silence) => elapsed(silence.seen_at))
+  return [
+    { label: t('silence.total'), value: formats.integer(list.length), detail: t('silence.today', { n: formats.integer(list.filter((silence) => today(silence.detected_at)).length) }) },
+    { label: t('silence.week'), value: formats.integer(days.filter((day) => day < 7).length) },
+    { label: t('silence.fortnight'), value: formats.integer(days.filter((day) => day >= 7 && day < 14).length) },
+    { label: t('silence.longer'), value: formats.integer(days.filter((day) => day >= 14).length) },
+  ]
+})
 
-const column = columnHelper<Silent>()
+const column = columnHelper<Silence>()
 const columns = column.columns([
-  column.accessor('name', { header: () => t('term.person'), cell: ({ row }) => h(Person, { name: row.original.name, color: row.original.color }) }),
-  column.accessor('namespace', { header: () => t('term.namespace'), meta: { muted: true } }),
-  column.accessor('seen', { header: () => t('term.seen'), cell: ({ getValue }) => h(Tag, { tone: 'orange', dot: true }, () => getValue()) }),
-  column.accessor('days', { header: () => t('term.workdays') }),
-  column.accessor('hint', { header: () => t('term.token'), cell: ({ getValue }) => h('code', { class: 'font-medium' }, getValue()) }),
-  column.display({ id: 'notify', cell: () => h(Button, { variant: 'outline', size: 'xs' }, () => t('silence.remind')) }),
+  column.accessor('name', {
+    header: () => t('term.person'),
+    cell: ({ row }) => h(Person, { name: row.original.name, detail: row.original.email }),
+  }),
+  column.accessor('unit', { header: () => t('term.unit'), cell: ({ getValue }) => unit(getValue()), meta: { muted: true } }),
+  column.accessor('seen_at', { header: () => t('silence.seen'), cell: ({ getValue }) => h(Tag, { tone: 'orange', dot: true }, () => d(new Date(getValue()), 'time')) }),
+  column.accessor('detected_at', {
+    header: () => t('silence.detected'),
+    cell: ({ row }) =>
+      h('span', { class: 'flex items-center gap-2' }, [d(new Date(row.original.detected_at), 'date'), today(row.original.detected_at) ? h(Tag, { tone: 'red' }, () => t('silence.fresh')) : null]),
+    meta: { muted: true },
+  }),
 ])
 </script>
 
 <template>
-  <Page :title="t('shell.pages.silence')" :description="t('silence.rule')">
+  <Page :title="t('shell.pages.admin.silence')" :description="t('silence.rule')">
     <section class="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/4 px-5 py-4">
       <span class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
         <BellOff class="size-4" />
@@ -45,13 +55,16 @@ const columns = column.columns([
       </p>
     </section>
 
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Metric v-for="item in summary" :key="item.label" v-bind="item" />
+    </div>
+
     <Panel :title="t('silence.list')" flush>
-      <template #actions>
-        <Tag tone="red">
-          {{ t('count.people', silent.length) }}
-        </Tag>
-      </template>
-      <DataTable :columns="columns" :data="silent" :sortable="false" />
+      <DataTable :columns="columns" :data="silences ?? []" :sortable="false">
+        <template #empty>
+          {{ placeholder }}
+        </template>
+      </DataTable>
     </Panel>
   </Page>
 </template>

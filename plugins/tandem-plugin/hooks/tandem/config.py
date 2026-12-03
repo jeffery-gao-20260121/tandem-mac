@@ -1,6 +1,5 @@
 import json
 import os
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,8 +33,8 @@ def remote() -> dict:
 
 
 def remember(values: dict) -> None:
-    DATA.mkdir(parents=True, exist_ok=True)
-    CACHE.write_text(json.dumps({**values, "fetched_at": time.time()}), encoding="utf-8")
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(values), encoding="utf-8")
 
 
 def load() -> Settings:

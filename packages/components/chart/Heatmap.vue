@@ -1,61 +1,96 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import type { ChartConfig } from '@tandem/shadcn/components/chart'
+import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@tandem/shadcn/components/chart'
+import { VisHeatmap, VisHeatmapSelectors, VisSingleContainer } from '@unovis/vue'
+import { useElementSize } from '@vueuse/core'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ramp } from './series'
 
-const props = defineProps<{
-  days: Array<{ date: Date; value: number | null }>
-  format: (value: number) => string
-  summary: string
-}>()
+type Cell = { index: number; value: number | null }
+type Mark = { datum: Cell }
 
-const { t, d } = useI18n()
+const props = withDefaults(
+  defineProps<{
+    values: Array<number | null>
+    rows: number
+    columns: number
+    layout: 'column' | 'row'
+    rowLabels: string[]
+    columnLabels: string[]
+    titles: string[]
+    label: string
+    format: (value: number) => string
+    caption?: string
+  }>(),
+  { caption: undefined },
+)
 
-const active = ref<number>()
-const tones = ['bg-border', 'bg-ramp-3/20', 'bg-ramp-3/45', 'bg-ramp-3/70', 'bg-ramp-3']
-const top = computed(() => Math.max(1, ...props.days.map((day) => day.value ?? 0)))
-const weeks = computed(() => Math.ceil(props.days.length / 7))
-const tone = (value: number | null) => (value === null ? '' : tones[value && Math.ceil((value / top.value) * 4)])
-const at = (week: number, row: number) => (week - 1) * 7 + row - 1
-const months = computed(() => Array.from({ length: weeks.value }, (_week, week) => props.days.slice(week * 7, week * 7 + 7).find((day) => day.date.getDate() === 1)))
-const readout = computed(() => {
-  const day = active.value === undefined ? undefined : props.days[active.value]
-  return day && day.value !== null ? `${d(day.date, 'day')} ${d(day.date, 'weekday')} · ${props.format(day.value)}` : props.summary
+const { t } = useI18n()
+
+const frame = useTemplateRef<HTMLElement>('frame')
+const { width } = useElementSize(frame)
+
+const empty = 'var(--vis-heatmap-cell-fill-color)'
+const gap = 3
+const cells = computed<Cell[]>(() => props.values.map((value, index) => ({ index, value })))
+const top = computed(() => Math.max(1, ...props.values.map((value) => value ?? 0)))
+const size = computed<[number, number]>(() => {
+  const span = Math.min(48, Math.max(6, Math.floor((width.value - 36 - (props.columns - 1) * gap) / props.columns)))
+  return [span, Math.min(span, 28)]
+})
+const config = computed(() => ({ value: { label: props.label, color: ramp[3] } }) satisfies ChartConfig)
+
+const value = (cell: Cell) => cell.value
+const color = (cell: Cell) => (cell.value === null ? 'transparent' : cell.value === 0 ? empty : undefined)
+const render = computed(() => componentToString(config.value, ChartTooltipContent, { labelFormatter: (index: number | Date) => props.titles[Number(index)] ?? '', valueFormatter: props.format, indicator: 'line' }))
+const triggers = computed(() => {
+  const template = render.value
+  return { [VisHeatmapSelectors.cell]: (mark: Mark) => (mark.datum.value === null ? undefined : template?.({ value: mark.datum.value, index: mark.datum.index }, mark.datum.index)) }
 })
 </script>
 
 <template>
   <div class="space-y-3">
-    <div
-      class="grid gap-[3px]"
-      :style="{ gridTemplateColumns: `auto repeat(${weeks}, minmax(0, 1fr))` }"
-      role="img"
-      :aria-label="summary"
-      @pointerleave="active = undefined"
-    >
-      <span />
-      <span v-for="(first, week) in months" :key="`month-${week}`" class="h-4 text-[11px] whitespace-nowrap text-muted-foreground">
-        {{ first ? d(first.date, 'month') : '' }}
-      </span>
-      <template v-for="row in 7" :key="`row-${row}`">
-        <span class="flex items-center pr-1.5 text-[11px] leading-none text-muted-foreground">
-          {{ row % 2 && row < 7 ? d(days[row - 1]!.date, 'initial') : '' }}
-        </span>
-        <span
-          v-for="week in weeks"
-          :key="`cell-${week}-${row}`"
-          class="aspect-square rounded-[2px]"
-          :class="[tone(days[at(week, row)]?.value ?? null), active === at(week, row) && 'ring-1 ring-foreground/60']"
-          @pointerenter="active = at(week, row)"
-        />
-      </template>
+    <div ref="frame" class="min-w-0">
+      <ChartContainer v-if="width" :config="config" class="aspect-auto h-auto [&_path:hover]:stroke-foreground/50 [&_path:hover]:stroke-1">
+        <VisSingleContainer :data="cells" sizing="extend">
+          <VisHeatmap
+            :value="value"
+            :color="color"
+            :color-range="ramp"
+            :color-domain="[1, top]"
+            :num-rows="rows"
+            :num-columns="columns"
+            :layout="layout"
+            :cell-size="size"
+            :cell-padding="gap"
+            :cell-corner-radius="2"
+            :row-label="(row: number) => rowLabels[row] || undefined"
+            :column-label="(column: number) => columnLabels[column] || undefined"
+          />
+          <ChartTooltip :triggers="triggers" />
+        </VisSingleContainer>
+      </ChartContainer>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-      <span class="tabular-nums" aria-live="polite">{{ readout }}</span>
+      <span class="tabular-nums">{{ caption }}</span>
       <span class="flex items-center gap-1" aria-hidden="true">
         {{ t('ui.less') }}
-        <span v-for="item in tones" :key="item" class="size-2.5 rounded-[2px]" :class="item" />
+        <span class="size-2.5 rounded-[2px]" :style="{ background: empty }" />
+        <span v-for="step in ramp" :key="step" class="size-2.5 rounded-[2px]" :style="{ background: step }" />
         {{ t('ui.more') }}
       </span>
     </div>
+    <table class="sr-only">
+      <tbody>
+        <tr v-for="(title, index) in titles" :key="index">
+          <th scope="row">
+            {{ title }}
+          </th>
+          <td>{{ values[index] === null || values[index] === undefined ? '—' : format(values[index]) }}</td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>

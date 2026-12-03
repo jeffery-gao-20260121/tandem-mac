@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import type { Key } from '@tandem/models/api'
+import { columnHelper, Confirm, DataTable, Tag } from '@tandem/components'
+import { useListSystemOrganizations } from '@tandem/queries/api'
+import { Button } from '@tandem/shadcn/components/button'
+import { computed, h, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useIdentity, useRegistry } from '../composables'
+import Personal from './Personal.vue'
+
+const props = withDefaults(defineProps<{ keys: Key[]; level: Key['level']; placeholder: string; revocable?: boolean }>(), { revocable: true })
+
+const emit = defineEmits<{ revoke: [key: Key] }>()
+
+const { t, d } = useI18n()
+const { permission } = useRegistry()
+
+const { me, email } = useIdentity()
+const { data: directory } = useListSystemOrganizations({ query: { enabled: props.level === 'system' } })
+
+const names = computed(() => new Map([...(me.value?.organizations ?? []), ...(directory.value ?? [])].map((item) => [item.id, item.name])))
+const tones = { system: 'orange', organization: 'blue', user: 'gray' } as const
+
+const confirming = ref(false)
+const target = ref<Key>()
+
+function ask(key: Key) {
+  target.value = key
+  confirming.value = true
+}
+
+const owner = (key: Key) => key.email ?? (key.organization ? names.value.get(key.organization) : undefined)
+
+function creator(key: Key) {
+  if (key.creator === null) return t('keys.application')
+  if (key.creator === 'system') return t('keys.cli')
+  return key.creator === email.value ? t('keys.self') : key.creator
+}
+
+function expiry(key: Key) {
+  if (key.expires_at === null) return h('span', { class: 'text-muted-foreground' }, t('keys.forever'))
+  const moment = new Date(key.expires_at)
+  return moment <= new Date() ? h(Tag, { tone: 'red', dot: true }, () => t('keys.expired')) : d(moment, 'date')
+}
+
+const column = columnHelper<Key>()
+const columns = column.columns([
+  column.accessor('name', { header: () => t('term.name'), cell: ({ getValue }) => h('span', { class: 'font-medium' }, getValue()) }),
+  ...(props.level === 'user'
+    ? []
+    : [
+        column.accessor('level', {
+          header: () => t('keys.owner'),
+          cell: ({ row }) =>
+            h('span', { class: 'flex items-center gap-2' }, [
+              h(Tag, { tone: tones[row.original.level] }, () => t(`level.${row.original.level}`)),
+              h('span', { class: 'truncate text-muted-foreground' }, owner(row.original)),
+            ]),
+        }),
+      ]),
+  column.accessor('hint', { header: () => t('keys.key'), cell: ({ getValue }) => h('code', { class: 'font-medium' }, `…${getValue()}`) }),
+  column.accessor('permissions', {
+    header: () => t('term.permissions'),
+    cell: ({ getValue }) => h('span', { class: 'flex max-w-80 flex-wrap gap-1' }, getValue().map((name) => h(Tag, { key: name, title: name }, () => permission(name)))),
+  }),
+  column.accessor('creator', { header: () => t('keys.creator'), cell: ({ row }) => creator(row.original), meta: { muted: true } }),
+  column.accessor('expires_at', { header: () => t('keys.expires'), cell: ({ row }) => expiry(row.original) }),
+  column.accessor('used_at', { header: () => t('term.last'), cell: ({ row }) => (row.original.used_at ? d(new Date(row.original.used_at), 'time') : t('ago.never')), meta: { muted: true } }),
+  ...(props.revocable
+    ? [
+        column.display({
+          id: 'revoke',
+          cell: ({ row }) => {
+            const button = (disabled: boolean) => h(Button, { variant: 'outline', size: 'xs', disabled, onClick: () => ask(row.original) }, () => t('ui.revoke'))
+            return props.level === 'user' ? h(Personal, null, { default: ({ disabled }: { disabled: boolean }) => button(disabled) }) : button(false)
+          },
+          meta: { align: 'end' },
+        }),
+      ]
+    : []),
+])
+</script>
+
+<template>
+  <DataTable :columns="columns" :data="keys" :sortable="false">
+    <template #empty>
+      {{ placeholder }}
+    </template>
+  </DataTable>
+
+  <Confirm v-model:open="confirming" :title="t('keys.revoke.title', { name: target?.name })" :description="t('keys.revoke.detail')" :action="t('ui.revoke')" @confirm="target && emit('revoke', target)" />
+</template>

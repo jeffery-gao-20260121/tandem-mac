@@ -1,8 +1,37 @@
 -- name: Holder :one
-select t.id, t.email, p.namespace
+select t.id, t.organization, t.email, u.path
 from tokens t
-join people p on p.email = t.email
-where t.hash = $1 and t.revoked is null and p.active;
+join members m on m.organization = t.organization and m.email = t.email
+join organizations o on o.id = t.organization
+left join units u on u.id = m.unit
+where t.hash = $1 and t.revoked is null and m.status = 'active' and o.active;
 
--- name: Touch :exec
-update tokens set seen = now(), ip = $2 where id = $1;
+-- name: TouchToken :exec
+update tokens
+set seen = now(), ip = sqlc.narg(ip), plugin = coalesce(sqlc.narg(plugin), plugin), client = coalesce(sqlc.narg(client), client)
+where id = sqlc.arg(id);
+
+-- name: CreateToken :one
+insert into tokens (organization, email, hash, hint) values ($1, $2, $3, $4) returning id;
+
+-- name: Tokens :many
+select t.id, t.email, m.name, m.unit, u.path, t.hint, t.created, t.seen, t.ip, t.plugin, t.client, t.revoked, t.hash
+from tokens t
+join members m on m.organization = t.organization and m.email = t.email
+left join units u on u.id = m.unit
+where t.organization = sqlc.arg(organization)::uuid
+    and (sqlc.narg(id)::uuid is null or t.id = sqlc.narg(id)::uuid)
+    and (sqlc.narg(email)::text is null or t.email = sqlc.narg(email)::text)
+    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or t.email = any(sqlc.arg(emails)::text[]))
+order by t.revoked is not null, m.name, t.created desc;
+
+-- name: RevokeToken :execrows
+update tokens set revoked = now() where id = $1 and revoked is null;
+
+-- name: RevokeTokens :many
+update tokens set revoked = now()
+where organization = $1 and email = $2 and revoked is null
+returning hash;
+
+-- name: PurgeTokens :execrows
+delete from tokens where revoked < sqlc.arg(before)::timestamptz;

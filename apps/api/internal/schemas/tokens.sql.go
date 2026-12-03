@@ -8,38 +8,212 @@ package schemas
 import (
 	"context"
 	"net/netip"
+	"time"
 )
 
+const createToken = `-- name: CreateToken :one
+insert into tokens (organization, email, hash, hint) values ($1, $2, $3, $4) returning id
+`
+
+type CreateTokenParams struct {
+	Organization string `db:"organization"`
+	Email        string `db:"email"`
+	Hash         []byte `db:"hash"`
+	Hint         string `db:"hint"`
+}
+
+func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, createToken,
+		arg.Organization,
+		arg.Email,
+		arg.Hash,
+		arg.Hint,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const holder = `-- name: Holder :one
-select t.id, t.email, p.namespace
+select t.id, t.organization, t.email, u.path
 from tokens t
-join people p on p.email = t.email
-where t.hash = $1 and t.revoked is null and p.active
+join members m on m.organization = t.organization and m.email = t.email
+join organizations o on o.id = t.organization
+left join units u on u.id = m.unit
+where t.hash = $1 and t.revoked is null and m.status = 'active' and o.active
 `
 
 type HolderRow struct {
-	ID        string `db:"id"`
-	Email     string `db:"email"`
-	Namespace string `db:"namespace"`
+	ID           string  `db:"id"`
+	Organization string  `db:"organization"`
+	Email        string  `db:"email"`
+	Path         *string `db:"path"`
 }
 
 func (q *Queries) Holder(ctx context.Context, hash []byte) (HolderRow, error) {
 	row := q.db.QueryRow(ctx, holder, hash)
 	var i HolderRow
-	err := row.Scan(&i.ID, &i.Email, &i.Namespace)
+	err := row.Scan(
+		&i.ID,
+		&i.Organization,
+		&i.Email,
+		&i.Path,
+	)
 	return i, err
 }
 
-const touch = `-- name: Touch :exec
-update tokens set seen = now(), ip = $2 where id = $1
+const purgeTokens = `-- name: PurgeTokens :execrows
+delete from tokens where revoked < $1::timestamptz
 `
 
-type TouchParams struct {
-	ID string      `db:"id"`
-	IP *netip.Addr `db:"ip"`
+func (q *Queries) PurgeTokens(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeTokens, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-func (q *Queries) Touch(ctx context.Context, arg TouchParams) error {
-	_, err := q.db.Exec(ctx, touch, arg.ID, arg.IP)
+const revokeToken = `-- name: RevokeToken :execrows
+update tokens set revoked = now() where id = $1 and revoked is null
+`
+
+func (q *Queries) RevokeToken(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeTokens = `-- name: RevokeTokens :many
+update tokens set revoked = now()
+where organization = $1 and email = $2 and revoked is null
+returning hash
+`
+
+type RevokeTokensParams struct {
+	Organization string `db:"organization"`
+	Email        string `db:"email"`
+}
+
+func (q *Queries) RevokeTokens(ctx context.Context, arg RevokeTokensParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, revokeTokens, arg.Organization, arg.Email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var hash []byte
+		if err := rows.Scan(&hash); err != nil {
+			return nil, err
+		}
+		items = append(items, hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tokens = `-- name: Tokens :many
+select t.id, t.email, m.name, m.unit, u.path, t.hint, t.created, t.seen, t.ip, t.plugin, t.client, t.revoked, t.hash
+from tokens t
+join members m on m.organization = t.organization and m.email = t.email
+left join units u on u.id = m.unit
+where t.organization = $1::uuid
+    and ($2::uuid is null or t.id = $2::uuid)
+    and ($3::text is null or t.email = $3::text)
+    and ($4::boolean or u.path <@ $5::text[]::ltree[] or t.email = any($6::text[]))
+order by t.revoked is not null, m.name, t.created desc
+`
+
+type TokensParams struct {
+	Organization string   `db:"organization"`
+	ID           *string  `db:"id"`
+	Email        *string  `db:"email"`
+	Whole        bool     `db:"whole"`
+	Paths        []string `db:"paths"`
+	Emails       []string `db:"emails"`
+}
+
+type TokensRow struct {
+	ID      string      `db:"id"`
+	Email   string      `db:"email"`
+	Name    string      `db:"name"`
+	Unit    *int64      `db:"unit"`
+	Path    *string     `db:"path"`
+	Hint    string      `db:"hint"`
+	Created time.Time   `db:"created"`
+	Seen    *time.Time  `db:"seen"`
+	IP      *netip.Addr `db:"ip"`
+	Plugin  *string     `db:"plugin"`
+	Client  *string     `db:"client"`
+	Revoked *time.Time  `db:"revoked"`
+	Hash    []byte      `db:"hash"`
+}
+
+func (q *Queries) Tokens(ctx context.Context, arg TokensParams) ([]TokensRow, error) {
+	rows, err := q.db.Query(ctx, tokens,
+		arg.Organization,
+		arg.ID,
+		arg.Email,
+		arg.Whole,
+		arg.Paths,
+		arg.Emails,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TokensRow
+	for rows.Next() {
+		var i TokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.Unit,
+			&i.Path,
+			&i.Hint,
+			&i.Created,
+			&i.Seen,
+			&i.IP,
+			&i.Plugin,
+			&i.Client,
+			&i.Revoked,
+			&i.Hash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const touchToken = `-- name: TouchToken :exec
+update tokens
+set seen = now(), ip = $1, plugin = coalesce($2, plugin), client = coalesce($3, client)
+where id = $4
+`
+
+type TouchTokenParams struct {
+	IP     *netip.Addr `db:"ip"`
+	Plugin *string     `db:"plugin"`
+	Client *string     `db:"client"`
+	ID     string      `db:"id"`
+}
+
+func (q *Queries) TouchToken(ctx context.Context, arg TouchTokenParams) error {
+	_, err := q.db.Exec(ctx, touchToken,
+		arg.IP,
+		arg.Plugin,
+		arg.Client,
+		arg.ID,
+	)
 	return err
 }

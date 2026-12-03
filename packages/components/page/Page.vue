@@ -9,15 +9,20 @@ defineProps<{ title: string; description?: string }>()
         <h1 class="truncate text-lg font-semibold tracking-tight">
           {{ title }}
         </h1>
-        <p v-if="description" class="mt-0.5 truncate text-muted-foreground">
-          {{ description }}
-        </p>
+        <div v-if="description || $slots.description" class="mt-0.5 truncate text-muted-foreground">
+          <slot name="description">
+            {{ description }}
+          </slot>
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </header>
     <div class="flex flex-col gap-4 p-6">
+      <div v-if="$slots.filters" class="flex flex-wrap items-center gap-2">
+        <slot name="filters" />
+      </div>
       <slot />
     </div>
   </div>

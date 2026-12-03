@@ -1,22 +1,20 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
+import type { HTMLAttributes } from 'vue'
+import { Progress } from '@tandem/shadcn/components/progress'
+import { cn } from 'cn'
 
-defineProps<{ items: Array<{ label: string; value: number; color?: string }> }>()
-
-const { n } = useI18n()
+withDefaults(defineProps<{ value: number | null; label: string; format: (value: number) => string; over?: boolean; class?: HTMLAttributes['class'] }>(), { over: false, class: undefined })
 </script>
 
 <template>
-  <ul class="space-y-4">
-    <li v-for="item in items" :key="item.label" class="grid grid-cols-[minmax(0,1fr)_7.5rem_2.5rem] items-center gap-3">
-      <span class="flex min-w-0 items-center gap-2.5">
-        <span class="size-2.5 shrink-0 rounded-[3px]" :style="{ background: item.color ?? 'var(--chart-1)' }" aria-hidden="true" />
-        <span class="truncate">{{ item.label }}</span>
-      </span>
-      <span class="h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
-        <span class="block h-full rounded-full" :style="{ width: `${item.value * 100}%`, background: item.color ?? 'var(--chart-1)' }" />
-      </span>
-      <span class="text-right tabular-nums text-muted-foreground">{{ n(item.value, 'percent') }}</span>
-    </li>
-  </ul>
+  <span :class="cn('inline-flex w-32 items-center gap-2', $props.class)">
+    <Progress
+      v-if="value !== null"
+      :model-value="Math.min(1, value) * 100"
+      :aria-label="label"
+      class="h-1.5 flex-1"
+      :class="{ 'bg-bad/20 [&_[data-slot=progress-indicator]]:bg-bad': over }"
+    />
+    <span class="ml-auto shrink-0 text-right tabular-nums" :class="{ 'text-muted-foreground': value === null, 'font-medium text-bad': over }">{{ value === null ? '—' : format(value) }}</span>
+  </span>
 </template>

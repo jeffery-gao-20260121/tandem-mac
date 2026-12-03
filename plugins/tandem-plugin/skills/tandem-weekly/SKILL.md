@@ -12,8 +12,8 @@ allowed-tools: Bash(uv run:*)
    uv run --quiet --script "<skill base directory>/../../scripts/weekly_digest.py"
    ```
 
-2. The output is JSON: `range` is the date range; `sessions` lists each session's project, start time, number of turns, prompt excerpts (the first 200 characters of each), the skills and connectors used, and an excerpt of the last answer.
-3. Group the sessions by piece of work; one piece of work can span several sessions and projects. For each one, state:
+2. The output is JSON: `range` is the date range; `sessions` lists each session's folder (the last segment of its working directory), start time, number of turns, prompt excerpts (the first 200 characters of each), the skills and connectors used, and an excerpt of the last answer.
+3. Group the sessions by piece of work; one piece of work can span several sessions and folders. For each one, state:
    - what was done;
    - the outcome, judged from the prompts and the last answer; write "in progress" when it cannot be judged;
    - the skills and connectors used;
@@ -27,4 +27,4 @@ allowed-tools: Bash(uv run:*)
    EOF
    ```
 
-   When the output has `queued: true`, tell the user the report is sent to the manager when this turn ends, and the manager reads it under "Shared reports" on the Tandem website.
+   When the output has `queued: true`, tell the user the report is sent to the manager when this turn ends, and the manager reads it under "Weekly reports" on the Tandem website.

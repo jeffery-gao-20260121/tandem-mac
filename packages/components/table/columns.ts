@@ -2,14 +2,12 @@ import type { RowData } from '@tanstack/vue-table'
 import {
   columnFilteringFeature,
   createColumnHelper,
-  createExpandedRowModel,
   createFilteredRowModel,
   createPaginatedRowModel,
   createSortedRowModel,
   filterFn_includesString,
   globalFilteringFeature,
   metaHelper,
-  rowExpandingFeature,
   rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
@@ -27,11 +25,9 @@ export const features = tableFeatures({
   globalFilteringFeature,
   filteredRowModel: createFilteredRowModel(),
   filterFns: { includesString: filterFn_includesString },
-  rowExpandingFeature,
-  expandedRowModel: createExpandedRowModel(),
   rowPaginationFeature,
   paginatedRowModel: createPaginatedRowModel(),
-  columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean }>(),
+  columnMeta: metaHelper<{ align?: 'start' | 'end'; muted?: boolean; class?: string }>(),
 })
 
 export type Features = typeof features

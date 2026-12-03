@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/mail"
 	"net/url"
 	"os"
+	"unicode/utf8"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,15 +20,15 @@ type Config struct {
 	Origin   string `env:"BASE_URL,notEmpty"`
 	Database string `env:"DATABASE_URL,notEmpty"`
 	Secret   string `env:"AUTH_SECRET,notEmpty"`
-	Admin    string `env:"BOOTSTRAP_ADMIN_EMAIL"`
-	Entra    Entra
+	Password string `env:"ADMIN_PASSWORD,notEmpty"`
+	OIDC     OIDC
 	Langfuse Langfuse
 }
 
-type Entra struct {
-	Client string `env:"AUTH_MICROSOFT_ENTRA_ID_ID,notEmpty"`
-	Secret string `env:"AUTH_MICROSOFT_ENTRA_ID_SECRET,notEmpty"`
-	Issuer string `env:"AUTH_MICROSOFT_ENTRA_ID_ISSUER,notEmpty"`
+type OIDC struct {
+	Issuer string `env:"OIDC_ISSUER,notEmpty"`
+	Client string `env:"OIDC_CLIENT_ID,notEmpty"`
+	Secret string `env:"OIDC_CLIENT_SECRET,notEmpty"`
 }
 
 type Langfuse struct {
@@ -58,21 +58,19 @@ func (c Config) check() error {
 	if len(c.Secret) < 32 {
 		problems = append(problems, errors.New("AUTH_SECRET must be at least 32 characters"))
 	}
+	if utf8.RuneCountInString(c.Password) < 12 {
+		problems = append(problems, errors.New("ADMIN_PASSWORD must be at least 12 characters"))
+	}
 	if _, err := pgxpool.ParseConfig(c.Database); err != nil {
 		problems = append(problems, fmt.Errorf("DATABASE_URL is invalid: %w", err))
 	}
 	for _, address := range []struct{ name, value string }{
 		{"BASE_URL", c.Origin},
-		{"AUTH_MICROSOFT_ENTRA_ID_ISSUER", c.Entra.Issuer},
+		{"OIDC_ISSUER", c.OIDC.Issuer},
 		{"LANGFUSE_BASE_URL", c.Langfuse.URL},
 	} {
 		if parsed, err := url.Parse(address.value); err != nil || parsed.Scheme == "" || parsed.Host == "" {
 			problems = append(problems, fmt.Errorf("%s is not an absolute URL: %q", address.name, address.value))
-		}
-	}
-	if c.Admin != "" {
-		if _, err := mail.ParseAddress(c.Admin); err != nil {
-			problems = append(problems, fmt.Errorf("BOOTSTRAP_ADMIN_EMAIL is not an email address: %q", c.Admin))
 		}
 	}
 	return errors.Join(problems...)

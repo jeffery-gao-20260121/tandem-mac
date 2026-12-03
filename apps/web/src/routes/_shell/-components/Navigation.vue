@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { Command, PanelLeftClose, Plug, Search } from '@lucide/vue'
+import type { Tone } from '@tandem/components'
+import { Tag, tones } from '@tandem/components'
 import { Button } from '@tandem/shadcn/components/button'
 import { Kbd } from '@tandem/shadcn/components/kbd'
 import {
@@ -19,30 +21,26 @@ import {
 import { Link } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actions, useArea } from './menu'
+import { usePlugin } from '../../../composables'
+import { useActions, useArea } from './menu'
+import { useNotices } from './notices'
 
 const emit = defineEmits<{ command: [] }>()
 
-const { t, n } = useI18n()
+const { t, n, d } = useI18n()
 const { open, setOpen } = useSidebar()
 const area = useArea()
+const actions = useActions()
+const notices = useNotices()
+const { tokens, token, state, old } = usePlugin()
 
-const sections = computed(() => [{ label: 'shell.sections.main', pages: area.value.pages }, ...area.value.groups])
+const sections = computed(() => area.value?.sections ?? [])
 
-const badges: Record<string, { count: number; tone: 'red' | 'blue' }> = {
-  'shell.pages.shares': { count: 2, tone: 'blue' },
-  'shell.pages.people': { count: 31, tone: 'blue' },
-  'shell.pages.lists': { count: 6, tone: 'red' },
-  'shell.pages.members': { count: 31, tone: 'blue' },
-  'shell.pages.tokens': { count: 34, tone: 'blue' },
-  'shell.pages.deletions': { count: 1, tone: 'red' },
-  'shell.pages.silence': { count: 2, tone: 'red' },
-}
-
-const tones = {
-  red: 'bg-[#fdecec] text-[#c81e1e]',
-  blue: 'bg-[#eaf0ff] text-[#1d4ed8]',
-}
+const badges = computed<Record<string, { count: number; tone: Tone }>>(() => ({
+  'shell.pages.me.shares': { count: notices.value.unread.length, tone: 'blue' },
+  'shell.pages.admin.deletions': { count: notices.value.pending.length, tone: 'red' },
+  'shell.pages.admin.silence': { count: notices.value.silent.length, tone: 'red' },
+}))
 
 const row = 'h-8 gap-2.5 rounded-md px-2 text-[13px] text-foreground/80 [&>svg]:text-foreground/60'
 const item = `${row} data-[status=active]:bg-primary/8 data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:[&>svg]:text-primary`
@@ -55,7 +53,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
     <SidebarHeader class="px-3 pt-3.5 pb-1">
       <div class="flex items-center justify-between pl-1">
         <h2 class="truncate text-[15px] font-semibold tracking-tight">
-          {{ t(area.label) }}
+          {{ area && t(area.label) }}
         </h2>
         <div class="flex items-center text-foreground/60">
           <Button variant="ghost" size="icon-sm" class="size-7" :aria-label="t('shell.command')" @click="emit('command')">
@@ -79,10 +77,10 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
               <SidebarMenuButton as-child :class="item">
                 <Link v-bind="entry.link">
                   <component :is="entry.icon" :stroke-width="1.75" />
-                  <span>{{ t(entry.label) }}</span>
+                  <span class="truncate">{{ entry.title }}</span>
                 </Link>
               </SidebarMenuButton>
-              <SidebarMenuBadge v-if="badges[entry.label]" :class="[badge, tones[badges[entry.label]!.tone]]">
+              <SidebarMenuBadge v-if="badges[entry.label]?.count" :class="[badge, tones[badges[entry.label]!.tone]]">
                 {{ n(badges[entry.label]!.count, 'integer') }}
               </SidebarMenuBadge>
             </SidebarMenuItem>
@@ -98,7 +96,7 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
             <SidebarMenuButton as-child :class="row">
               <Link v-bind="entry.link">
                 <component :is="entry.icon" :stroke-width="1.75" />
-                <span>{{ t(entry.label) }}</span>
+                <span>{{ entry.title }}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -114,19 +112,22 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
         </SidebarMenu>
       </SidebarGroup>
     </SidebarContent>
-    <SidebarFooter class="p-3">
+    <SidebarFooter v-if="tokens" class="p-3">
       <div class="space-y-2.5 rounded-xl bg-muted p-3">
         <div class="flex items-center gap-2">
-          <span class="grid size-6 shrink-0 place-items-center rounded-md bg-background text-good shadow-xs" aria-hidden="true">
+          <span class="grid size-6 shrink-0 place-items-center rounded-md bg-background shadow-xs" :class="state === 'normal' ? 'text-good' : 'text-muted-foreground'" aria-hidden="true">
             <Plug class="size-3.5" />
           </span>
-          <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{{ t('plugin.healthy') }}</span>
-          <span class="rounded-md border bg-background px-1.5 py-px text-[11px] font-medium tabular-nums">0.1.1</span>
+          <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{{ t(`reporting.${state}`) }}</span>
+          <Tag v-if="token && old(token)" tone="orange">
+            {{ t('plugin.upgrade') }}
+          </Tag>
+          <span v-else-if="token?.plugin_version" class="rounded-md border bg-background px-1.5 py-px text-[11px] font-medium tabular-nums">{{ token.plugin_version }}</span>
         </div>
         <div class="flex items-center justify-between gap-2 text-xs">
-          <span class="truncate text-muted-foreground">{{ t('term.seen') }} · {{ t('ago.minute', { n: 12 }) }}</span>
+          <span class="truncate text-muted-foreground">{{ token?.seen_at ? `${t('term.seen')} · ${d(new Date(token.seen_at), 'time')}` : t('plugin.first') }}</span>
           <Link to="/me/plugin" class="shrink-0 font-medium text-primary hover:underline">
-            {{ t('shell.pages.plugin') }}
+            {{ t(token ? 'shell.pages.me.plugin' : 'shell.actions.link') }}
           </Link>
         </div>
       </div>

@@ -21,14 +21,18 @@
   --ring: #2563eb;
 
   --chart-1: #2563eb;
-  --chart-2: #f97316;
-  --chart-3: #8b5cf6;
-  --chart-4: #0ea5e9;
-  --chart-5: #10b981;
-  --ramp-1: #9ea4ff;
-  --ramp-2: #7a7eff;
-  --ramp-3: #484ff5;
-  --good: #16a34a;
+  --chart-2: #ea580c;
+  --chart-3: #0891b2;
+  --chart-4: #4d7c0f;
+  --chart-5: #9333ea;
+  --chart-6: #db2777;
+  --chart-muted: #9ca3af;
+  --ramp-1: #bfdbfe;
+  --ramp-2: #60a5fa;
+  --ramp-3: #3b82f6;
+  --ramp-4: #1d4ed8;
+  --ramp-5: #1e3a8a;
+  --good: #15803d;
   --bad: #dc2626;
 
   --sidebar: #fafafa;
@@ -73,9 +77,13 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-muted: var(--chart-muted);
   --color-ramp-1: var(--ramp-1);
   --color-ramp-2: var(--ramp-2);
   --color-ramp-3: var(--ramp-3);
+  --color-ramp-4: var(--ramp-4);
+  --color-ramp-5: var(--ramp-5);
   --color-good: var(--good);
   --color-bad: var(--bad);
 
@@ -96,8 +104,15 @@
 
   body {
     @apply bg-background text-foreground font-sans text-[13px] antialiased;
-    --vis-axis-grid-color: #e7e7e7;
-    --vis-axis-grid-line-dasharray: 3 3;
+    --vis-axis-grid-color: var(--border);
+    --vis-axis-domain-color: #c9cdd4;
+    --vis-axis-tick-label-color: var(--muted-foreground);
     --vis-axis-tick-label-font-size: 11px;
+    --vis-crosshair-line-stroke-color: var(--chart-muted);
+    --vis-stacked-bar-stroke-color: var(--card);
+    --vis-stacked-bar-stroke-width: 1px;
+    --vis-heatmap-cell-fill-color: #eceef2;
+    --vis-heatmap-label-color: var(--muted-foreground);
+    --vis-heatmap-label-font-size: 11px;
   }
 }

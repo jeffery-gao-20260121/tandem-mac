@@ -1,0 +1,90 @@
+package domain
+
+import (
+	"context"
+	"regexp"
+	"slices"
+)
+
+const (
+	ReportsRead       = "tandem.reports.read"
+	ReportsExport     = "tandem.reports.export"
+	ConversationsRead = "tandem.conversations.read"
+	TokensRead        = "tandem.tokens.read"
+	TokensWrite       = "tandem.tokens.write"
+	TokensRevoke      = "tandem.tokens.revoke"
+	DeletionsRead     = "tandem.deletions.read"
+	DeletionsWrite    = "tandem.deletions.write"
+	DeletionsHandle   = "tandem.deletions.handle"
+	SharesWrite       = "tandem.shares.write"
+	SilencesRead      = "tandem.silences.read"
+)
+
+const (
+	ContentUpload    = "content_upload"
+	CaptureImages    = "capture_images"
+	MaxChars         = "max_chars"
+	MinPluginVersion = "min_plugin_version"
+	ReportTimezone   = "report_timezone"
+	HeavyUserRatio   = "heavy_user_ratio"
+	LowUsageTurns    = "low_usage_turns"
+)
+
+const (
+	RoleMember     = "member"
+	RoleViewer     = "viewer"
+	RoleMaintainer = "maintainer"
+	RoleAdmin      = "admin"
+	RoleReviewer   = "reviewer"
+)
+
+var (
+	version    = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+	viewer     = []string{ReportsRead, ReportsExport, MembersRead, UnitsRead, ProjectsRead, GroupsRead}
+	maintainer = slices.Concat(viewer, []string{MembersWrite, UnitsWrite, GroupsWrite, ProjectsWrite, RolesRead, BindingsRead, SettingsRead,
+		TokensRead, TokensRevoke, DeletionsRead, DeletionsHandle, SilencesRead})
+	admin = slices.Concat(maintainer, []string{RolesWrite, BindingsWrite, SettingsWrite, AuditsRead, KeysWrite})
+)
+
+var tandem = Registry{
+	Permissions: []Permission{
+		{ReportsRead, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeSelf, ScopeReports}, everyone},
+		{ReportsExport, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeReports}, everyone},
+		{ConversationsRead, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeReports}, people},
+		{TokensRead, []string{ScopeOrganization, ScopeUnit, ScopeSelf, ScopeReports}, everyone},
+		{TokensWrite, []string{ScopeSelf}, people},
+		{TokensRevoke, []string{ScopeOrganization, ScopeUnit, ScopeSelf, ScopeReports}, everyone},
+		{DeletionsRead, []string{ScopeOrganization, ScopeUnit, ScopeSelf, ScopeReports}, everyone},
+		{DeletionsWrite, []string{ScopeSelf}, people},
+		{DeletionsHandle, []string{ScopeOrganization, ScopeUnit}, people},
+		{SharesWrite, []string{ScopeSelf}, people},
+		{SilencesRead, []string{ScopeOrganization, ScopeUnit, ScopeReports}, everyone},
+	},
+	Roles: []Role{
+		{Slug: RoleMember, Implicit: true, Permissions: []string{ReportsRead, TokensRead, TokensWrite, TokensRevoke, DeletionsRead, DeletionsWrite, SharesWrite, KeysWrite}},
+		{Slug: RoleViewer, Permissions: viewer},
+		{Slug: RoleMaintainer, Permissions: maintainer},
+		{Slug: RoleAdmin, Permissions: admin},
+		{Slug: RoleReviewer, Permissions: []string{ConversationsRead}},
+	},
+	Settings: []Setting{
+		{Key: ContentUpload, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: CaptureImages, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: MaxChars, Type: TypeInteger, Default: 20000, Minimum: new(float64(1000)), Maximum: new(float64(200000)), Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: MinPluginVersion, Type: TypeVersion, Default: "0.1.0", Pattern: version, Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: ReportTimezone, Type: TypeTimezone, Default: "Asia/Shanghai", Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
+		{Key: HeavyUserRatio, Type: TypeNumber, Default: 0.2, Minimum: new(float64(0)), Exclusive: true, Maximum: new(0.5), Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
+		{Key: LowUsageTurns, Type: TypeInteger, Default: 5, Minimum: new(float64(1)), Maximum: new(float64(100)), Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
+	},
+	Labels: []Label{
+		{Key: "repository", Source: "plugin", Length: 256, Rules: true},
+		{Key: "folder", Source: "plugin", Length: 128, Rules: true},
+		{Key: "project", Source: "plugin", Length: 128},
+	},
+	Members: Members{
+		Timezone: ReportTimezone,
+		Deactivate: func(ctx context.Context, effects Effects, organization, email string) error {
+			return effects.RevokeTokens(ctx, organization, email)
+		},
+	},
+}

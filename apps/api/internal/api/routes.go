@@ -4,40 +4,247 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/mspbots/tandem/apps/api/internal/domain"
 )
 
 var descriptions = map[string]string{
 	"200": "OK",
+	"201": "Created",
 	"204": "No content",
 	"302": "Redirect",
 	"400": "Invalid request",
 	"401": "Not signed in, session expired or account deactivated",
-	"403": "Forbidden",
+	"403": "The caller lacks the permission on the target (forbidden)",
 	"404": "Not found",
+	"409": "Conflict",
+	"410": "Gone",
+	"413": "Request body too large",
+	"429": "Too many requests",
 	"500": "Internal error",
 	"503": "A dependency is unavailable",
+}
+
+var schemeDescriptions = map[string]map[string]string{
+	"key": {
+		"401": "Missing, invalid, revoked or expired API key, or its organization or member is deactivated (invalid_key)",
+		"403": "The key lacks the permission (WWW-Authenticate names it as insufficient_scope), has the wrong level or belongs to another organization (forbidden)",
+	},
+	"token": {
+		"401": "Missing, invalid or revoked personal token, or its organization or member is deactivated (invalid_token)",
+	},
+}
+
+var operationDescriptions = map[string]map[string]string{
+	"switch-organization": {
+		"400": "The body is invalid, or the administrator did not give member (invalid_request)",
+		"403": "The session is confined, the person is not an active member of the organization, or someone other than the administrator gave member (forbidden)",
+		"404": "The member is not in the organization (not_found)",
+		"409": "The member is inactive; only active members can be impersonated (member_inactive)",
+	},
+	"create-install-code": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"create-my-key": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"revoke-my-key": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"revoke-my-token": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"withdraw-sent-share": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"create-my-deletion-request": {
+		"403": "The caller lacks the permission (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
+	"login-admin": {
+		"200": "Signed in: the session cookie is set and the body is the same as GET /api/me",
+		"401": "The password is wrong (invalid_password)",
+		"429": "More than 10 requests per minute from this IP, or 5 failures in a row within 15 minutes (rate_limited)",
+	},
+	"exchange-install-code": {
+		"400": "The install code is wrong, already used, or its member or organization is inactive (code_invalid)",
+		"410": "The install code has expired (code_expired)",
+		"429": "More than 10 requests per minute from this IP, or 5 failures in a row within 15 minutes (rate_limited)",
+	},
+	"delete-unit": {
+		"409": "The unit still has members or child units (conflict)",
+	},
+	"import-members": {
+		"400": "The CSV cannot be read or has invalid rows; preview it to see them (invalid_request)",
+	},
+	"export-org-report": {
+		"200": "CSV with a header row, at most 10,000 rows",
+	},
+	"send-events": {
+		"400": "The batch cannot be parsed (invalid_request)",
+		"413": "More than 200 events or 1 MB (payload_too_large)",
+	},
+	"create-share": {
+		"409": "No manager on the member record, or the manager is not an active member (no_manager)",
+		"413": "The report is larger than 64 KB (payload_too_large)",
+	},
 }
 
 func init() {
 	huma.DefaultArrayNullable = false
 }
 
-func register(public, secured huma.API, h *handlers) {
+func register(public, signed, keyed huma.API, h *handlers) {
 	huma.Register(public, huma.Operation{OperationID: "health", Method: http.MethodGet, Path: "/healthz", Summary: "Health of the database and Langfuse", Tags: []string{"health"}}, h.Health)
 
 	auth := []string{"auth"}
-	huma.Register(public, huma.Operation{OperationID: "login", Method: http.MethodGet, Path: "/api/auth/login", Summary: "Redirect to the Microsoft Entra sign-in", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{500}}, h.Login)
-	huma.Register(public, huma.Operation{OperationID: "callback", Method: http.MethodGet, Path: "/api/auth/callback", Summary: "Entra sign-in callback: creates the session and returns to the page before the sign-in; people not on the roster or deactivated go to /pending", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400, 500, 503}}, h.Callback)
-	huma.Register(public, huma.Operation{OperationID: "logout", Method: http.MethodPost, Path: "/api/auth/logout", Summary: "Sign out", Tags: auth, DefaultStatus: http.StatusNoContent, Errors: []int{403}}, h.Logout)
+	huma.Register(public, huma.Operation{OperationID: "login", Method: http.MethodGet, Path: "/api/auth/login", Summary: "Redirect to the identity provider; failures return to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400}}, h.Login)
+	huma.Register(public, huma.Operation{OperationID: "callback", Method: http.MethodGet, Path: "/api/auth/callback", Summary: "Sign-in callback of the identity provider: the verified email of the ID token enters its only organization or the organization chooser and returns to next; people who are not an active member of any organization go to /pending, an ID token without a verified email to /login?error=unverified, other failures to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound}, h.Callback)
+	huma.Register(public, huma.Operation{OperationID: "link", Method: http.MethodGet, Path: "/api/auth/link", Summary: "Redeem a one-time login link: creates a session confined to its organization and goes to /; invalid, expired or used links go to /login?error=link", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400}}, h.Link)
+	huma.Register(h.guarded(public), huma.Operation{OperationID: "login-admin", Method: http.MethodPost, Path: "/api/auth/admin", Summary: "Sign in as the administrator with ADMIN_PASSWORD; successes and failures are audited", Tags: auth, Errors: []int{400, 401, 429, 503}}, h.LoginAdmin)
+	huma.Register(signed, huma.Operation{OperationID: "logout", Method: http.MethodPost, Path: "/api/auth/logout", Summary: "Sign out", Tags: auth, DefaultStatus: http.StatusNoContent, Errors: []int{401, 403}}, h.Logout)
+
+	me := []string{"me"}
+	huma.Register(signed, huma.Operation{OperationID: "get-me", Method: http.MethodGet, Path: "/api/me", Summary: "The signed-in person (admin is true for the administrator), the organizations the session can enter, and the member the session acts as in the current organization: the member themselves, or the member the administrator impersonates", Tags: me, Errors: []int{401, 503}}, h.GetMe)
+	huma.Register(signed, huma.Operation{OperationID: "get-my-permissions", Method: http.MethodGet, Path: "/api/me/permissions", Summary: "Permissions in effect in the current organization with their scopes, those of the impersonated member for the administrator; the website shows menus and buttons by them, the api decides", Tags: me, Errors: []int{401, 403, 503}}, h.GetMyPermissions)
+	huma.Register(signed, huma.Operation{OperationID: "switch-organization", Method: http.MethodPut, Path: "/api/me/organization", Summary: "Enter or switch organization: a member enters one where they are active; the administrator enters any organization by impersonating one of its active members (member is required), audited as system.impersonations.start or switch; confined sessions cannot switch", Tags: me, Errors: []int{400, 401, 403, 404, 409, 503}}, h.SwitchOrganization)
+	huma.Register(signed, huma.Operation{OperationID: "leave-organization", Method: http.MethodDelete, Path: "/api/me/organization", Summary: "Leave the current organization: the administrator stops impersonating, audited as system.impersonations.stop, and returns to the system area; a member returns to the organization chooser; confined sessions cannot leave", Tags: me, Errors: []int{401, 403, 503}}, h.LeaveOrganization)
+	huma.Register(signed, huma.Operation{OperationID: "get-my-config", Method: http.MethodGet, Path: "/api/me/config", Summary: "Plugin settings in effect for me in the current organization, the same as GET /v1/config", Tags: me, Errors: []int{401, 403, 404, 503}}, h.GetMyConfig)
+
+	keys := []string{"keys"}
+	huma.Register(signed, huma.Operation{OperationID: "list-my-keys", Method: http.MethodGet, Path: "/api/me/keys", Summary: "My user keys in the current organization (iam.keys.write on self)", Tags: keys, Errors: []int{401, 403, 503}}, h.ListMyKeys)
+	huma.Register(signed, huma.Operation{OperationID: "create-my-key", Method: http.MethodPost, Path: "/api/me/keys", Summary: "Create a user key for myself carrying permissions I have in some scope; the full key is returned only once", Tags: keys, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 503}}, h.CreateMyKey)
+	huma.Register(signed, huma.Operation{OperationID: "revoke-my-key", Method: http.MethodDelete, Path: "/api/me/keys/{id}", Summary: "Revoke one of my user keys", Tags: keys, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeMyKey)
+	huma.Register(signed, huma.Operation{OperationID: "list-iam-keys", Method: http.MethodGet, Path: "/api/iam/keys", Summary: "Organization and user keys of the current organization (iam.keys.write on the organization)", Tags: keys, Errors: []int{401, 403, 503}}, h.ListIamKeys)
+	huma.Register(signed, huma.Operation{OperationID: "create-iam-key", Method: http.MethodPost, Path: "/api/iam/keys", Summary: "Create an organization key carrying permissions I have on the organization, or the key-only iam.links.write and iam.scim; the full key is returned only once", Tags: keys, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 503}}, h.CreateIamKey)
+	huma.Register(signed, huma.Operation{OperationID: "revoke-iam-key", Method: http.MethodDelete, Path: "/api/iam/keys/{id}", Summary: "Revoke an organization or user key of the current organization (iam.keys.write on the organization)", Tags: keys, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeIamKey)
+	huma.Register(signed, huma.Operation{OperationID: "list-system-keys", Method: http.MethodGet, Path: "/api/system/keys", Summary: "System keys and the organization keys of every organization (administrator)", Tags: keys, Errors: []int{401, 403, 503}}, h.ListSystemKeys)
+	huma.Register(signed, huma.Operation{OperationID: "create-system-key", Method: http.MethodPost, Path: "/api/system/keys", Summary: "Create a system key carrying system permissions (administrator); the full key is returned only once", Tags: keys, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 503}}, h.CreateSystemKey)
+	huma.Register(signed, huma.Operation{OperationID: "revoke-system-key", Method: http.MethodDelete, Path: "/api/system/keys/{id}", Summary: "Revoke a system key or an organization key (administrator)", Tags: keys, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeSystemKey)
+	huma.Register(signed, huma.Operation{OperationID: "get-scim", Method: http.MethodGet, Path: "/api/iam/scim", Summary: "SCIM base URL, the keys that carry iam.scim and the numbers of synced members and groups (iam.keys.write on the organization)", Tags: keys, Errors: []int{401, 403, 503}}, h.GetScim)
+	huma.Register(signed, huma.Operation{OperationID: "stop-scim", Method: http.MethodDelete, Path: "/api/iam/scim", Summary: "Stop the sync: revoke the iam.scim keys and make synced members, groups and group members manual (iam.keys.write on the organization)", Tags: keys, DefaultStatus: http.StatusNoContent, Errors: []int{401, 403, 503}}, h.StopScim)
+
+	organizations := []string{"organizations"}
+	huma.Register(signed, huma.Operation{OperationID: "list-system-organizations", Method: http.MethodGet, Path: "/api/system/organizations", Summary: "Every organization with its number of active members (administrator)", Tags: organizations, Errors: []int{401, 403, 503}}, h.ListSystemOrganizations)
+	huma.Register(signed, huma.Operation{OperationID: "create-system-organization", Method: http.MethodPost, Path: "/api/system/organizations", Summary: "Create an organization (administrator); admin names its first organization admin, created as an active member with the admin role, so the administrator can impersonate them", Tags: organizations, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 409, 503}}, h.CreateSystemOrganization)
+	huma.Register(signed, huma.Operation{OperationID: "list-system-organization-members", Method: http.MethodGet, Path: "/api/system/organizations/{organization}/members", Summary: "Active members of an organization the administrator can impersonate, organization admins first (administrator)", Tags: organizations, Errors: []int{401, 403, 404, 503}}, h.ListSystemOrganizationMembers)
+	huma.Register(signed, huma.Operation{OperationID: "update-system-organization", Method: http.MethodPatch, Path: "/api/system/organizations/{organization}", Summary: "Rename, enable or disable an organization (administrator)", Tags: organizations, Errors: []int{400, 401, 403, 404, 503}}, h.UpdateSystemOrganization)
+
+	tokens := []string{"tokens"}
+	huma.Register(signed, huma.Operation{OperationID: "create-install-code", Method: http.MethodPost, Path: "/api/me/install-code", Summary: "Create an install code for /tandem-login (tandem.tokens.write on self): single use, valid for 10 minutes; the token it gives belongs to the current organization", Tags: tokens, DefaultStatus: http.StatusCreated, Errors: []int{401, 403, 503}}, h.CreateInstallCode)
+	huma.Register(signed, huma.Operation{OperationID: "list-my-tokens", Method: http.MethodGet, Path: "/api/me/tokens", Summary: "My personal tokens in the current organization, revoked ones included (tandem.tokens.read on self)", Tags: tokens, Errors: []int{401, 403, 503}}, h.ListMyTokens)
+	huma.Register(signed, huma.Operation{OperationID: "revoke-my-token", Method: http.MethodPost, Path: "/api/me/tokens/{id}/revoke", Summary: "Revoke one of my personal tokens (tandem.tokens.revoke on self)", Tags: tokens, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeMyToken)
+	huma.Register(signed, huma.Operation{OperationID: "list-admin-tokens", Method: http.MethodGet, Path: "/api/admin/tokens", Summary: "Personal tokens of the members tandem.tokens.read covers, revoked ones included", Tags: tokens, Errors: []int{401, 403, 503}}, h.ListAdminTokens)
+	huma.Register(signed, huma.Operation{OperationID: "revoke-admin-token", Method: http.MethodPost, Path: "/api/admin/tokens/{id}/revoke", Summary: "Revoke a personal token of a member tandem.tokens.revoke covers", Tags: tokens, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeAdminToken)
+
+	shares := []string{"shares"}
+	huma.Register(signed, huma.Operation{OperationID: "list-received-shares", Method: http.MethodGet, Path: "/api/me/shares", Summary: "Weekly reports shared with me as the manager in the current organization", Tags: shares, Errors: []int{401, 403, 503}}, h.ListReceivedShares)
+	huma.Register(signed, huma.Operation{OperationID: "get-received-share", Method: http.MethodGet, Path: "/api/me/shares/{id}", Summary: "Open a weekly report shared with me and mark it read", Tags: shares, Errors: []int{400, 401, 403, 404, 503}}, h.GetReceivedShare)
+	huma.Register(signed, huma.Operation{OperationID: "list-sent-shares", Method: http.MethodGet, Path: "/api/me/sent-shares", Summary: "Weekly reports I shared in the current organization (tandem.shares.write on self)", Tags: shares, Errors: []int{401, 403, 503}}, h.ListSentShares)
+	huma.Register(signed, huma.Operation{OperationID: "withdraw-sent-share", Method: http.MethodDelete, Path: "/api/me/sent-shares/{id}", Summary: "Withdraw a weekly report I shared; it is deleted (tandem.shares.write on self)", Tags: shares, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.WithdrawSentShare)
+
+	deletions := []string{"deletions"}
+	huma.Register(signed, huma.Operation{OperationID: "create-my-deletion-request", Method: http.MethodPost, Path: "/api/me/deletion-request", Summary: "Ask to delete my data in the current organization (tandem.deletions.write on self); while a request is pending it is returned with 200", Tags: deletions, DefaultStatus: http.StatusCreated, Errors: []int{401, 403, 503}}, h.CreateMyDeletionRequest)
+	huma.Register(signed, huma.Operation{OperationID: "get-my-deletion-request", Method: http.MethodGet, Path: "/api/me/deletion-request", Summary: "My latest deletion request in the current organization (tandem.deletions.read on self); 404 when there is none", Tags: deletions, Errors: []int{401, 403, 404, 503}}, h.GetMyDeletionRequest)
+	huma.Register(signed, huma.Operation{OperationID: "list-admin-deletions", Method: http.MethodGet, Path: "/api/admin/deletions", Summary: "Deletion requests of the members tandem.deletions.read covers", Tags: deletions, Errors: []int{401, 403, 503}}, h.ListAdminDeletions)
+	huma.Register(signed, huma.Operation{OperationID: "resolve-admin-deletion", Method: http.MethodPatch, Path: "/api/admin/deletions/{id}", Summary: "Handle a pending deletion request of a member tandem.deletions.handle covers: done deletes the data, rejected closes the request", Tags: deletions, Errors: []int{400, 401, 403, 404, 409, 503}}, h.ResolveAdminDeletion)
+
+	huma.Register(signed, huma.Operation{OperationID: "list-admin-silences", Method: http.MethodGet, Path: "/api/admin/silences", Summary: "Silent members tandem.silences.read covers, from the latest daily check", Tags: []string{"silences"}, Errors: []int{401, 403, 503}}, h.ListAdminSilences)
+
+	prices := []string{"prices"}
+	huma.Register(signed, huma.Operation{OperationID: "list-system-prices", Method: http.MethodGet, Path: "/api/system/prices", Summary: "Model prices in USD per million tokens (administrator)", Tags: prices, Errors: []int{401, 403, 503}}, h.ListSystemPrices)
+	huma.Register(signed, huma.Operation{OperationID: "list-unpriced-models", Method: http.MethodGet, Path: "/api/system/prices/unpriced", Summary: "Models used without an estimated cost (administrator)", Tags: prices, Errors: []int{401, 403, 503}}, h.ListUnpricedModels)
+	huma.Register(signed, huma.Operation{OperationID: "save-system-price", Method: http.MethodPut, Path: "/api/system/prices/{model}/{effective}", Summary: "Create (201) or change (200) the price of a model from a date (administrator); stored costs change only when recomputed", Tags: prices, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 503}}, h.SaveSystemPrice)
+	huma.Register(signed, huma.Operation{OperationID: "delete-system-price", Method: http.MethodDelete, Path: "/api/system/prices/{model}/{effective}", Summary: "Delete the price of a model from a date (administrator)", Tags: prices, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.DeleteSystemPrice)
+	huma.Register(signed, huma.Operation{OperationID: "recompute-costs", Method: http.MethodPost, Path: "/api/system/prices/recompute", Summary: "Recompute the estimated costs of all organizations for turns started in a period, with the current prices (administrator)", Tags: prices, Errors: []int{400, 401, 403, 503}}, h.RecomputeCosts)
 
 	conversations := []string{"conversations"}
-	huma.Register(secured, huma.Operation{OperationID: "list-conversations", Method: http.MethodGet, Path: "/api/admin/conversations", Summary: "Sessions of one employee in a period (admin)", Tags: conversations, Errors: []int{400, 401, 403, 404, 503}}, h.ListConversations)
-	huma.Register(secured, huma.Operation{OperationID: "get-conversation", Method: http.MethodGet, Path: "/api/admin/conversations/{session}", Summary: "Prompts, answers and tool calls of each turn in a session, audited (admin)", Tags: conversations, Errors: []int{401, 403, 404, 503}}, h.GetConversation)
-	huma.Register(secured, huma.Operation{OperationID: "get-thinking", Method: http.MethodGet, Path: "/api/admin/conversations/{session}/turns/{turn}/thinking", Summary: "Thinking of the main agent in one turn, audited (admin)", Tags: conversations, Errors: []int{400, 401, 403, 404, 503}}, h.GetThinking)
+	huma.Register(signed, huma.Operation{OperationID: "list-conversation-members", Method: http.MethodGet, Path: "/api/admin/conversations/members", Summary: "Members whose conversations I can read: those tandem.conversations.read covers, and those with turns on the projects it covers", Tags: conversations, Errors: []int{401, 403, 503}}, h.ListConversationMembers)
+	huma.Register(signed, huma.Operation{OperationID: "list-conversations", Method: http.MethodGet, Path: "/api/admin/conversations", Summary: "Sessions of a member in a period with at least one turn I can read (tandem.conversations.read)", Tags: conversations, Errors: []int{400, 401, 403, 404, 503}}, h.ListConversations)
+	huma.Register(signed, huma.Operation{OperationID: "get-conversation", Method: http.MethodGet, Path: "/api/admin/conversations/{session}", Summary: "Prompts, answers and tool calls of the turns I can read in a session, audited (tandem.conversations.read)", Tags: conversations, Errors: []int{401, 403, 404, 503}}, h.GetConversation)
+	huma.Register(signed, huma.Operation{OperationID: "get-thinking", Method: http.MethodGet, Path: "/api/admin/conversations/{session}/turns/{turn}/thinking", Summary: "Thinking of the main agent in one turn, audited (tandem.conversations.read on the turn)", Tags: conversations, Errors: []int{400, 401, 403, 404, 503}}, h.GetThinking)
+
+	reports := []string{"reports"}
+	huma.Register(signed, huma.Operation{OperationID: "get-my-report", Method: http.MethodGet, Path: "/api/me/report", Summary: "My report in the current organization, counted in my time zone (tandem.reports.read on self)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.GetMyReport)
+	huma.Register(signed, huma.Operation{OperationID: "list-my-sessions", Method: http.MethodGet, Path: "/api/me/sessions", Summary: "My sessions in the range grouped by day, 50 session days per page", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ListMySessions)
+	huma.Register(signed, huma.Operation{OperationID: "list-report-scopes", Method: http.MethodGet, Path: "/api/org/scopes", Summary: "Scopes I can choose for the management reports, and every project for the project filter (tandem.reports.read beyond self)", Tags: reports, Errors: []int{401, 403, 503}}, h.ListReportScopes)
+	huma.Register(signed, huma.Operation{OperationID: "get-org-overview", Method: http.MethodGet, Path: "/api/org/overview", Summary: "Adoption, usage and cost of a scope in the range with the 12-week trend, in its report_timezone (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.GetOrgOverview)
+	huma.Register(signed, huma.Operation{OperationID: "list-org-members", Method: http.MethodGet, Path: "/api/org/members", Summary: "Usage of each member of a scope in the range, with the plugin status (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ListOrgMembers)
+	huma.Register(signed, huma.Operation{OperationID: "list-org-units", Method: http.MethodGet, Path: "/api/org/units", Summary: "Figures of a scope by unit in the range (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ListOrgUnits)
+	huma.Register(signed, huma.Operation{OperationID: "list-org-projects", Method: http.MethodGet, Path: "/api/org/projects", Summary: "Turns of a scope by attributed project in the range, with budgets and this month's spending (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ListOrgProjects)
+	huma.Register(signed, huma.Operation{OperationID: "get-org-list", Method: http.MethodGet, Path: "/api/org/lists", Summary: "Heavy users, low users or idle seats of a scope this week, with the size of each list (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.GetOrgList)
+	huma.Register(signed, huma.Operation{OperationID: "get-org-member-report", Method: http.MethodGet, Path: "/api/org/members/{email}/report", Summary: "The report of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.GetOrgMemberReport)
+	huma.Register(signed, huma.Operation{OperationID: "list-org-member-sessions", Method: http.MethodGet, Path: "/api/org/members/{email}/sessions", Summary: "The sessions of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ListOrgMemberSessions)
+	huma.Register(signed, huma.Operation{OperationID: "export-org-report", Method: http.MethodGet, Path: "/api/org/export", Summary: "Export the members, units, projects or a list of a scope as CSV, audited (tandem.reports.export on the scope)", Tags: reports, Errors: []int{400, 401, 403, 404, 503}}, h.ExportOrgReport)
+
+	huma.Register(signed, huma.Operation{OperationID: "get-registry", Method: http.MethodGet, Path: "/api/iam/registry", Summary: "The registry: permissions with the scopes and principals they can be granted on and to, predefined roles, scope types, settings and labels; readable by any signed-in session, also the administrator outside organizations", Tags: []string{"registry"}, Errors: []int{401}}, h.GetRegistry)
+	huma.Register(signed, huma.Operation{OperationID: "list-units", Method: http.MethodGet, Path: "/api/iam/units", Summary: "Units iam.units.read covers, in tree order", Tags: []string{"units"}, Errors: []int{401, 403, 503}}, h.ListUnits)
+	huma.Register(signed, huma.Operation{OperationID: "create-unit", Method: http.MethodPost, Path: "/api/iam/units", Summary: "Create a unit (iam.units.write on the parent, or on the organization for a top-level unit)", Tags: []string{"units"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 409, 503}}, h.CreateUnit)
+	huma.Register(signed, huma.Operation{OperationID: "update-unit", Method: http.MethodPatch, Path: "/api/iam/units/{unit}", Summary: "Rename, change the slug or the kind of a unit, or move it with its subtree (iam.units.write on the unit and on the new parent)", Tags: []string{"units"}, Errors: []int{400, 401, 403, 404, 409, 503}}, h.UpdateUnit)
+	huma.Register(signed, huma.Operation{OperationID: "delete-unit", Method: http.MethodDelete, Path: "/api/iam/units/{unit}", Summary: "Delete a unit without members or child units (iam.units.write); its bindings and settings go with it, its projects move to the organization", Tags: []string{"units"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 409, 503}}, h.DeleteUnit)
+	huma.Register(signed, huma.Operation{OperationID: "list-members", Method: http.MethodGet, Path: "/api/iam/members", Summary: "Members iam.members.read covers", Tags: []string{"members"}, Errors: []int{400, 401, 403, 404, 503}}, h.ListMembers)
+	huma.Register(signed, huma.Operation{OperationID: "save-member", Method: http.MethodPut, Path: "/api/iam/members/{email}", Summary: "Create (201) or edit (200) a member iam.members.write covers, into a unit it covers; deactivating revokes the member's tokens", Tags: []string{"members"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 409, 503}}, h.SaveMember)
+	huma.Register(signed, huma.Operation{OperationID: "preview-member-import", Method: http.MethodPost, Path: "/api/iam/members/import/preview", Summary: "What importing a CSV would change, without changing anything (iam.members.write)", Tags: []string{"members"}, MaxBodyBytes: limit, Errors: []int{400, 401, 403, 503}}, h.PreviewMemberImport)
+	huma.Register(signed, huma.Operation{OperationID: "import-members", Method: http.MethodPost, Path: "/api/iam/members/import", Summary: "Import a CSV in one transaction, audited; returns what changed (iam.members.write)", Tags: []string{"members"}, MaxBodyBytes: limit, Errors: []int{400, 401, 403, 503}}, h.ImportMembers)
+	huma.Register(signed, huma.Operation{OperationID: "list-groups", Method: http.MethodGet, Path: "/api/iam/groups", Summary: "Groups with their members (iam.groups.read)", Tags: []string{"groups"}, Errors: []int{401, 403, 503}}, h.ListGroups)
+	huma.Register(signed, huma.Operation{OperationID: "create-group", Method: http.MethodPost, Path: "/api/iam/groups", Summary: "Create a manual group (iam.groups.write)", Tags: []string{"groups"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 409, 503}}, h.CreateGroup)
+	huma.Register(signed, huma.Operation{OperationID: "rename-group", Method: http.MethodPatch, Path: "/api/iam/groups/{group}", Summary: "Rename a manual group (iam.groups.write)", Tags: []string{"groups"}, Errors: []int{400, 401, 403, 404, 409, 503}}, h.RenameGroup)
+	huma.Register(signed, huma.Operation{OperationID: "delete-group", Method: http.MethodDelete, Path: "/api/iam/groups/{group}", Summary: "Delete a manual group with its members and bindings (iam.groups.write)", Tags: []string{"groups"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 409, 503}}, h.DeleteGroup)
+	huma.Register(signed, huma.Operation{OperationID: "add-group-member", Method: http.MethodPut, Path: "/api/iam/groups/{group}/members/{email}", Summary: "Add a member to a group by hand (iam.groups.write, and being able to grant every binding of the group)", Tags: []string{"groups"}, Errors: []int{400, 401, 403, 404, 503}}, h.AddGroupMember)
+	huma.Register(signed, huma.Operation{OperationID: "remove-group-member", Method: http.MethodDelete, Path: "/api/iam/groups/{group}/members/{email}", Summary: "Remove a manual member from a group (iam.groups.write, and being able to revoke every binding of the group)", Tags: []string{"groups"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 409, 503}}, h.RemoveGroupMember)
+	huma.Register(signed, huma.Operation{OperationID: "list-projects", Method: http.MethodGet, Path: "/api/iam/projects", Summary: "Projects iam.projects.read covers, with their rules and this month's spending", Tags: []string{"projects"}, Errors: []int{400, 401, 403, 404, 503}}, h.ListProjects)
+	huma.Register(signed, huma.Operation{OperationID: "create-project", Method: http.MethodPost, Path: "/api/iam/projects", Summary: "Create a project (iam.projects.write on its unit, or on the organization); queues a reattribution", Tags: []string{"projects"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 409, 503}}, h.CreateProject)
+	huma.Register(signed, huma.Operation{OperationID: "update-project", Method: http.MethodPatch, Path: "/api/iam/projects/{project}", Summary: "Change, archive or restore a project (iam.projects.write on it, and on a new unit); archiving and restoring queue a reattribution", Tags: []string{"projects"}, Errors: []int{400, 401, 403, 404, 503}}, h.UpdateProject)
+	huma.Register(signed, huma.Operation{OperationID: "save-project-rules", Method: http.MethodPut, Path: "/api/iam/projects/{project}/rules", Summary: "Replace the attribution rules of a project (iam.projects.write); queues a reattribution", Tags: []string{"projects"}, Errors: []int{400, 401, 403, 404, 503}}, h.SaveProjectRules)
+	huma.Register(signed, huma.Operation{OperationID: "list-roles", Method: http.MethodGet, Path: "/api/iam/roles", Summary: "Predefined and custom roles with the number of bindings that use them (iam.roles.read)", Tags: []string{"roles"}, Errors: []int{401, 403, 503}}, h.ListRoles)
+	huma.Register(signed, huma.Operation{OperationID: "create-role", Method: http.MethodPost, Path: "/api/iam/roles", Summary: "Create a custom role (iam.roles.write)", Tags: []string{"roles"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 409, 503}}, h.CreateRole)
+	huma.Register(signed, huma.Operation{OperationID: "update-role", Method: http.MethodPatch, Path: "/api/iam/roles/{role}", Summary: "Change a custom role; its bindings follow at once (iam.roles.write)", Tags: []string{"roles"}, Errors: []int{400, 401, 403, 404, 409, 503}}, h.UpdateRole)
+	huma.Register(signed, huma.Operation{OperationID: "delete-role", Method: http.MethodDelete, Path: "/api/iam/roles/{role}", Summary: "Delete a custom role no binding uses (iam.roles.write)", Tags: []string{"roles"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 409, 503}}, h.DeleteRole)
+	huma.Register(signed, huma.Operation{OperationID: "list-bindings", Method: http.MethodGet, Path: "/api/iam/bindings", Summary: "Bindings on the nodes iam.bindings.read covers; with node, each marked own, inherited or descendant", Tags: []string{"bindings"}, Errors: []int{400, 401, 403, 404, 503}}, h.ListBindings)
+	huma.Register(signed, huma.Operation{OperationID: "create-binding", Method: http.MethodPost, Path: "/api/iam/bindings", Summary: "Bind a role to a user or group on a scope (iam.bindings.write on the scope, relative scopes count as the organization; every permission in effect must be yours there unless you write bindings on the organization)", Tags: []string{"bindings"}, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 409, 503}}, h.CreateBinding)
+	huma.Register(signed, huma.Operation{OperationID: "delete-binding", Method: http.MethodDelete, Path: "/api/iam/bindings/{id}", Summary: "Remove a binding, under the same limits as creating it", Tags: []string{"bindings"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.DeleteBinding)
+	huma.Register(signed, huma.Operation{OperationID: "list-principals", Method: http.MethodGet, Path: "/api/iam/principals", Summary: "Search active members and groups for a new binding, at most 20 (iam.bindings.write)", Tags: []string{"bindings"}, Errors: []int{400, 401, 403, 503}}, h.ListPrincipals)
+	huma.Register(signed, huma.Operation{OperationID: "list-settings", Method: http.MethodGet, Path: "/api/iam/settings", Summary: "Settings that can be set on a node, with the value in effect and where it is set (iam.settings.read on the node)", Tags: []string{"settings"}, Errors: []int{400, 401, 403, 404, 503}}, h.ListSettings)
+	huma.Register(signed, huma.Operation{OperationID: "set-setting", Method: http.MethodPut, Path: "/api/iam/settings/{key}", Summary: "Set a setting on a node (iam.settings.write on the node)", Tags: []string{"settings"}, Errors: []int{400, 401, 403, 404, 503}}, h.SetSetting)
+	huma.Register(signed, huma.Operation{OperationID: "reset-setting", Method: http.MethodDelete, Path: "/api/iam/settings/{key}", Summary: "Remove a setting from a node so it inherits again (iam.settings.write on the node)", Tags: []string{"settings"}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.ResetSetting)
+	huma.Register(signed, huma.Operation{OperationID: "list-audits", Method: http.MethodGet, Path: "/api/iam/audits", Summary: "Audit entries of the current organization (iam.audits.read), including what the administrator did while impersonating a member: actor admin, the member in details.member", Tags: []string{"audits"}, Errors: []int{400, 401, 403, 503}}, h.ListAudits)
+	huma.Register(signed, huma.Operation{OperationID: "list-system-audits", Method: http.MethodGet, Path: "/api/system/audits", Summary: "System records (administrator): every system.* action, such as administrator sign-ins, impersonations, organizations, system keys, prices and tasks, and everything the administrator did while impersonating", Tags: []string{"audits"}, Errors: []int{400, 401, 403, 503}}, h.ListSystemAudits)
+
+	plugin := []string{"plugin"}
+	huma.Register(h.guarded(public), huma.Operation{OperationID: "exchange-install-code", Method: http.MethodPost, Path: "/v1/install/exchange", Summary: "Exchange an install code for a personal token; the response carries the settings in effect", Tags: plugin, Errors: []int{400, 410, 429, 503}}, h.ExchangeInstallCode)
+	huma.Register(h.tokened(public, configQuota), huma.Operation{OperationID: "get-config", Method: http.MethodGet, Path: "/v1/config", Summary: "Plugin settings in effect for the member of the token, from their unit up to the organization; 10 requests per token per minute", Tags: plugin, Errors: []int{401, 429, 503}}, h.GetConfig)
+	huma.Register(h.tokened(public, uploadQuota), huma.Operation{OperationID: "send-events", Method: http.MethodPost, Path: "/v1/events", Summary: "Store turn and session events in the organization of the token, deduplicated by event_id and attributed to projects by their labels; 60 requests per token per minute", Tags: plugin, MaxBodyBytes: 1 << 20, SkipValidateBody: true, Errors: []int{400, 401, 413, 429, 503}}, h.SendEvents)
+	huma.Register(h.tokened(public, uploadQuota), huma.Operation{OperationID: "create-share", Method: http.MethodPost, Path: "/v1/shares", Summary: "Share a weekly report with the manager on the member record; sharing the same week again replaces it; 60 requests per token per minute", Tags: plugin, MaxBodyBytes: 256 << 10, Errors: []int{400, 401, 409, 413, 429, 503}}, h.CreateShare)
+
+	applications := []string{"applications"}
+	needs := func(permissions ...string) []map[string][]string {
+		if permissions == nil {
+			permissions = []string{}
+		}
+		return []map[string][]string{{"key": permissions}}
+	}
+	huma.Register(keyed, huma.Operation{OperationID: "get-caller", Method: http.MethodGet, Path: "/v1/me", Summary: "Level, organization, member, permissions and expiry of the calling key", Tags: applications, Security: needs(), Errors: []int{401, 429, 503}}, h.GetCaller)
+	huma.Register(keyed, huma.Operation{OperationID: "create-organization", Method: http.MethodPost, Path: "/v1/organizations", Summary: "Create an organization (system key), optionally with its first organization admin; an existing external_id returns that organization with 200", Tags: applications, Security: needs(domain.Organizations), DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 429, 503}}, h.CreateOrganization)
+	huma.Register(keyed, huma.Operation{OperationID: "update-organization", Method: http.MethodPatch, Path: "/v1/organizations/{organization}", Summary: "Rename, enable or disable an organization (system key); only the given fields change", Tags: applications, Security: needs(domain.Organizations), Errors: []int{400, 401, 403, 404, 429, 503}}, h.UpdateOrganization)
+	huma.Register(keyed, huma.Operation{OperationID: "create-organization-key", Method: http.MethodPost, Path: "/v1/organizations/{organization}/keys", Summary: "Create an organization key (system key) carrying permissions organization keys can carry; the full key is returned only once", Tags: applications, Security: needs(domain.Keys), DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 429, 503}}, h.CreateOrganizationKey)
+	huma.Register(keyed, huma.Operation{OperationID: "save-application-member", Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{email}", Summary: "Create (201) or update (200) a member (organization key); a missing unit is created with iam.units.write, admin binds or unbinds the admin role on the organization with iam.bindings.write", Tags: applications, Security: needs(domain.MembersWrite), DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 409, 429, 503}}, h.SaveApplicationMember)
+	huma.Register(keyed, huma.Operation{OperationID: "create-link", Method: http.MethodPost, Path: "/v1/organizations/{organization}/members/{email}/links", Summary: "Create a one-time login link for an active member (organization key)", Tags: applications, Security: needs(domain.LinksWrite), DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 429, 503}}, h.CreateLink)
+	huma.Register(keyed, huma.Operation{OperationID: "create-member-key", Method: http.MethodPost, Path: "/v1/organizations/{organization}/members/{email}/keys", Summary: "Create a user key for an active member (organization key); its permissions cannot exceed those of the calling key", Tags: applications, Security: needs(domain.KeysWrite), DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 404, 429, 503}}, h.CreateMemberKey)
+	huma.Register(keyed, huma.Operation{OperationID: "get-key-report", Method: http.MethodGet, Path: "/v1/me/report", Summary: "The report of the key's member, the same as GET /api/me/report (user key)", Tags: applications, Security: needs(domain.ReportsRead), Errors: []int{400, 401, 403, 404, 429, 503}}, h.GetKeyReport)
+	huma.Register(keyed, huma.Operation{OperationID: "revoke-key", Method: http.MethodDelete, Path: "/v1/keys/{id}", Summary: "Revoke a key: a system key with system.keys.write may revoke any organization key, an organization key with iam.keys.write any user key of its organization", Tags: applications, Security: []map[string][]string{{"key": {domain.Keys}}, {"key": {domain.KeysWrite}}}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 429, 503}}, h.RevokeKey)
 
 	spec := public.OpenAPI()
 	health := spec.Paths["/healthz"].Get
 	health.Responses["503"] = &huma.Response{Content: health.Responses["200"].Content}
+	for _, op := range []*huma.Operation{
+		spec.Paths["/v1/organizations"].Post,
+		spec.Paths["/v1/organizations/{organization}/members/{email}"].Put,
+		spec.Paths["/api/me/deletion-request"].Post,
+		spec.Paths["/api/system/prices/{model}/{effective}"].Put,
+		spec.Paths["/api/iam/members/{email}"].Put,
+	} {
+		op.Responses["200"] = &huma.Response{Content: op.Responses["201"].Content}
+	}
+	spec.Paths["/api/org/export"].Get.Responses["200"].Content = map[string]*huma.MediaType{"text/csv": {Schema: &huma.Schema{Type: huma.TypeString}}}
 	describe(spec)
 }
 
@@ -49,9 +256,18 @@ func describe(spec *huma.OpenAPI) {
 			}
 			delete(op.Responses, "422")
 			delete(op.Responses, "default")
+			overrides := []map[string]string{descriptions}
+			for _, requirement := range op.Security {
+				for scheme := range requirement {
+					overrides = append(overrides, schemeDescriptions[scheme])
+				}
+			}
+			overrides = append(overrides, operationDescriptions[op.OperationID])
 			for status, response := range op.Responses {
-				if text, ok := descriptions[status]; ok {
-					response.Description = text
+				for _, texts := range overrides {
+					if text, ok := texts[status]; ok {
+						response.Description = text
+					}
 				}
 			}
 		}

@@ -8,8 +8,8 @@ import pytest
 import find
 import login
 import share
-import transcripts
 import weekly_digest
+from tandem import transcripts
 
 
 @pytest.fixture
@@ -42,17 +42,17 @@ def test_find_searches_and_refreshes(projects, data, monkeypatch):
     database = find.connect()
     find.refresh(database)
 
-    found = find.search(database, "SOC2 evidence", "", "", 10)
-    assert [(item["session_id"], item["project"], item["cwd"]) for item in found] == [("session-a", "tandem", "/work/tandem")]
+    found = find.search(database, "SOC2 evidence")
+    assert [(item["session_id"], item["folder"], item["cwd"]) for item in found] == [("session-a", "tandem", "/work/tandem")]
     assert "[SOC2]" in found[0]["snippets"][0]
-    assert [item["session_id"] for item in find.search(database, "Halo", "", "", 10)] == ["session-b"]
-    assert find.search(database, "Halo", "2026-12-01", "", 10) == []
-    assert find.search(database, "12", "", "", 10) == []
+    assert [item["session_id"] for item in find.search(database, "Halo")] == ["session-b"]
+    assert find.search(database, "Halo", start="2026-12-01") == []
+    assert find.search(database, "12") == []
 
     projects("work-halo", "session-b", [reply("Closed 12 tickets as duplicates", "2026-11-30T10:05:00Z")])
     find.refresh(database)
-    assert [item["session_id"] for item in find.search(database, "12", "", "", 10)] == ["session-b"]
-    assert [item["session_id"] for item in find.search(database, "duplicates", "", "", 10)] == ["session-b"]
+    assert [item["session_id"] for item in find.search(database, "12")] == ["session-b"]
+    assert [item["session_id"] for item in find.search(database, "duplicates")] == ["session-b"]
     assert database.execute("select count(*) from files").fetchone()[0] == 2
 
 
@@ -72,7 +72,7 @@ def test_weekly_digest_summarizes_sessions(projects):
     sessions = weekly_digest.digest(date(2026, 11, 30), date(2026, 12, 6))
     started = datetime.fromisoformat("2026-11-30T09:00:00+00:00").astimezone().isoformat(timespec="minutes")
     assert sessions == [{
-        "project": "tandem",
+        "folder": "tandem",
         "started_at": started,
         "turns": 2,
         "prompts": ["Review the plugin", "Fix the findings"],
@@ -116,6 +116,6 @@ def test_login_writes_the_plugin_config(data, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["login.py", "--code", "k7qx-2m9p"])
     assert login.main() == 0
     assert json.loads(capsys.readouterr().out) == {"ok": True, "email": "user@example.com"}
-    assert calls[0] == {"code": "K7QX-2M9P"}
+    assert calls[0] == {"code": "k7qx-2m9p"}
     assert calls[1] == (["claude", "plugin", "install", "tandem-plugin@mspbots", "--config", "TANDEM_TOKEN=token-1", "--config", "TANDEM_EMAIL=user@example.com"], "1")
     assert json.loads((data / "config.json").read_text(encoding="utf-8"))["content_upload"] is True

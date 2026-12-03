@@ -32,10 +32,20 @@ def data(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def stats(upstream, monkeypatch):
+def labels():
+    from tandem import labels
+
+    labels.labels.cache_clear()
+    yield labels
+    labels.labels.cache_clear()
+
+
+@pytest.fixture
+def stats(upstream, labels, monkeypatch):
     from tandem import stats
 
     monkeypatch.setattr(stats, "WINDOW", timedelta(days=36500))
+    monkeypatch.setattr(labels, "repository", lambda cwd: "")
     return stats
 
 

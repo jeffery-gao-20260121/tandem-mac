@@ -9,23 +9,23 @@ import langfuse_hook as upstream
 
 from tandem import progress
 
-LIMIT = 60
+TIMEOUT = 60
 WAIT = 30.0
 
 
-def sync(session: str, transcript: Path, state: upstream.SessionState, upload: bool, final: bool, log: logging.LoggerAdapter) -> bool:
+def sync(session: str, transcript: Path, state: upstream.SessionState, log: logging.LoggerAdapter, *, upload: bool, final: bool) -> bool:
     with progress.locked("langfuse", WAIT) as acquired:
         if not acquired:
             log.info("content busy, skipped")
             return False
         if upload:
-            send(session, transcript, final, log)
+            send(session, transcript, log, final=final)
         else:
             skip(session, transcript, state)
         return True
 
 
-def send(session: str, transcript: Path, final: bool, log: logging.LoggerAdapter) -> None:
+def send(session: str, transcript: Path, log: logging.LoggerAdapter, *, final: bool) -> None:
     payload = {"session_id": session, "transcript_path": str(transcript), "hook_event_name": "SessionEnd" if final else "Stop"}
     try:
         result = subprocess.run(
@@ -35,7 +35,7 @@ def send(session: str, transcript: Path, final: bool, log: logging.LoggerAdapter
             env={**os.environ, "CC_LANGFUSE_TRACE_SEED": session, "PYTHONUTF8": "1"},
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=LIMIT,
+            timeout=TIMEOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.TimeoutExpired) as error:

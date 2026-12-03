@@ -1,112 +1,150 @@
-import type { MaybeRefOrGetter } from 'vue'
+import type { AnyRoute } from '@tanstack/vue-router'
+import type { Component, MaybeRefOrGetter } from 'vue'
 import {
   BadgeDollarSign,
   BellOff,
+  Building2,
   Contact,
-  Folder,
-  FolderTree,
+  FolderKanban,
+  FolderSync,
+  Handshake,
   House,
   Inbox,
   KeyRound,
+  KeySquare,
+  LayoutDashboard,
   LayoutGrid,
   ListChecks,
   MessagesSquare,
+  Network,
   Plug,
   ScrollText,
+  ServerCog,
   ShieldCheck,
+  ShieldUser,
   SlidersHorizontal,
   Trash2,
   Users,
+  UsersRound,
 } from '@lucide/vue'
-import { linkOptions, useMatches } from '@tanstack/vue-router'
+import { useAccess } from '@tandem/composables'
+import { useGetMe, useGetMyPermissions, useListReportScopes } from '@tandem/queries/api'
+import { linkOptions, useMatches, useRouter } from '@tanstack/vue-router'
 import { computed, onScopeDispose, shallowRef, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { children } from '../../../utils'
+import { permits } from '../../../utils'
+import { useNotices } from './notices'
 
 const loose = { includeSearch: false }
 
-export const areas = [
-  {
-    key: 'me',
-    label: 'shell.areas.me',
-    icon: House,
-    pages: [
-      { label: 'shell.pages.report', icon: House, link: linkOptions({ to: '/me', activeOptions: { exact: true, includeSearch: false } }) },
-      { label: 'shell.pages.plugin', icon: Plug, link: linkOptions({ to: '/me/plugin' }) },
-      { label: 'shell.pages.shares', icon: Inbox, link: linkOptions({ to: '/me/shares', activeOptions: loose }) },
-    ],
-    groups: [],
-  },
-  {
-    key: 'org',
-    label: 'shell.areas.org',
-    icon: LayoutGrid,
-    pages: [
-      { label: 'shell.pages.overview', icon: House, link: linkOptions({ to: '/org', activeOptions: { exact: true, includeSearch: false } }) },
-      { label: 'shell.pages.people', icon: Users, link: linkOptions({ to: '/org/people', activeOptions: loose }) },
-      { label: 'shell.pages.breakdown', icon: FolderTree, link: linkOptions({ to: '/org/breakdown', activeOptions: loose }) },
-      { label: 'shell.pages.lists', icon: ListChecks, link: linkOptions({ to: '/org/lists', activeOptions: loose }) },
-    ],
-    groups: [
-      {
-        label: 'shell.sections.namespaces',
-        pages: children('*').map((item) => ({
-          label: `sample.namespaces.${item.path}`,
-          icon: Folder,
-          link: linkOptions({ to: '/org/people', search: { namespace: item.path } }),
-        })),
-      },
-    ],
-  },
-  {
-    key: 'admin',
-    label: 'shell.areas.admin',
-    icon: ShieldCheck,
-    pages: [
-      { label: 'shell.pages.namespaces', icon: FolderTree, link: linkOptions({ to: '/admin/namespaces', activeOptions: loose }) },
-      { label: 'shell.pages.members', icon: Contact, link: linkOptions({ to: '/admin/people', activeOptions: loose }) },
-      { label: 'shell.pages.tokens', icon: KeyRound, link: linkOptions({ to: '/admin/tokens', activeOptions: loose }) },
-      { label: 'shell.pages.settings', icon: SlidersHorizontal, link: linkOptions({ to: '/admin/settings' }) },
-      { label: 'shell.pages.prices', icon: BadgeDollarSign, link: linkOptions({ to: '/admin/prices' }) },
-    ],
-    groups: [
-      {
-        label: 'shell.sections.pending',
-        pages: [
-          { label: 'shell.pages.deletions', icon: Trash2, link: linkOptions({ to: '/admin/deletions' }) },
-          { label: 'shell.pages.silence', icon: BellOff, link: linkOptions({ to: '/admin/silence' }) },
-        ],
-      },
-      {
-        label: 'shell.sections.compliance',
-        pages: [
-          { label: 'shell.pages.conversations', icon: MessagesSquare, link: linkOptions({ to: '/admin/conversations', activeOptions: loose }) },
-          { label: 'shell.pages.audit', icon: ScrollText, link: linkOptions({ to: '/admin/audit', activeOptions: loose }) },
-        ],
-      },
-    ],
-  },
-]
+const pages = {
+  report: { label: 'shell.pages.me.report', icon: House, link: linkOptions({ to: '/me', activeOptions: { exact: true, includeSearch: false } }) },
+  plugin: { label: 'shell.pages.me.plugin', icon: Plug, link: linkOptions({ to: '/me/plugin' }) },
+  credentials: { label: 'shell.pages.me.keys', icon: KeySquare, link: linkOptions({ to: '/me/keys' }) },
+  shares: { label: 'shell.pages.me.shares', icon: Inbox, link: linkOptions({ to: '/me/shares', activeOptions: loose }) },
+  overview: { label: 'shell.pages.org.overview', icon: LayoutDashboard, link: linkOptions({ to: '/org', activeOptions: { exact: true, includeSearch: false } }) },
+  activity: { label: 'shell.pages.org.members', icon: Users, link: linkOptions({ to: '/org/members', activeOptions: loose }) },
+  breakdown: { label: 'shell.pages.org.units', icon: Network, link: linkOptions({ to: '/org/units', activeOptions: loose }) },
+  spending: { label: 'shell.pages.org.projects', icon: FolderKanban, link: linkOptions({ to: '/org/projects', activeOptions: loose }) },
+  lists: { label: 'shell.pages.org.lists', icon: ListChecks, link: linkOptions({ to: '/org/lists', activeOptions: loose }) },
+  units: { label: 'shell.pages.admin.units', icon: Network, link: linkOptions({ to: '/admin/units', activeOptions: loose }) },
+  projects: { label: 'shell.pages.admin.projects', icon: FolderKanban, link: linkOptions({ to: '/admin/projects', activeOptions: loose }) },
+  members: { label: 'shell.pages.admin.members', icon: Contact, link: linkOptions({ to: '/admin/members', activeOptions: loose }) },
+  groups: { label: 'shell.pages.admin.groups', icon: UsersRound, link: linkOptions({ to: '/admin/groups', activeOptions: loose }) },
+  roles: { label: 'shell.pages.admin.roles', icon: ShieldUser, link: linkOptions({ to: '/admin/roles', activeOptions: loose }) },
+  bindings: { label: 'shell.pages.admin.bindings', icon: Handshake, link: linkOptions({ to: '/admin/bindings', activeOptions: loose }) },
+  settings: { label: 'shell.pages.admin.settings', icon: SlidersHorizontal, link: linkOptions({ to: '/admin/settings', activeOptions: loose }) },
+  audit: { label: 'shell.pages.admin.audit', icon: ScrollText, link: linkOptions({ to: '/admin/audit', activeOptions: loose }) },
+  keys: { label: 'shell.pages.admin.keys', icon: KeySquare, link: linkOptions({ to: '/admin/keys' }) },
+  scim: { label: 'shell.pages.admin.scim', icon: FolderSync, link: linkOptions({ to: '/admin/scim' }) },
+  tokens: { label: 'shell.pages.admin.tokens', icon: KeyRound, link: linkOptions({ to: '/admin/tokens', activeOptions: loose }) },
+  deletions: { label: 'shell.pages.admin.deletions', icon: Trash2, link: linkOptions({ to: '/admin/deletions' }) },
+  silence: { label: 'shell.pages.admin.silence', icon: BellOff, link: linkOptions({ to: '/admin/silence' }) },
+  conversations: { label: 'shell.pages.admin.conversations', icon: MessagesSquare, link: linkOptions({ to: '/admin/conversations', activeOptions: loose }) },
+  organizations: { label: 'shell.pages.system.organizations', icon: Building2, link: linkOptions({ to: '/system/organizations' }) },
+  issuers: { label: 'shell.pages.system.keys', icon: KeySquare, link: linkOptions({ to: '/system/keys' }) },
+  prices: { label: 'shell.pages.system.prices', icon: BadgeDollarSign, link: linkOptions({ to: '/system/prices' }) },
+  records: { label: 'shell.pages.system.audit', icon: ScrollText, link: linkOptions({ to: '/system/audit', activeOptions: loose }) },
+}
 
-export const actions = [{ label: 'shell.actions.link', icon: Plug, link: linkOptions({ to: '/me/plugin' }) }]
+const actions = [{ label: 'shell.actions.link', icon: Plug, link: linkOptions({ to: '/me/plugin' }) }]
 
-type Area = (typeof areas)[number]
+const branch = (path: string) => linkOptions({ to: '/org/members', search: { scope: `unit:${path}` } })
 
-type Page = Area['pages'][number] | Area['groups'][number]['pages'][number]
+interface Page {
+  label: string
+  title?: string
+  icon: Component
+  link: ReturnType<typeof branch> | (typeof pages)[keyof typeof pages]['link']
+}
 
-export const pages = (area: Area): Page[] => [...area.pages, ...area.groups.flatMap<Page>((group) => group.pages)]
+const lineage = (route: AnyRoute | undefined): AnyRoute[] => (route ? [...lineage(route.parentRoute), route] : [])
 
-export function useArea() {
-  const matches = useMatches()
+function useVisibility() {
+  const router = useRouter()
+  const { data: me } = useGetMe()
+  const { data: access } = useGetMyPermissions({ query: { enabled: computed(() => !!me.value?.organization) } })
   return computed(() => {
-    const key = matches.value.map((match) => match.staticData.area).filter(Boolean).at(-1)
-    return areas.find((area) => area.key === key) ?? areas[0]!
+    const viewer = me.value
+    const permissions = access.value?.permissions ?? []
+    return (page: Page) => !!viewer && lineage(router.routesByPath[page.link.to]).every((route) => permits(viewer, permissions, route.options.staticData ?? {}))
   })
 }
 
-export function usePage() {
+export function useAreas() {
+  const { t } = useI18n()
+  const allows = useAccess()
+  const notices = useNotices()
+  const visibility = useVisibility()
+  const { data: options } = useListReportScopes({ query: { enabled: computed(() => allows({ permission: 'tandem.reports.read' })) } })
+
+  return computed(() => {
+    const visible = visibility.value
+    const titled = (page: Page) => ({ ...page, title: page.title ?? t(page.label) })
+    const branches = (options.value?.units ?? []).filter((unit) => unit.parent === null).map((unit) => ({ label: unit.path, title: unit.name, icon: Network, link: branch(unit.path) }))
+    const definitions = [
+      { key: 'me', icon: House, sections: [{ label: 'shell.sections.main', pages: [pages.report, pages.plugin, pages.credentials, ...(notices.value.shared ? [pages.shares] : [])] }] },
+      {
+        key: 'org',
+        icon: LayoutGrid,
+        sections: [
+          { label: 'shell.sections.main', pages: [pages.overview, pages.activity, pages.breakdown, pages.spending, pages.lists] },
+          { label: 'shell.sections.units', pages: branches },
+        ],
+      },
+      {
+        key: 'admin',
+        icon: ShieldCheck,
+        sections: [
+          { label: 'shell.sections.organization', pages: [pages.units, pages.projects, pages.members, pages.groups, pages.roles, pages.bindings, pages.settings, pages.audit] },
+          { label: 'shell.sections.access', pages: [pages.keys, pages.scim] },
+          { label: 'shell.sections.data', pages: [pages.tokens, pages.deletions, pages.silence, pages.conversations] },
+        ],
+      },
+      { key: 'system', icon: ServerCog, sections: [{ label: 'shell.sections.main', pages: [pages.organizations, pages.issuers, pages.prices, pages.records] }] },
+    ]
+    return definitions
+      .map((area) => {
+        const sections = area.sections.map((section) => ({ label: section.label, pages: section.pages.filter(visible).map(titled) })).filter((section) => section.pages.length)
+        return { key: area.key, label: `shell.areas.${area.key}`, icon: area.icon, sections, entries: sections.flatMap((section) => section.pages) }
+      })
+      .filter((area) => area.entries.length)
+  })
+}
+
+export function useActions() {
+  const { t } = useI18n()
+  const visibility = useVisibility()
+  return computed(() => actions.filter(visibility.value).map((action) => ({ ...action, title: t(action.label) })))
+}
+
+export function useArea() {
   const matches = useMatches()
-  return computed(() => matches.value.map((match) => match.staticData.title).filter(Boolean).at(-1))
+  const visible = useAreas()
+  return computed(() => {
+    const key = matches.value.map((match) => match.staticData.area).filter(Boolean).at(-1)
+    return visible.value.find((area) => area.key === key) ?? visible.value[0]
+  })
 }
 
 const crumb = shallowRef<MaybeRefOrGetter<string>>()

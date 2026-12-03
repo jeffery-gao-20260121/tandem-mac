@@ -2,6 +2,7 @@
   "name": "@tandem/composables",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./index.ts"
   },
@@ -9,13 +10,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tandem/common": "workspace:*",
     "@tandem/i18n": "workspace:*",
-    "@vueuse/core": "^15.1.0",
-    "vue": "^3.5.46",
-    "vue-i18n": "^11.4.24",
-    "vue-sonner": "^2.0.9"
+    "@tandem/queries": "workspace:*",
+    "@vueuse/core": "15.1.0",
+    "vue": "3.5.46",
+    "vue-i18n": "11.4.24",
+    "vue-sonner": "2.0.9"
   },
   "devDependencies": {
-    "typescript": "~7.0.2"
+    "typescript": "7.0.2"
   }
 }

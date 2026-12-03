@@ -16,7 +16,7 @@ import { computed } from 'vue'
 
 defineOptions({ inheritAttrs: false })
 
-const props = defineProps<{ options: Option<T>[]; label: string; icon?: Component; fixed?: boolean }>()
+const props = defineProps<{ options: Option<T>[]; label: string; icon?: Component }>()
 
 const model = defineModel<T>({ required: true })
 
@@ -28,13 +28,8 @@ const selected = computed(() => props.options.find((option) => option.value === 
     <DropdownMenuTrigger as-child>
       <Button variant="outline" size="sm" class="font-normal" v-bind="$attrs">
         <component :is="icon" v-if="icon" class="text-muted-foreground" />
-        <template v-if="fixed">
-          {{ label }}
-        </template>
-        <template v-else>
-          <span class="sr-only">{{ label }}</span>
-          {{ selected }}
-        </template>
+        <span class="sr-only">{{ label }}</span>
+        {{ selected }}
         <ChevronDown class="ml-auto text-muted-foreground" />
       </Button>
     </DropdownMenuTrigger>

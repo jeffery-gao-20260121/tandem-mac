@@ -13,12 +13,13 @@ SETTINGS = Settings(token="token-1", email="user@example.com", upload=False, deb
 
 @pytest.fixture
 def gateway(data, monkeypatch):
-    state = SimpleNamespace(events=[], paths=[], status=200)
+    state = SimpleNamespace(events=[], paths=[], clients=[], status=200)
 
     def request(method, path, token="", body=None, timeout=5, client=""):
         state.paths.append(path)
         if path == "/v1/events" and state.status == 200:
             state.events.extend(event["event_id"] for event in body["events"])
+            state.clients.append(client)
         return state.status, {}, ""
 
     monkeypatch.setattr(sender, "request", request)
@@ -30,7 +31,7 @@ def uploads(upstream, monkeypatch):
     from tandem import content
 
     calls = []
-    monkeypatch.setattr(content, "send", lambda session, transcript, final, log: calls.append((session, final)))
+    monkeypatch.setattr(content, "send", lambda session, transcript, log, final: calls.append((session, final)))
     return calls
 
 
@@ -45,8 +46,9 @@ def test_stop_sends_closed_turns(flow, gateway, uploads, transcript, log):
     path = transcript(1, 2)
     assert flow.track("session-a", path, SETTINGS, log) == 1
     assert gateway.events == ["session-a:1"]
+    assert gateway.clients == ["2.1.300"]
     record = progress.read("session-a")
-    assert (record["queue"], record["ended"]) == ([], False)
+    assert (record["queue"], record["ended"], record["client"]) == ([], False, "2.1.300")
     assert uploads == []
 
 
@@ -84,7 +86,7 @@ def test_locked_session_is_skipped(flow, gateway, transcript, log):
 
 def test_session_end_flushes_everything(flow, gateway, uploads, transcript, log):
     path = transcript(1)
-    flow.report({"session_id": "session-a", "transcript_path": str(path), "reason": "clear"}, replace(SETTINGS, upload=True), log, True)
+    flow.report({"session_id": "session-a", "transcript_path": str(path), "reason": "clear"}, replace(SETTINGS, upload=True), log, final=True)
     assert gateway.events[0] == "session-a:1"
     assert gateway.events[1].startswith("session-a:end:")
     assert uploads == [("session-a", True)]
@@ -122,7 +124,7 @@ def test_session_start_finishes_cut_off_session_ends(flow, gateway, uploads, tra
     path = transcript(1)
     settings = replace(SETTINGS, upload=True)
     with progress.locked("langfuse", 0):
-        flow.report({"session_id": "session-a", "transcript_path": str(path)}, settings, log, True)
+        flow.report({"session_id": "session-a", "transcript_path": str(path)}, settings, log, final=True)
     record = progress.read("session-a")
     assert (record["closed"], record["ended"], uploads) == (True, False, [])
     assert gateway.events[0] == "session-a:1"

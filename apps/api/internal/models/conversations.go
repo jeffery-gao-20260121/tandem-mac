@@ -2,12 +2,8 @@ package models
 
 import "time"
 
-type Output[T any] struct {
-	Body T
-}
-
 type ConversationsInput struct {
-	Email  string `query:"email" required:"true" format:"email" doc:"Employee email"`
+	Email  string `query:"email" required:"true" format:"email" doc:"Email of the member"`
 	Period string `query:"period" required:"true" enum:"day,week,month,quarter" doc:"The last day, week, 30 days or 90 days"`
 }
 
@@ -20,21 +16,27 @@ type TurnPath struct {
 	Turn    int    `path:"turn" minimum:"1" doc:"Turn number, starting at 1"`
 }
 
+type Person struct {
+	Email string  `json:"email" doc:"Email"`
+	Name  string  `json:"name" doc:"Name"`
+	Unit  *string `json:"unit" nullable:"true" doc:"Slug path of the unit, null when unassigned"`
+}
+
 type Conversation struct {
 	Session string    `json:"session" doc:"Session ID"`
-	Project *string   `json:"project" nullable:"true" doc:"Project name, null when not recorded"`
-	Started time.Time `json:"started" doc:"Start of the first turn"`
-	Ended   time.Time `json:"ended" doc:"End of the last turn"`
-	Turns   int       `json:"turns" doc:"Number of turns"`
-	Tokens  int64     `json:"tokens" doc:"Tokens used by model calls"`
+	Folder  *string   `json:"folder" nullable:"true" doc:"Last folder of the working directory, null when not recorded"`
+	Started time.Time `json:"started" doc:"Start of the first visible turn"`
+	Ended   time.Time `json:"ended" doc:"End of the last visible turn"`
+	Turns   int       `json:"turns" doc:"Visible turns"`
+	Tokens  int64     `json:"tokens" doc:"Tokens used by the model calls of the visible turns"`
 }
 
 type Transcript struct {
-	Email   string  `json:"email" doc:"Employee email"`
-	Name    string  `json:"name" doc:"Employee name"`
+	Email   string  `json:"email" doc:"Email of the member"`
+	Name    string  `json:"name" doc:"Name of the member"`
 	Session string  `json:"session" doc:"Session ID"`
-	Project *string `json:"project" nullable:"true" doc:"Project name, null when not recorded"`
-	Turns   []Turn  `json:"turns" doc:"Turns in order"`
+	Folder  *string `json:"folder" nullable:"true" doc:"Last folder of the working directory, null when not recorded"`
+	Turns   []Turn  `json:"turns" doc:"Visible turns in order"`
 }
 
 type Turn struct {

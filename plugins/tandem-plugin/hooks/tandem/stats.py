@@ -1,10 +1,11 @@
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import langfuse_hook as upstream
 
-from tandem.config import VERSION
+from tandem import labels, transcripts
 
 CATEGORIES = {
     "Read": "read",
@@ -36,15 +37,16 @@ TOOLS = 500
 WINDOW = timedelta(days=30)
 
 
+@dataclass(frozen=True)
+class Reading:
+    events: list[dict]
+    dropped: int
+    state: upstream.SessionState
+    client: str
+
+
 def moment(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def project(cwd: Any) -> str | None:
-    if not isinstance(cwd, str) or not cwd:
-        return None
-    folder = Path(cwd)
-    return "(home)" if folder == Path.home() else folder.name[:128] or None
 
 
 def tally(rows: list[dict], usage: dict[str, dict[str, int]]) -> None:
@@ -72,18 +74,19 @@ def elapsed(start: Any, end: Any) -> int | None:
 
 def call(use: dict, result: Any, started: Any) -> dict:
     name = str(use.get("name") or "")
-    category = "mcp" if name.startswith("mcp__") else CATEGORIES.get(name, "other")
+    connector = transcripts.server(name)
+    category = "mcp" if connector else CATEGORIES.get(name, "other")
     item: dict[str, Any] = {"category": category, "ok": isinstance(result, dict) and result.get("is_error") is not True}
     if category == "mcp":
-        item["server"] = name.split("__")[1][:128]
+        item["server"] = connector[:128]
     elif category == "skill":
-        item["skill"] = str((use.get("input") or {}).get("skill") or "")[:128]
+        item["skill"] = transcripts.skill(use)[:128]
     else:
         item["name"] = name[:128]
     finished = (result.get("final_timestamp") or result.get("timestamp")) if isinstance(result, dict) else None
     duration = elapsed(started, finished)
     if duration is not None:
-        item["ms"] = duration
+        item["duration"] = duration
     return item
 
 
@@ -120,8 +123,8 @@ def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, d
     tools: list[dict] = []
     commands: set[str] = set()
     for message in value.assistant_msgs:
-        command = message.get("attributionSkill")
-        if isinstance(command, str) and command and command not in commands:
+        command = transcripts.command(message)
+        if command and command not in commands:
             commands.add(command)
             tools.append({"category": "skill", "skill": command[:128], "ok": True})
         for use in upstream.get_tool_use_blocks(upstream.get_content_from_row(message)):
@@ -133,25 +136,22 @@ def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, d
     ended = max(upstream.get_turn_end_timestamp(value) or started, started)
     event = {
         "type": "turn",
-        "schema": 1,
         "event_id": f"{session}:{number}",
         "session_id": session,
         "turn": number,
         "started_at": moment(started),
         "ended_at": moment(ended),
-        "project": project(user.get("cwd")),
+        "labels": labels.labels(user.get("cwd")) or None,
         "prompt_chars": len(upstream.extract_text_from_content(upstream.get_content_from_row(user))),
         "usage": [{"model": model, **counts} for model, counts in usage.items()],
         "tools": tools[:TOOLS],
-        "subagent_turns": spawned,
+        "subagents": spawned,
         "interrupted": any(upstream.is_interrupted_turn_row(row) for row in value.rows),
-        "plugin_version": VERSION,
-        "cc_version": str(user.get("version") or "")[:32] or None,
     }
     return {key: item for key, item in event.items() if item is not None}
 
 
-def collect(session: str, transcript: Path, state: upstream.SessionState, final: bool) -> tuple[list[dict], int, upstream.SessionState]:
+def collect(session: str, transcript: Path, state: upstream.SessionState, *, final: bool) -> Reading:
     subagents = upstream.get_subagent_transcripts_by_tool_use_id(transcript)
     workflows = upstream.WorkflowAgentTranscriptsByRunId(transcript)
     turns, state = upstream.get_new_turns_from_transcript(transcript, state, subagents, flush_deferred_agent_turns=final, session_id=session)
@@ -164,19 +164,19 @@ def collect(session: str, transcript: Path, state: upstream.SessionState, final:
         started = upstream.parse_timestamp(value.user_msg)
         if number and started and started >= cutoff:
             events.append(turn(session, number, value, subagents, workflows))
-    return events, len(ready) - len(events), state
+    client = next((str(value.user_msg["version"]) for value in reversed(ready) if value.user_msg.get("version")), "")
+    return Reading(events=events, dropped=len(ready) - len(events), state=state, client=client)
 
 
 def boundary(session: str, phase: str, payload: dict) -> dict:
     now = datetime.now(timezone.utc)
     event = {
         "type": "session",
-        "schema": 1,
         "event_id": f"{session}:{phase}:{round(now.timestamp() * 1000)}",
         "phase": phase,
         "session_id": session,
         "at": moment(now),
-        "project": project(payload.get("cwd")),
+        "labels": labels.labels(payload.get("cwd")) or None,
     }
     if phase == "start" and payload.get("source") in SOURCES:
         event["source"] = payload["source"]

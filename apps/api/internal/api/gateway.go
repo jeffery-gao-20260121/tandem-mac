@@ -17,7 +17,6 @@ import (
 
 const (
 	prefix  = "/lf"
-	limit   = 10 << 20
 	timeout = 30 * time.Second
 	quota   = 120
 )
@@ -64,16 +63,12 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		missing(w, r)
 		return
 	}
-	if r.ContentLength > limit {
-		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "The request body is larger than 10 MB")
-		return
-	}
 	_, token, ok := r.BasicAuth()
 	if !ok {
 		refuse(w, http.StatusUnauthorized, "invalid_token", "Missing token")
 		return
 	}
-	holder, err := g.services.Verify(r.Context(), token, address(r))
+	holder, err := g.services.Verify(r.Context(), domain.Credential{Secret: token, IP: address(r), Agent: r.UserAgent()})
 	if errors.Is(err, domain.ErrInvalid) {
 		refuse(w, http.StatusUnauthorized, "invalid_token", "The token is invalid or revoked")
 		return
@@ -87,7 +82,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusTooManyRequests, "rate_limited", "Too many requests")
 		return
 	}
-	enabled, err := g.services.Enabled(r.Context(), holder.Namespace, "content_upload")
+	enabled, err := g.services.Uploading(r.Context(), holder)
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -101,7 +96,6 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	out := r.Clone(ctx)
 	out.URL.Path = path
 	out.URL.RawPath = ""
-	out.Body = http.MaxBytesReader(w, r.Body, limit)
 	g.proxy.ServeHTTP(w, out)
 }
 

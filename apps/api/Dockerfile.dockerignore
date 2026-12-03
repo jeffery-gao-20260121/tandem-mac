@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/dist
+**/.tanstack
+**/.env
+**/.env.*
+docs
+plugins
+apps/api/Dockerfile
+apps/api/Dockerfile.dockerignore
+apps/api/.golangci.yml
+apps/api/README.md
+apps/api/sqlc.yaml
+apps/api/docs
+apps/api/queries

@@ -1,7 +1,5 @@
 node_modules/
 dist/
-*.tsbuildinfo
-.vite/
 .tanstack/
 .venv/
 __pycache__/

@@ -2,10 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/hkdf"
 	"crypto/sha256"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/gorilla/securecookie"
@@ -14,10 +14,8 @@ import (
 )
 
 const (
-	session  = "tandem_session"
-	pending  = "tandem_login"
-	lifetime = 8 * time.Hour
-	window   = 10 * time.Minute
+	sessionCookie = "tandem_session"
+	attemptCookie = "tandem_login"
 )
 
 type cookies struct {
@@ -28,39 +26,52 @@ type cookies struct {
 type viewerKey struct{}
 
 func seal(secret string) cookies {
-	hash := sha256.Sum256([]byte("hash:" + secret))
-	block := sha256.Sum256([]byte("block:" + secret))
+	hash := derive(secret, "tandem session signing")
+	block := derive(secret, "tandem session encryption")
 	return cookies{
-		sessions: securecookie.New(hash[:], block[:]).MaxAge(int(lifetime.Seconds())),
-		attempts: securecookie.New(hash[:], block[:]).MaxAge(int(window.Seconds())),
+		sessions: securecookie.New(hash, block).MaxAge(int(domain.SessionLifetime.Seconds())).SetSerializer(securecookie.JSONEncoder{}),
+		attempts: securecookie.New(hash, block).MaxAge(int(domain.AttemptLifetime.Seconds())).SetSerializer(securecookie.JSONEncoder{}),
 	}
+}
+
+func derive(secret, purpose string) []byte {
+	key, _ := hkdf.Key(sha256.New, []byte(secret), nil, purpose, 32)
+	return key
 }
 
 func (h *handlers) authenticate(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
-		var email string
-		received, err := huma.ReadCookie(ctx, session)
-		if err != nil || h.cookies.sessions.Decode(session, received.Value, &email) != nil {
+		var v domain.Viewer
+		received, err := huma.ReadCookie(ctx, sessionCookie)
+		if err != nil || h.cookies.sessions.Decode(sessionCookie, received.Value, &v) != nil {
 			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "Sign in first")
 			return
 		}
-		person, err := h.services.Active(ctx.Context(), email)
-		if errors.Is(err, domain.ErrMissing) {
-			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "The account is not enabled or has been deactivated")
+		err = h.services.Validate(ctx.Context(), v)
+		if errors.Is(err, domain.ErrInvalid) {
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "The session has expired, or the member or organization has been deactivated")
 			return
 		}
 		if err != nil {
 			_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, unavailable, err)
 			return
 		}
-		tag(ctx.Context(), "viewer", person.Email)
-		next(huma.WithValue(ctx, viewerKey{}, person.Email))
+		tag(ctx.Context(), "viewer", v.Label())
+		next(huma.WithValue(ctx, viewerKey{}, v))
 	}
 }
 
-func viewer(ctx context.Context) string {
-	email, _ := ctx.Value(viewerKey{}).(string)
-	return email
+func viewer(ctx context.Context) domain.Viewer {
+	value, _ := ctx.Value(viewerKey{}).(domain.Viewer)
+	return value
+}
+
+func (h *handlers) issue(v domain.Viewer) (http.Cookie, error) {
+	value, err := h.cookies.sessions.Encode(sessionCookie, v)
+	if err != nil {
+		return http.Cookie{}, err
+	}
+	return cookie(sessionCookie, value, "/", 0), nil
 }
 
 func cookie(name, value, path string, age int) http.Cookie {

@@ -7,25 +7,119 @@ package schemas
 
 import (
 	"context"
+	"time"
 )
 
+const audits = `-- name: Audits :many
+select id, at, organization, actor, action, target_type, target_id, details, count(*) over () as total
+from audits
+where (not $1::boolean or action like 'system.%' or actor = $2::text)
+    and ($3::uuid is null or organization = $3::uuid)
+    and ($4::text is null or actor = $4::text)
+    and ($5::text is null or action = $5::text or action like $5::text || '.%')
+    and ($6::text is null or target_id = $6::text)
+    and at >= $7::timestamptz
+order by at desc, id desc
+limit $9::bigint offset $8::bigint
+`
+
+type AuditsParams struct {
+	System        bool      `db:"system"`
+	Administrator string    `db:"administrator"`
+	Organization  *string   `db:"organization"`
+	Actor         *string   `db:"actor"`
+	Action        *string   `db:"action"`
+	Target        *string   `db:"target"`
+	Since         time.Time `db:"since"`
+	Skip          int64     `db:"skip"`
+	Size          int64     `db:"size"`
+}
+
+type AuditsRow struct {
+	ID           int64     `db:"id"`
+	At           time.Time `db:"at"`
+	Organization *string   `db:"organization"`
+	Actor        string    `db:"actor"`
+	Action       string    `db:"action"`
+	TargetType   *string   `db:"target_type"`
+	TargetID     *string   `db:"target_id"`
+	Details      []byte    `db:"details"`
+	Total        int64     `db:"total"`
+}
+
+func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error) {
+	rows, err := q.db.Query(ctx, audits,
+		arg.System,
+		arg.Administrator,
+		arg.Organization,
+		arg.Actor,
+		arg.Action,
+		arg.Target,
+		arg.Since,
+		arg.Skip,
+		arg.Size,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditsRow
+	for rows.Next() {
+		var i AuditsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.Organization,
+			&i.Actor,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Details,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const purgeAudits = `-- name: PurgeAudits :execrows
+delete from audits where at < $1::timestamptz
+`
+
+func (q *Queries) PurgeAudits(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeAudits, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const record = `-- name: Record :exec
-insert into audits (actor, action, target, detail) values ($1, $2, $3, $4)
+insert into audits (organization, actor, action, target_type, target_id, details) values ($1, $2, $3, $4, $5, $6)
 `
 
 type RecordParams struct {
-	Actor  string  `db:"actor"`
-	Action string  `db:"action"`
-	Target *string `db:"target"`
-	Detail []byte  `db:"detail"`
+	Organization *string `db:"organization"`
+	Actor        string  `db:"actor"`
+	Action       string  `db:"action"`
+	TargetType   *string `db:"target_type"`
+	TargetID     *string `db:"target_id"`
+	Details      []byte  `db:"details"`
 }
 
 func (q *Queries) Record(ctx context.Context, arg RecordParams) error {
 	_, err := q.db.Exec(ctx, record,
+		arg.Organization,
 		arg.Actor,
 		arg.Action,
-		arg.Target,
-		arg.Detail,
+		arg.TargetType,
+		arg.TargetID,
+		arg.Details,
 	)
 	return err
 }

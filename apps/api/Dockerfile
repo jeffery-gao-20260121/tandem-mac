@@ -1,16 +1,27 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.27-alpine AS build
+FROM node:26-bookworm-slim AS web
 WORKDIR /src
-ARG GOPROXY=https://proxy.golang.org,direct
-COPY go.mod go.sum ./
+ARG npm_config_registry
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
+COPY packages packages
+COPY apps/web apps/web
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @tandem/web...
+RUN pnpm --filter @tandem/web build
+
+FROM golang:1.27-alpine AS api
+WORKDIR /src
+ARG GOPROXY
+COPY apps/api/go.mod apps/api/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
-ARG VERSION=dev
+COPY apps/api .
+ARG VERSION
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api .
+    CGO_ENABLED=0 go build -trimpath -ldflags "-s -w ${VERSION:+-X main.version=$VERSION}" -o /out/api .
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/api /api
+COPY --from=api /out/api /api
+COPY --from=web /src/apps/web/dist /web
 EXPOSE 3000
 ENTRYPOINT ["/api"]
 CMD ["serve"]

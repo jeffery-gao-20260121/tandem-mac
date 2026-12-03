@@ -6,6 +6,10 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
+func (h *handlers) ListConversationMembers(ctx context.Context, _ *struct{}) (*models.Output[[]models.Person], error) {
+	return respond(h.services.ConversationMembers(ctx, viewer(ctx)))
+}
+
 func (h *handlers) ListConversations(ctx context.Context, in *models.ConversationsInput) (*models.Output[[]models.Conversation], error) {
 	return respond(h.services.Conversations(ctx, viewer(ctx), *in))
 }
