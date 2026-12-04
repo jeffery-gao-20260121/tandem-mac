@@ -33,7 +33,7 @@ func main() {
 }
 
 func serve() *cobra.Command {
-	return &cobra.Command{Use: "serve", Short: "Start the server on port 3000", Args: cobra.NoArgs,
+	return &cobra.Command{Use: "serve", Short: "Start the server on port 39300", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			config, err := app.Load()
 			if err != nil {

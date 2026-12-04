@@ -22,6 +22,6 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=api /out/api /api
 COPY --from=web /src/apps/web/dist /web
-EXPOSE 3000
+EXPOSE 39300
 ENTRYPOINT ["/api"]
 CMD ["serve"]

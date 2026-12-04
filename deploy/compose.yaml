@@ -11,5 +11,5 @@ services:
         - VERSION
     env_file: ../apps/api/.env
     ports:
-      - "127.0.0.1:39300:3000"
+      - "127.0.0.1:39300:39300"
     restart: unless-stopped

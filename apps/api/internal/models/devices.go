@@ -3,7 +3,7 @@ package models
 import "time"
 
 type DeviceInput struct {
-	Client string `json:"client_id,omitempty" doc:"Client ID, tandem-plugin" example:"tandem-plugin"`
+	Client string `json:"client_id" doc:"Client ID, tandem-plugin" example:"tandem-plugin"`
 }
 
 type DeviceRequest struct {

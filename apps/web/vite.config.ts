@@ -13,6 +13,6 @@ export default defineConfig({
     rolldownOptions: { treeshake: { manualPureFunctions: ['zod'] } },
   },
   server: {
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': 'http://localhost:39300' },
   },
 })
