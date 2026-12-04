@@ -130,7 +130,7 @@ func Check(ctx context.Context) error {
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
+	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusServiceUnavailable {
 		return fmt.Errorf("health check returned %d", response.StatusCode)
 	}
 	return nil

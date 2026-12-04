@@ -23,5 +23,6 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=api /out/api /api
 COPY --from=web /src/apps/web/dist /web
 EXPOSE 39300
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/api", "health"]
 ENTRYPOINT ["/api"]
 CMD ["serve"]
