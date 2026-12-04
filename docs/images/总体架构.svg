@@ -46,7 +46,7 @@
   <text x="1174" y="168" text-anchor="middle" class="s">单元 · 成员 · 项目 · 授权 · 对话</text>
 
   <path d="M565,199 L581,199 L573,211 z" class="gap"/>
-  <text x="592" y="210" class="note">/api/* · 登录会话（OIDC 或系统管理员密码）</text>
+  <text x="592" y="210" class="note">/api/* · 会话（系统管理员密码 · 可选的 OIDC · 一次性登录链接）· API key</text>
 
   <!-- 服务层 -->
   <rect x="40" y="216" width="920" height="104" rx="10" fill="#f0fdfa"/>
@@ -83,10 +83,10 @@
   <text x="113" y="416" text-anchor="middle" class="lt">接入层</text>
   <text x="113" y="434" text-anchor="middle" class="ls">api 网关</text>
   <rect x="200" y="356" width="170" height="130" rx="8" class="box" stroke-dasharray="5 4"/>
-  <text x="285" y="386" text-anchor="middle" class="t">部署环境的反向代理</text>
-  <text x="285" y="410" text-anchor="middle" class="s">不属于 Tandem</text>
+  <text x="285" y="386" text-anchor="middle" class="t">Dokploy 的 Traefik</text>
+  <text x="285" y="410" text-anchor="middle" class="s">部署环境，不属于 Tandem</text>
   <text x="285" y="430" text-anchor="middle" class="s">TLS · 域名 · 证书</text>
-  <text x="285" y="450" text-anchor="middle" class="s">转给 api :3000</text>
+  <text x="285" y="450" text-anchor="middle" class="s">转给 api :39300</text>
   <line x1="370" y1="421" x2="398" y2="421" class="flow" marker-end="url(#arrow)"/>
   <rect x="400" y="356" width="532" height="130" rx="8" class="box"/>
   <text x="666" y="382" text-anchor="middle" class="t">api · 接收网关</text>
@@ -144,7 +144,7 @@
   <rect x="976" y="242" width="314" height="10" fill="#9a3412"/>
   <text x="1133" y="240" text-anchor="middle" class="ph">数据层</text>
   <rect x="990" y="262" width="286" height="72" rx="8" class="box"/>
-  <text x="1133" y="286" text-anchor="middle" class="t">统计库 · Postgres 16</text>
+  <text x="1133" y="286" text-anchor="middle" class="t">统计库 · 外部 Postgres 16</text>
   <text x="1133" y="306" text-anchor="middle" class="s">统计和管理数据，报表只读这里</text>
   <text x="1133" y="324" text-anchor="middle" class="s">明细保留 2 年</text>
   <line x1="946" y1="290" x2="988" y2="290" class="flow" marker-end="url(#arrow)"/>
@@ -164,22 +164,22 @@
   <rect x="40" y="698" width="1250" height="84" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
   <rect x="40" y="698" width="146" height="84" rx="10" fill="#334155"/>
   <text x="113" y="738" text-anchor="middle" class="lt">基础设施层</text>
-  <text x="113" y="756" text-anchor="middle" class="ls">单台云主机</text>
+  <text x="113" y="756" text-anchor="middle" class="ls">Dokploy 集群</text>
   <rect x="200" y="712" width="204" height="56" rx="8" class="box"/>
-  <text x="302" y="736" text-anchor="middle" class="t">云主机</text>
-  <text x="302" y="756" text-anchor="middle" class="s">4 核 16 GB · Ubuntu 24.04</text>
+  <text x="302" y="736" text-anchor="middle" class="t">Dokploy</text>
+  <text x="302" y="756" text-anchor="middle" class="s">Swarm 运行 api · Traefik 入口</text>
   <rect x="418" y="712" width="204" height="56" rx="8" class="box"/>
-  <text x="520" y="736" text-anchor="middle" class="t">Docker Compose</text>
-  <text x="520" y="756" text-anchor="middle" class="s">api · db</text>
+  <text x="520" y="736" text-anchor="middle" class="t">外部服务</text>
+  <text x="520" y="756" text-anchor="middle" class="s">Postgres · Langfuse · OIDC</text>
   <rect x="636" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="738" y="736" text-anchor="middle" class="t">配置和密钥</text>
-  <text x="738" y="756" text-anchor="middle" class="s">.env · TLS 由部署环境负责</text>
+  <text x="738" y="756" text-anchor="middle" class="s">Dokploy 环境变量 · 自动证书</text>
   <rect x="854" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="956" y="736" text-anchor="middle" class="t">CI/CD</text>
-  <text x="956" y="756" text-anchor="middle" class="s">api 镜像（含 web）· 插件 tag</text>
+  <text x="956" y="756" text-anchor="middle" class="s">推送后 Dokploy 构建 · 插件 tag</text>
   <rect x="1072" y="712" width="204" height="56" rx="8" class="box"/>
-  <text x="1174" y="736" text-anchor="middle" class="t">监控和备份</text>
-  <text x="1174" y="756" text-anchor="middle" class="s">Uptime Kuma · 每天备份</text>
+  <text x="1174" y="736" text-anchor="middle" class="t">监控</text>
+  <text x="1174" y="756" text-anchor="middle" class="s">Uptime Kuma · /healthz</text>
 
   <!-- 安全与隐私 -->
   <rect x="1306" y="110" width="254" height="672" rx="10" fill="#fff1f2" stroke="#fecdd3"/>

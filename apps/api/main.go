@@ -86,7 +86,7 @@ func keys() *cobra.Command {
 		}}
 	flags := create.Flags()
 	flags.StringVar(&in.Name, "name", "", "name of the external application")
-	flags.StringSliceVar(&in.Permissions, "permissions", nil, "system permissions the key carries: system.organizations.write, system.keys.write, system.conversations.read")
+	flags.StringSliceVar(&in.Permissions, "permissions", nil, "system permissions the key carries: system.organizations.write, system.organizations.delete, system.members.write, system.members.read, system.keys.write, system.conversations.read")
 	flags.IntVar(&days, "expires-in-days", 0, "days until the key expires, 1 to 365; no expiry when omitted")
 	_ = create.MarkFlagRequired("name")
 	_ = create.MarkFlagRequired("permissions")

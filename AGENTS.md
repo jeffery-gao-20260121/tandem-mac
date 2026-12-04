@@ -15,8 +15,8 @@
 
 ## 文档规范
 
-- 分工：AGENTS.md 只写规范，即代码和文档怎么写；README.md 只写项目说明。根目录的 README.md 是总文档，写范围、架构、关键决策、调研结论和术语，跨层的内容都在这里；架构每层一份，放在 `docs/layers/`，只写该层的设计；应用目录的 README.md 写这个应用的职责、依赖、代码结构、配置、运行和部署。
-- 文件名：文档除 README.md、AGENTS.md 外一律用中文。层文档与一级标题一致，如 `docs/layers/数据层.md`；图片与引用处的图题一致，如 `docs/images/总体架构.svg`。
+- 分工：AGENTS.md 只写规范，即代码和文档怎么写；README.md 只写项目说明；DEPLOY.md 只写部署步骤。根目录的 README.md 是总文档，写范围、架构、关键决策、调研结论和术语，跨层的内容都在这里；根目录的 DEPLOY.md 写部署和更新的操作步骤；架构每层一份，放在 `docs/layers/`，只写该层的设计；应用目录的 README.md 写这个应用的职责、依赖、代码结构、配置和运行，部署步骤不重复写，指向 DEPLOY.md。
+- 文件名：文档除 README.md、AGENTS.md、DEPLOY.md 外一律用中文。层文档与一级标题一致，如 `docs/layers/数据层.md`；图片与引用处的图题一致，如 `docs/images/总体架构.svg`。
 - 图只放 SVG，统一放在 `docs/images/`：体积小、可以直接改文字、能看 diff。需要 PNG（PPT、聊天）时从 SVG 临时导出，不入库，例如 `msedge --headless=new --force-device-scale-factor=2 --window-size=<宽>,<高> --screenshot=out.png file:///…/docs/images/总体架构.svg`。
 - 图片用 `<img src="…" alt="图题">` 引用，不用 `![图题](…)`：Markdown 图片语法会把路径里的中文编码成 `%E6…`，有的预览器不解码就找不到文件。
 - 改变设计时先改总文档的关键决策，再同步对应的层文档。文档只写最终的架构与分层设计：不写实施计划和阶段，不保留被替换的内容和放弃的方案。
@@ -29,6 +29,7 @@
 <仓库>/
 ├── README.md        项目说明（总文档）
 ├── AGENTS.md        规范（本文）
+├── DEPLOY.md        部署步骤
 ├── docs/            各层的详细设计和插图
 ├── apps/            可独立部署的应用，一个目录一个：web 和各个服务
 ├── packages/        TypeScript 的共享包（pnpm 工作区）
