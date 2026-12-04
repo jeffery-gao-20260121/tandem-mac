@@ -267,9 +267,10 @@ func register(public, signed, keyed huma.API, h *handlers) {
 	huma.Register(keyed, huma.Operation{OperationID: "revoke-key", Method: http.MethodDelete, Path: "/v1/keys/{id}", Summary: "Revoke a key: a system key with system.keys.write may revoke any organization or user key, an organization key with iam.keys.write any user key of its organization", Tags: applications, Security: []map[string][]string{{"key": {domain.Keys}}, {"key": {domain.KeysWrite}}}, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 429, 503}}, h.RevokeKey)
 
 	document := public.OpenAPI()
-	refusal := &huma.Response{Content: map[string]*huma.MediaType{"application/json": {Schema: document.Components.Schemas.Schema(reflect.TypeFor[models.Refusal](), true, "")}}}
-	document.Paths["/v1/device"].Post.Responses["400"] = refusal
-	document.Paths["/v1/token"].Post.Responses["400"] = refusal
+	refusal := document.Components.Schemas.Schema(reflect.TypeFor[models.Refusal](), true, "")
+	for _, path := range []string{"/v1/device", "/v1/token"} {
+		document.Paths[path].Post.Responses["400"] = &huma.Response{Content: map[string]*huma.MediaType{"application/json": {Schema: refusal}}}
+	}
 	health := document.Paths["/healthz"].Get
 	health.Responses["503"] = &huma.Response{Content: health.Responses["200"].Content}
 	for _, op := range []*huma.Operation{

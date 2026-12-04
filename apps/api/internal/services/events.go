@@ -16,8 +16,9 @@ const (
 )
 
 type intake struct {
-	usage schemas.CreateUsageParams
-	tools schemas.CreateToolsParams
+	usage   schemas.CreateUsageParams
+	tools   schemas.CreateToolsParams
+	pricing *domain.Pricing
 }
 
 func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.Events) (models.Receipt, error) {
@@ -25,7 +26,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 	var receipt models.Receipt
 	err := s.store.Transact(ctx, func(q schemas.Querier) error {
 		receipt = models.Receipt{Rejected: []models.Rejection{}}
-		stored := intake{usage: schemas.CreateUsageParams{Organization: holder.Organization}, tools: schemas.CreateToolsParams{Organization: holder.Organization}}
+		stored := intake{usage: schemas.CreateUsageParams{Organization: holder.Organization}, tools: schemas.CreateToolsParams{Organization: holder.Organization}, pricing: s.pricing.Load()}
 		for _, event := range in.Sessions {
 			if field := sessionProblem(event, now); field != "" {
 				receipt.Rejected = append(receipt.Rejected, models.Reject(event.Event, field))
@@ -115,12 +116,15 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 }
 
 func (i *intake) add(event models.TurnEvent) {
-	day := domain.Day(event.Started, time.UTC)
 	for _, usage := range event.Usage {
+		cost := -1.0
+		if rates, ok := i.pricing.Rates(usage.Model); ok {
+			cost = rates.Cost(domain.Usage{Input: usage.Input, Output: usage.Output, CacheRead: usage.CacheRead, CacheWrite5m: usage.CacheWrite5m, CacheWrite1h: usage.CacheWrite1h})
+		}
 		i.usage.Sessions = append(i.usage.Sessions, event.Session)
 		i.usage.Turns = append(i.usage.Turns, event.Turn)
 		i.usage.Models = append(i.usage.Models, usage.Model)
-		i.usage.Days = append(i.usage.Days, day)
+		i.usage.Costs = append(i.usage.Costs, cost)
 		i.usage.Inputs = append(i.usage.Inputs, usage.Input)
 		i.usage.Outputs = append(i.usage.Outputs, usage.Output)
 		i.usage.CacheReads = append(i.usage.CacheReads, usage.CacheRead)

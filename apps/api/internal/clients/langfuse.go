@@ -127,6 +127,25 @@ func (c *Langfuse) Delete(ctx context.Context, traces []string) error {
 	return nil
 }
 
+func (c *Langfuse) Models(ctx context.Context) ([]domain.Model, error) {
+	var models []domain.Model
+	for number := 1; ; number++ {
+		var out struct {
+			Data []domain.Model `json:"data"`
+			Meta struct {
+				Pages int `json:"totalPages"`
+			} `json:"meta"`
+		}
+		if err := c.get(ctx, "/api/public/models", url.Values{"page": {strconv.Itoa(number)}, "limit": {"100"}}, &out); err != nil {
+			return nil, err
+		}
+		models = append(models, out.Data...)
+		if number >= out.Meta.Pages {
+			return models, nil
+		}
+	}
+}
+
 func (c *Langfuse) get(ctx context.Context, path string, query url.Values, out any) error {
 	target := c.base.JoinPath(path)
 	target.RawQuery = query.Encode()

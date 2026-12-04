@@ -165,9 +165,11 @@ const options = (column: Field) =>
     .map(([value, count]) => ({ value, label: column.columnDef.meta?.facet?.(value) ?? value, count }))
     .sort((a, b) => b.count - a.count)
 const chosen = (column: Field) => (column.getFilterValue() as string[] | undefined) ?? []
+function choose(column: Field, values: string[]) {
+  filters.value = [...filters.value.filter((filter) => filter.id !== column.id), ...(values.length ? [{ id: column.id, value: values }] : [])]
+}
 function pick(column: Field, value: string, on: boolean) {
-  const next = on ? [...chosen(column), value] : chosen(column).filter((item) => item !== value)
-  column.setFilterValue(next.length ? next : undefined)
+  choose(column, on ? [...chosen(column), value] : chosen(column).filter((item) => item !== value))
 }
 const toolbar = computed(() => !!remote || faceted.value.length > 0 || !!props.name || !!slots.filters || !!slots.actions)
 const filtered = computed(() => faceted.value.reduce((sum, column) => sum + chosen(column).length, 0))
@@ -276,7 +278,7 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
             </DropdownMenuCheckboxItem>
             <template v-if="chosen(column).length">
               <DropdownMenuSeparator />
-              <DropdownMenuItem @select="column.setFilterValue(undefined)">
+              <DropdownMenuItem @select="choose(column, [])">
                 <X />
                 {{ t('ui.clear') }}
               </DropdownMenuItem>

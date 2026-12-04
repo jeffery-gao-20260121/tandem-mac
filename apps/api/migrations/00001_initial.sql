@@ -264,30 +264,6 @@ create table tools (
     foreign key (organization, session, turn) references turns (organization, session, number) on delete cascade
 );
 
-create table prices (
-    model text not null,
-    effective date not null,
-    input numeric(10, 4) not null,
-    output numeric(10, 4) not null,
-    cache_read numeric(10, 4) not null,
-    cache_write_5m numeric(10, 4) not null,
-    cache_write_1h numeric(10, 4) not null,
-    primary key (model, effective)
-);
-
-create function estimate(model text, day date, input bigint, output bigint, cache_read bigint, cache_write_5m bigint, cache_write_1h bigint)
-returns numeric
-language sql
-stable
-return (
-    select round((p.input * estimate.input + p.output * estimate.output + p.cache_read * estimate.cache_read
-        + p.cache_write_5m * estimate.cache_write_5m + p.cache_write_1h * estimate.cache_write_1h) / 1000000, 6)
-    from prices p
-    where p.model = estimate.model and p.effective <= estimate.day
-    order by p.effective desc
-    limit 1
-);
-
 create function attribute(organization uuid, labels jsonb, started timestamptz)
 returns bigint
 language sql

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/golang-lru/v2/expirable"
@@ -47,6 +48,7 @@ type Services struct {
 	holders      *expirable.LRU[string, domain.Holder]
 	callers      *expirable.LRU[string, domain.Key]
 	touched      *expirable.LRU[string, struct{}]
+	pricing      atomic.Pointer[domain.Pricing]
 }
 
 func New(o Options) *Services {

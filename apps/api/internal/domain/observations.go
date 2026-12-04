@@ -41,6 +41,7 @@ type Archive interface {
 	Observations(ctx context.Context, q Query) ([]Observation, error)
 	Health(ctx context.Context) error
 	Delete(ctx context.Context, traces []string) error
+	Models(ctx context.Context) ([]Model, error)
 }
 
 func Trace(session string, turn int) string {

@@ -1440,9 +1440,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "client_id"
-        ],
         "type": "object"
       },
       "Entry": {
@@ -19208,7 +19205,7 @@
                 }
               }
             },
-            "description": "RFC 6749 and RFC 8628 error: authorization_pending until the member decides, slow_down when polling faster than the interval (add 5 seconds), access_denied when the member denies or is inactive, expired_token after 600 seconds, invalid_grant for a wrong or used device code, unsupported_grant_type, invalid_client or invalid_request"
+            "description": "RFC 6749 error: invalid_client for a client_id other than tandem-plugin"
           },
           "429": {
             "content": {

@@ -9,13 +9,12 @@ on conflict (organization, session, number) do nothing;
 
 -- name: CreateUsage :exec
 insert into usage (organization, session, turn, model, input, output, cache_read, cache_write_5m, cache_write_1h, cost)
-select sqlc.arg(organization)::uuid, x.session, x.turn, x.model, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h,
-    estimate(x.model, x.day, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h)
+select sqlc.arg(organization)::uuid, x.session, x.turn, x.model, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h, nullif(x.cost, -1)
 from (
     select unnest(sqlc.arg(sessions)::text[]) as session,
         unnest(sqlc.arg(turns)::integer[]) as turn,
         unnest(sqlc.arg(models)::text[]) as model,
-        unnest(sqlc.arg(days)::date[]) as day,
+        unnest(sqlc.arg(costs)::float8[]) as cost,
         unnest(sqlc.arg(inputs)::bigint[]) as input,
         unnest(sqlc.arg(outputs)::bigint[]) as output,
         unnest(sqlc.arg(cache_reads)::bigint[]) as cache_read,
