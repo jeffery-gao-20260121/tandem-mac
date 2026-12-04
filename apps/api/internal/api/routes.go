@@ -58,6 +58,10 @@ var operationDescriptions = map[string]map[string]string{
 		"404": "The user code is wrong, already decided or expired (not_found)",
 		"429": "5 wrong user codes in a row by the same member within 15 minutes (rate_limited)",
 	},
+	"create-authorization": {
+		"400": "client_id is not tandem-plugin, redirect_uri is not a loopback address, or code_challenge_method is not S256 (invalid_request)",
+		"403": "The caller lacks the permission, or uses an API key other than a user key a system key issued (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
+	},
 	"create-my-key": {
 		"403": "The caller lacks the permission, or uses an API key other than a user key a system key issued (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
 	},
@@ -83,8 +87,14 @@ var operationDescriptions = map[string]map[string]string{
 		"429": "More than 120 requests per minute from this IP (rate_limited)",
 	},
 	"create-token": {
-		"400": "RFC 6749 and RFC 8628 error: authorization_pending until the member decides, slow_down when polling faster than the interval (add 5 seconds), access_denied when the member denies or is inactive, expired_token after 600 seconds, invalid_grant for a wrong or used device code, unsupported_grant_type, invalid_client or invalid_request",
+		"400": "RFC 6749 and RFC 8628 error: authorization_pending until the member decides, slow_down when polling faster than the interval (add 5 seconds), access_denied when the member denies or is inactive, expired_token after 600 seconds, invalid_grant for a wrong or used device code, or for an authorization code that is wrong, used, older than 60 seconds, issued for another redirect_uri or challenge, or of an inactive member, unsupported_grant_type, invalid_client or invalid_request",
 		"429": "More than 120 requests per minute from this IP (rate_limited)",
+	},
+	"list-system-prices": {
+		"503": "The model prices of Langfuse are not loaded yet, or the database is unavailable (unavailable)",
+	},
+	"recompute-costs": {
+		"503": "The model prices of Langfuse are not loaded yet, or the database is unavailable (unavailable)",
 	},
 	"delete-unit": {
 		"409": "The unit still has members or child units (conflict)",
@@ -156,6 +166,7 @@ func register(public, signed, keyed huma.API, h *handlers) {
 	tokens := []string{"tokens"}
 	huma.Register(h.confirming(signed), huma.Operation{OperationID: "get-device", Method: http.MethodGet, Path: "/api/me/device", Summary: "The pending device authorization of a user code: the client asking for a personal token and when (tandem.tokens.write on self)", Tags: tokens, Errors: []int{400, 401, 403, 404, 429, 503}}, h.GetDevice)
 	huma.Register(h.confirming(signed), huma.Operation{OperationID: "decide-device", Method: http.MethodPost, Path: "/api/me/device", Summary: "Approve or deny the device authorization of a user code (tandem.tokens.write on self); approving issues the client a personal token of my current organization and member, audited as tandem.tokens.create", Tags: tokens, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 429, 503}}, h.DecideDevice)
+	huma.Register(signed, huma.Operation{OperationID: "create-authorization", Method: http.MethodPost, Path: "/api/me/authorizations", Summary: "Issue the plugin an authorization code of RFC 6749 for my current organization and member (tandem.tokens.write on self): the sign-in page calls this after the member signs in and sends the browser to location; the code is bound to the client, the loopback redirect_uri and the S256 code challenge, works once within 60 seconds, and is stored only as a hash; audited as tandem.tokens.create", Tags: tokens, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 503}}, h.CreateAuthorization)
 	huma.Register(signed, annotate[models.TokensInput](huma.Operation{OperationID: "list-my-tokens", Method: http.MethodGet, Path: "/api/me/tokens", Summary: "My personal tokens in the current organization, revoked ones included (tandem.tokens.read on self)", Tags: tokens, Errors: []int{401, 403, 503}}), h.ListMyTokens)
 	huma.Register(signed, huma.Operation{OperationID: "revoke-my-token", Method: http.MethodPost, Path: "/api/me/tokens/{id}/revoke", Summary: "Revoke one of my personal tokens (tandem.tokens.revoke on self)", Tags: tokens, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.RevokeMyToken)
 	huma.Register(signed, annotate[models.TokensInput](huma.Operation{OperationID: "list-admin-tokens", Method: http.MethodGet, Path: "/api/admin/tokens", Summary: "Personal tokens of the members tandem.tokens.read covers, revoked ones included", Tags: tokens, Errors: []int{401, 403, 503}}), h.ListAdminTokens)
@@ -177,11 +188,8 @@ func register(public, signed, keyed huma.API, h *handlers) {
 	huma.Register(signed, annotate[models.SilencesInput](huma.Operation{OperationID: "list-admin-silences", Method: http.MethodGet, Path: "/api/admin/silences", Summary: "Silent members tandem.silences.read covers, from the latest daily check", Tags: []string{"silences"}, Errors: []int{401, 403, 503}}), h.ListAdminSilences)
 
 	prices := []string{"prices"}
-	huma.Register(signed, annotate[models.PricesInput](huma.Operation{OperationID: "list-system-prices", Method: http.MethodGet, Path: "/api/system/prices", Summary: "Model prices in USD per million tokens (administrator)", Tags: prices, Errors: []int{401, 403, 503}}), h.ListSystemPrices)
-	huma.Register(signed, annotate[models.UnpricedInput](huma.Operation{OperationID: "list-unpriced-models", Method: http.MethodGet, Path: "/api/system/prices/unpriced", Summary: "Models used without an estimated cost (administrator)", Tags: prices, Errors: []int{401, 403, 503}}), h.ListUnpricedModels)
-	huma.Register(signed, huma.Operation{OperationID: "save-system-price", Method: http.MethodPut, Path: "/api/system/prices/{model}/{effective}", Summary: "Create (201) or change (200) the price of a model from a date (administrator); stored costs change only when recomputed", Tags: prices, DefaultStatus: http.StatusCreated, Errors: []int{400, 401, 403, 503}}, h.SaveSystemPrice)
-	huma.Register(signed, huma.Operation{OperationID: "delete-system-price", Method: http.MethodDelete, Path: "/api/system/prices/{model}/{effective}", Summary: "Delete the price of a model from a date (administrator)", Tags: prices, DefaultStatus: http.StatusNoContent, Errors: []int{400, 401, 403, 404, 503}}, h.DeleteSystemPrice)
-	huma.Register(signed, huma.Operation{OperationID: "recompute-costs", Method: http.MethodPost, Path: "/api/system/prices/recompute", Summary: "Recompute the estimated costs of all organizations for turns started in a period, with the current prices (administrator)", Tags: prices, Errors: []int{400, 401, 403, 503}}, h.RecomputeCosts)
+	huma.Register(signed, annotate[models.PricesInput](huma.Operation{OperationID: "list-system-prices", Method: http.MethodGet, Path: "/api/system/prices", Summary: "Models in use with the Langfuse model whose default price tier estimates their cost, in USD per million tokens (administrator)", Tags: prices, Errors: []int{401, 403, 503}}), h.ListSystemPrices)
+	huma.Register(signed, huma.Operation{OperationID: "recompute-costs", Method: http.MethodPost, Path: "/api/system/prices/recompute", Summary: "Recompute the estimated costs of all organizations for turns started in a period, with the current Langfuse prices (administrator)", Tags: prices, Errors: []int{400, 401, 403, 503}}, h.RecomputeCosts)
 
 	conversations := []string{"conversations"}
 	huma.Register(signed, annotate[models.ReviewablesInput](huma.Operation{OperationID: "list-conversation-members", Method: http.MethodGet, Path: "/api/admin/conversations/members", Summary: "Members whose conversations I can read: those tandem.conversations.read covers, and those with turns on the projects it covers", Tags: conversations, Errors: []int{401, 403, 503}}), h.ListConversationMembers)
@@ -240,7 +248,7 @@ func register(public, signed, keyed huma.API, h *handlers) {
 
 	plugin := []string{"plugin"}
 	huma.Register(h.polling(public), huma.Operation{OperationID: "authorize-device", Method: http.MethodPost, Path: "/v1/device", Summary: "Start the device authorization of RFC 8628 for the client tandem-plugin: a device code to poll with, a user code for the member to approve at the verification page, valid for 600 seconds, polled every 5 seconds", Tags: plugin, Errors: []int{400, 429, 503}}, h.Authorize)
-	huma.Register(h.polling(public), huma.Operation{OperationID: "create-token", Method: http.MethodPost, Path: "/v1/token", Summary: "Poll a device code (grant_type urn:ietf:params:oauth:grant-type:device_code); once the member approves, the personal token and the member's email are returned once", Tags: plugin, Errors: []int{400, 429, 503}}, h.Token)
+	huma.Register(h.polling(public), huma.Operation{OperationID: "create-token", Method: http.MethodPost, Path: "/v1/token", Summary: "Get the personal token of the plugin, returned once with the member's email: poll a device code of RFC 8628 (grant_type urn:ietf:params:oauth:grant-type:device_code) until the member approves, or redeem an authorization code with its PKCE code_verifier of RFC 7636 (grant_type authorization_code)", Tags: plugin, Errors: []int{400, 429, 503}}, h.Token)
 	huma.Register(h.tokened(public, configQuota), huma.Operation{OperationID: "get-config", Method: http.MethodGet, Path: "/v1/config", Summary: "Plugin settings in effect for the member of the token, from their unit up to the organization; 10 requests per token per minute", Tags: plugin, Errors: []int{401, 429, 503}}, h.GetConfig)
 	huma.Register(h.tokened(public, uploadQuota), huma.Operation{OperationID: "send-events", Method: http.MethodPost, Path: "/v1/events", Summary: "Store turn and session events in the organization of the token, deduplicated by event_id and attributed to projects by their labels; 60 requests per token per minute", Tags: plugin, MaxBodyBytes: 1 << 20, SkipValidateBody: true, Errors: []int{400, 401, 413, 429, 503}}, h.SendEvents)
 	huma.Register(h.tokened(public, uploadQuota), huma.Operation{OperationID: "create-share", Method: http.MethodPost, Path: "/v1/shares", Summary: "Share a weekly report with the manager on the member record; sharing the same week again replaces it; 60 requests per token per minute", Tags: plugin, MaxBodyBytes: 256 << 10, Errors: []int{400, 401, 409, 413, 429, 503}}, h.CreateShare)
@@ -277,7 +285,6 @@ func register(public, signed, keyed huma.API, h *handlers) {
 		document.Paths["/v1/organizations"].Post,
 		document.Paths["/v1/organizations/{organization}/members"].Post,
 		document.Paths["/api/me/deletion-request"].Post,
-		document.Paths["/api/system/prices/{model}/{effective}"].Put,
 	} {
 		op.Responses["200"] = &huma.Response{Content: op.Responses["201"].Content}
 	}

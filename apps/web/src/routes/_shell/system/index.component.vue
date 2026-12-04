@@ -163,7 +163,7 @@ const description = computed(() =>
         <AlertTitle>{{ t('prices.missing', overview.unpriced) }}</AlertTitle>
         <AlertDescription>
           <Button variant="outline" size="xs" as-child>
-            <Link to="/system/prices">{{ t('prices.fill') }}</Link>
+            <Link to="/system/prices">{{ t('prices.view') }}</Link>
           </Button>
         </AlertDescription>
       </Alert>

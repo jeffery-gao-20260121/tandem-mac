@@ -99,6 +99,14 @@ export const SystemAuditSearch = AuditSearch.extend({
   organization: text,
 })
 
+export const AuthorizeSearch = z.object({
+  client_id: z.string().default('').catch(''),
+  redirect_uri: z.string().default('').catch(''),
+  code_challenge: z.string().default('').catch(''),
+  code_challenge_method: z.string().default('').catch(''),
+  state: z.string().default('').catch(''),
+})
+
 export const DeviceSearch = z.object({
   user_code: z.string().max(32).default('').catch(''),
 })

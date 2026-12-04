@@ -96,7 +96,7 @@ func keys() *cobra.Command {
 }
 
 func jobs() *cobra.Command {
-	once := &cobra.Command{Use: "run <task>", Short: "Run a scheduled task once: cleanup, silence or attribution; skipped while another process runs it", Args: cobra.ExactArgs(1),
+	once := &cobra.Command{Use: "run <task>", Short: "Run a scheduled task once: cleanup, silence, attribution or prices; skipped while another process runs it", Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			return run(command, func(ctx context.Context, s *services.Services) error {
 				ran, err := tasks.Run(ctx, s, args[0])

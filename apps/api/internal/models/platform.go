@@ -37,7 +37,7 @@ type Platform struct {
 	Holders       int64       `json:"holders" doc:"Active members of enabled organizations with an unrevoked plugin token now"`
 	Usage         Consumption `json:"usage" doc:"Consumption of every organization in the range"`
 	Previous      Consumption `json:"previous" doc:"Consumption in the period of the same length right before the range, up to the same moment"`
-	Unpriced      int64       `json:"unpriced" doc:"Models with usage in the range that has no price; set prices under /api/system/prices"`
+	Unpriced      int64       `json:"unpriced" doc:"Models with usage in the range that has no price; GET /api/system/prices shows the Langfuse model each one matches"`
 	Days          []Daily     `json:"days" doc:"Consumption of each day of the range, oldest first"`
 	Models        []Mix       `json:"models" doc:"Models used in the range, by tokens"`
 }

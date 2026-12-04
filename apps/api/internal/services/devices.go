@@ -28,22 +28,29 @@ func (s *Services) Authorize(ctx context.Context, in models.DeviceInput) (models
 			return models.Authorization{}, fmt.Errorf("create the device authorization: %w", err)
 		}
 		shown := domain.FormatUserCode(code)
-		return models.Authorization{DeviceCode: secret, UserCode: shown, Verification: s.verification, Complete: s.verification + "?user_code=" + url.QueryEscape(shown),
+		verification := s.origin + "/device"
+		return models.Authorization{DeviceCode: secret, UserCode: shown, Verification: verification, Complete: verification + "?user_code=" + url.QueryEscape(shown),
 			Expires: int(domain.DeviceLifetime.Seconds()), Interval: domain.DeviceInterval}, nil
 	}
 }
 
-func (s *Services) Poll(ctx context.Context, in models.TokenInput) (models.Grant, error) {
+func (s *Services) Token(ctx context.Context, in models.TokenInput) (models.Grant, error) {
 	switch {
-	case in.GrantType != domain.DeviceGrant:
-		return models.Grant{}, domain.Refusal{Code: "unsupported_grant_type", Message: "grant_type must be " + domain.DeviceGrant}
+	case in.GrantType != domain.DeviceGrant && in.GrantType != domain.CodeGrant:
+		return models.Grant{}, domain.Refusal{Code: "unsupported_grant_type", Message: "grant_type must be " + domain.DeviceGrant + " or " + domain.CodeGrant}
 	case in.Client != domain.Client:
 		return models.Grant{}, domain.Refusal{Code: "invalid_client", Message: "Unknown client_id"}
-	case in.DeviceCode == "":
+	case in.GrantType == domain.CodeGrant:
+		return s.redeem(ctx, in)
+	}
+	return s.poll(ctx, in)
+}
+
+func (s *Services) poll(ctx context.Context, in models.TokenInput) (models.Grant, error) {
+	if in.DeviceCode == "" {
 		return models.Grant{}, domain.Refusal{Code: "invalid_request", Message: "device_code is required"}
 	}
 	digest := domain.Digest(in.DeviceCode)
-	token := domain.MintToken()
 	var grant models.Grant
 	var refusal error
 	err := s.store.Transact(ctx, func(q schemas.Querier) error {
@@ -70,11 +77,8 @@ func (s *Services) Poll(ctx context.Context, in models.TokenInput) (models.Grant
 			refusal = domain.Refusal{Code: "access_denied", Message: "The member or the organization is inactive"}
 			return nil
 		}
-		if _, err := q.CreateToken(ctx, schemas.CreateTokenParams{Organization: plain(row.Organization), Member: plain(row.Member), Hash: domain.Digest(token), Hint: domain.Hint(token)}); err != nil {
-			return err
-		}
-		grant = models.Grant{Token: token, Type: "Bearer", Email: plain(row.Email)}
-		return nil
+		grant, err = award(ctx, q, domain.Holder{Organization: plain(row.Organization), Member: plain(row.Member), Email: plain(row.Email)})
+		return err
 	})
 	if err != nil {
 		return models.Grant{}, fmt.Errorf("poll the device authorization: %w", err)

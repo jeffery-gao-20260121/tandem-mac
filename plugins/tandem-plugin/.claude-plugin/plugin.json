@@ -1,7 +1,7 @@
 {
   "name": "tandem-plugin",
   "displayName": "Tandem",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Claude Code usage stats, conversation traces and local commands for Tandem. Forked from the Langfuse Claude Code observability plugin.",
   "author": {
     "name": "MSPbots"
@@ -13,6 +13,11 @@
       "title": "Tandem address",
       "description": "Address of the Tandem service",
       "default": "https://tandem.mspbots.ai"
+    },
+    "TANDEM_LOGIN_URL": {
+      "type": "string",
+      "title": "Sign-in address",
+      "description": "Website whose /authorize and /device pages /tandem-login opens; the Tandem address when empty"
     },
     "TANDEM_TOKEN": {
       "type": "string",

@@ -197,6 +197,18 @@ create table devices (
     foreign key (organization, member) references members (organization, id)
 );
 
+create table authorizations (
+    hash bytea primary key,
+    organization uuid not null,
+    member uuid not null,
+    client text not null,
+    redirect text not null,
+    challenge text not null,
+    expires timestamptz not null,
+    used timestamptz,
+    foreign key (organization, member) references members (organization, id) on delete cascade
+);
+
 create table sessions (
     organization uuid not null,
     id text not null,

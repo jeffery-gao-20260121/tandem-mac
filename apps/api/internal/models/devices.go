@@ -20,13 +20,28 @@ type Authorization struct {
 }
 
 type TokenInput struct {
-	GrantType  string `json:"grant_type,omitempty" doc:"urn:ietf:params:oauth:grant-type:device_code"`
-	DeviceCode string `json:"device_code,omitempty" doc:"Device code from POST /v1/device"`
+	GrantType  string `json:"grant_type,omitempty" doc:"urn:ietf:params:oauth:grant-type:device_code or authorization_code"`
+	DeviceCode string `json:"device_code,omitempty" doc:"Device code from POST /v1/device, for the device code grant"`
+	Code       string `json:"code,omitempty" doc:"Authorization code the browser brought to redirect_uri, for the authorization code grant"`
+	Redirect   string `json:"redirect_uri,omitempty" doc:"The redirect_uri the code was issued for, for the authorization code grant"`
+	Verifier   string `json:"code_verifier,omitempty" doc:"PKCE code verifier of RFC 7636 whose S256 challenge the code was issued for, for the authorization code grant"`
 	Client     string `json:"client_id,omitempty" doc:"Client ID, tandem-plugin"`
 }
 
 type TokenRequest struct {
 	Body TokenInput `contentType:"application/x-www-form-urlencoded"`
+}
+
+type AuthorizationInput struct {
+	Client    string `json:"client_id" minLength:"1" maxLength:"100" doc:"Client ID, tandem-plugin" example:"tandem-plugin"`
+	Redirect  string `json:"redirect_uri" minLength:"1" maxLength:"2000" doc:"Loopback address of the plugin of RFC 8252: http on 127.0.0.1, [::1] or localhost, any port, no fragment" example:"http://127.0.0.1:53682/callback"`
+	Challenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"PKCE code challenge of RFC 7636: BASE64URL(SHA256(code_verifier)) without padding" example:"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"`
+	Method    string `json:"code_challenge_method" enum:"S256" doc:"PKCE method, only S256"`
+	State     string `json:"state,omitempty" maxLength:"500" doc:"Opaque value of the plugin, returned unchanged in the callback"`
+}
+
+type Callback struct {
+	Location string `json:"location" format:"uri" doc:"redirect_uri with code and state added; send the browser there at once, the code works once within 60 seconds" example:"http://127.0.0.1:53682/callback?code=1Hj2X9&state=af0ifjsldkj"`
 }
 
 type Grant struct {

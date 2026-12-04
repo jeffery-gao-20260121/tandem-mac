@@ -52,7 +52,6 @@ func Connect(ctx context.Context, c Config, version string, log *slog.Logger) (*
 		Provider: clients.NewOIDC(c.OIDC.Issuer, c.OIDC.Client, c.OIDC.Secret, callback, &http.Client{Timeout: 30 * time.Second}),
 		Password: c.Password,
 		Origin:   c.Origin,
-		Device:   c.Device,
 		Version:  version,
 		Log:      log,
 	})

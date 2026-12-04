@@ -17,12 +17,8 @@
 import type {
   Failure,
   ListSystemPricesParams,
-  ListUnpricedModelsParams,
   PagePrice,
-  PageUnpriced,
   Period,
-  Price,
-  Rates,
   Recomputation
 } from '@tandem/models/api';
 
@@ -91,11 +87,11 @@ export const getListSystemPricesUrl = (params?: ListSystemPricesParams,) => {
 }
 
 /**
- * Sortable: model, effective; prefix - for descending.
- * Filters: model; comma-separated values match any of them.
- * Facets: model.
- * q searches: model.
- * @summary Model prices in USD per million tokens (administrator)
+ * Sortable: model, turns, seen_at; prefix - for descending.
+ * Filters: priced; comma-separated values match any of them.
+ * Facets: priced.
+ * q searches: model, langfuse_model.
+ * @summary Models in use with the Langfuse model whose default price tier estimates their cost, in USD per million tokens (administrator)
  */
 export const listSystemPrices = async (params?: ListSystemPricesParams, options?: RequestInit): Promise<PagePrice> => {
 
@@ -159,11 +155,11 @@ export type ListSystemPricesQueryError = globalThis.Error & { info?: Failure; st
 
 
 /**
- * Sortable: model, effective; prefix - for descending.
- * Filters: model; comma-separated values match any of them.
- * Facets: model.
- * q searches: model.
- * @summary Model prices in USD per million tokens (administrator)
+ * Sortable: model, turns, seen_at; prefix - for descending.
+ * Filters: priced; comma-separated values match any of them.
+ * Facets: priced.
+ * q searches: model, langfuse_model.
+ * @summary Models in use with the Langfuse model whose default price tier estimates their cost, in USD per million tokens (administrator)
  */
 export function useListSystemPrices<TData = Awaited<ReturnType<typeof listSystemPrices>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
  params?: MaybeRefOrGetter<ListSystemPricesParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSystemPrices>>, TError, TData>>, fetch?: RequestInit}
@@ -193,7 +189,7 @@ export const getRecomputeCostsUrl = () => {
 }
 
 /**
- * @summary Recompute the estimated costs of all organizations for turns started in a period, with the current prices (administrator)
+ * @summary Recompute the estimated costs of all organizations for turns started in a period, with the current Langfuse prices (administrator)
  */
 export const recomputeCosts = async (period: Period, options?: RequestInit): Promise<Recomputation> => {
 
@@ -261,7 +257,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RecomputeCostsMutationError = globalThis.Error & { info?: Failure; status?: number }
     export type RecomputeCostsMutationVariables = {data: Period}
 
-    /** @summary Recompute the estimated costs of all organizations for turns started in a period, with the current prices (administrator) */
+    /** @summary Recompute the estimated costs of all organizations for turns started in a period, with the current Langfuse prices (administrator) */
 export const useRecomputeCosts = <TError = globalThis.Error & { info?: Failure; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recomputeCosts>>, TError,RecomputeCostsMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -271,290 +267,4 @@ export const useRecomputeCosts = <TError = globalThis.Error & { info?: Failure; 
         TContext
       > => {
       return useMutation(getRecomputeCostsMutationOptions(options), queryClient);
-    }
-    export const getListUnpricedModelsUrl = (params?: ListUnpricedModelsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/system/prices/unpriced?${stringifiedParams}` : `/api/system/prices/unpriced`
-}
-
-/**
- * Sortable: model, turns, seen_at; prefix - for descending.
- * q searches: model.
- * @summary Models used without an estimated cost (administrator)
- */
-export const listUnpricedModels = async (params?: ListUnpricedModelsParams, options?: RequestInit): Promise<PageUnpriced> => {
-
-  const res = await fetch(getListUnpricedModelsUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: PageUnpriced, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: PageUnpriced = body ? JSON.parse(body) : {}
-  return data
-}
-
-
-
-
-
-export const getListUnpricedModelsQueryKey = (params?: MaybeRefOrGetter<ListUnpricedModelsParams>,) => {
-    return [
-    'api','system','prices','unpriced', ...(params ? [params] : [])
-    ] as const;
-    }
-
-
-export const getListUnpricedModelsQueryOptions = <TData = Awaited<ReturnType<typeof listUnpricedModels>>, TError = globalThis.Error & { info?: Failure; status?: number }>(params?: MaybeRefOrGetter<ListUnpricedModelsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUnpricedModels>>, TError, TData>>, fetch?: RequestInit}
-) => {
-
-const {query: queryOptions, fetch: fetchOptions} = options ?? {};
-
-  const queryKey =  getListUnpricedModelsQueryKey(params);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listUnpricedModels>>> = ({ signal }) => listUnpricedModels(toValue(params), { signal, ...fetchOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listUnpricedModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListUnpricedModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listUnpricedModels>>>
-export type ListUnpricedModelsQueryError = globalThis.Error & { info?: Failure; status?: number }
-
-
-/**
- * Sortable: model, turns, seen_at; prefix - for descending.
- * q searches: model.
- * @summary Models used without an estimated cost (administrator)
- */
-export function useListUnpricedModels<TData = Awaited<ReturnType<typeof listUnpricedModels>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
- params?: MaybeRefOrGetter<ListUnpricedModelsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUnpricedModels>>, TError, TData>>, fetch?: RequestInit}
- , queryClient?: QueryClient
- ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListUnpricedModelsQueryOptions(params,options)
-
-  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listUnpricedModels>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
-
-  return query;
-}
-
-
-
-
-
-
-export const getDeleteSystemPriceUrl = (model: string,
-    effective: string,) => {
-
-
-
-
-  return `/api/system/prices/${model}/${effective}`
-}
-
-/**
- * @summary Delete the price of a model from a date (administrator)
- */
-export const deleteSystemPrice = async (model: string,
-    effective: string, options?: RequestInit): Promise<void> => {
-
-  const res = await fetch(getDeleteSystemPriceUrl(model,effective),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: void = body ? JSON.parse(body) : undefined
-  return data
-}
-
-
-
-
-
-export const getDeleteSystemPriceMutationKey = () => ['deleteSystemPrice'] as const;
-
-export const getDeleteSystemPriceMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSystemPrice>>, TError,DeleteSystemPriceMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteSystemPrice>>, TError,DeleteSystemPriceMutationVariables, TContext> => {
-
-const mutationKey = getDeleteSystemPriceMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSystemPrice>>, DeleteSystemPriceMutationVariables> = (props) => {
-          const {model,effective} = props ?? {};
-
-          return  deleteSystemPrice(model,effective,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type DeleteSystemPriceMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSystemPrice>>>
-
-    export type DeleteSystemPriceMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type DeleteSystemPriceMutationVariables = {model: string;effective: string}
-
-    /** @summary Delete the price of a model from a date (administrator) */
-export const useDeleteSystemPrice = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSystemPrice>>, TError,DeleteSystemPriceMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationReturnType<
-        Awaited<ReturnType<typeof deleteSystemPrice>>,
-        TError,
-        DeleteSystemPriceMutationVariables,
-        TContext
-      > => {
-      return useMutation(getDeleteSystemPriceMutationOptions(options), queryClient);
-    }
-    export const getSaveSystemPriceUrl = (model: string,
-    effective: string,) => {
-
-
-
-
-  return `/api/system/prices/${model}/${effective}`
-}
-
-/**
- * @summary Create (201) or change (200) the price of a model from a date (administrator); stored costs change only when recomputed
- */
-export const saveSystemPrice = async (model: string,
-    effective: string,
-    rates: Rates, options?: RequestInit): Promise<Price> => {
-
-  const res = await fetch(getSaveSystemPriceUrl(model,effective),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(rates)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: Price, status?: number} = new globalThis.Error();
-    err.status = res.status;
-    try {
-      err.info = body ? JSON.parse(body) : {};
-    } catch (cause) {
-      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
-    }
-    throw err;
-  }
-  const data: Price = body ? JSON.parse(body) : {}
-  return data
-}
-
-
-
-
-
-export const getSaveSystemPriceMutationKey = () => ['saveSystemPrice'] as const;
-
-export const getSaveSystemPriceMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSystemPrice>>, TError,SaveSystemPriceMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof saveSystemPrice>>, TError,SaveSystemPriceMutationVariables, TContext> => {
-
-const mutationKey = getSaveSystemPriceMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveSystemPrice>>, SaveSystemPriceMutationVariables> = (props) => {
-          const {model,effective,data} = props ?? {};
-
-          return  saveSystemPrice(model,effective,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SaveSystemPriceMutationResult = NonNullable<Awaited<ReturnType<typeof saveSystemPrice>>>
-    export type SaveSystemPriceMutationBody = Rates
-    export type SaveSystemPriceMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type SaveSystemPriceMutationVariables = {model: string;effective: string;data: Rates}
-
-    /** @summary Create (201) or change (200) the price of a model from a date (administrator); stored costs change only when recomputed */
-export const useSaveSystemPrice = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveSystemPrice>>, TError,SaveSystemPriceMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationReturnType<
-        Awaited<ReturnType<typeof saveSystemPrice>>,
-        TError,
-        SaveSystemPriceMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSaveSystemPriceMutationOptions(options), queryClient);
     }

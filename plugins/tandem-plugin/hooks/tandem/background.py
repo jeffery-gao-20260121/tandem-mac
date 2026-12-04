@@ -9,11 +9,11 @@ DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CRE
 BREAKAWAY = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
 
 
-def detach(command: str, payload: dict, log: logging.LoggerAdapter) -> bool:
+def spawn(command: list[str], payload: dict) -> bool:
     for flags in dict.fromkeys((DETACHED | BREAKAWAY, DETACHED)):
         try:
             child = subprocess.Popen(
-                [sys.executable, str(HOOK), command],
+                command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
@@ -25,7 +25,11 @@ def detach(command: str, payload: dict, log: logging.LoggerAdapter) -> bool:
             continue
         child.stdin.write(json.dumps(payload))
         child.stdin.close()
-        log.info("%s detached", command)
         return True
-    log.info("%s failed to detach", command)
     return False
+
+
+def detach(command: str, payload: dict, log: logging.LoggerAdapter) -> bool:
+    detached = spawn([sys.executable, str(HOOK), command], payload)
+    log.info("%s %s", command, "detached" if detached else "failed to detach")
+    return detached

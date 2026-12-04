@@ -17,6 +17,7 @@ import { Route as OrganizationsRouteImport } from './routes/organizations'
 import { Route as PendingRouteImport } from './routes/pending'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellAdminRouteRouteImport } from './routes/_shell/admin/route'
+import { Route as ShellAuthorizeRouteImport } from './routes/_shell/authorize'
 import { Route as ShellDeviceRouteImport } from './routes/_shell/device'
 import { Route as ShellMeRouteRouteImport } from './routes/_shell/me/route'
 import { Route as ShellOrgRouteRouteImport } from './routes/_shell/org/route'
@@ -108,6 +109,16 @@ const ShellAdminRouteRoute = ShellAdminRouteRouteImport.update({
   path: '/admin',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellAuthorizeRoute = ShellAuthorizeRouteImport.update({
+  id: '/authorize',
+  path: '/authorize',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/authorize.component.vue'),
+    'default',
+  ),
+})
 const ShellDeviceRoute = ShellDeviceRouteImport.update({
   id: '/device',
   path: '/device',
@@ -494,6 +505,7 @@ export interface FileRoutesByFullPath {
   '/me': typeof ShellMeRouteRouteWithChildren
   '/org': typeof ShellOrgRouteRouteWithChildren
   '/system': typeof ShellSystemRouteRouteWithChildren
+  '/authorize': typeof ShellAuthorizeRoute
   '/device': typeof ShellDeviceRoute
   '/admin/conversations': typeof ShellAdminConversationsRouteRouteWithChildren
   '/admin/projects': typeof ShellAdminProjectsRouteRouteWithChildren
@@ -537,6 +549,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/organizations': typeof OrganizationsRoute
   '/pending': typeof PendingRoute
+  '/authorize': typeof ShellAuthorizeRoute
   '/device': typeof ShellDeviceRoute
   '/': typeof ShellIndexRoute
   '/admin/audit': typeof ShellAdminAuditRoute
@@ -583,6 +596,7 @@ export interface FileRoutesById {
   '/_shell/me': typeof ShellMeRouteRouteWithChildren
   '/_shell/org': typeof ShellOrgRouteRouteWithChildren
   '/_shell/system': typeof ShellSystemRouteRouteWithChildren
+  '/_shell/authorize': typeof ShellAuthorizeRoute
   '/_shell/device': typeof ShellDeviceRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/admin/conversations': typeof ShellAdminConversationsRouteRouteWithChildren
@@ -634,6 +648,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/org'
     | '/system'
+    | '/authorize'
     | '/device'
     | '/admin/conversations'
     | '/admin/projects'
@@ -677,6 +692,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/organizations'
     | '/pending'
+    | '/authorize'
     | '/device'
     | '/'
     | '/admin/audit'
@@ -722,6 +738,7 @@ export interface FileRouteTypes {
     | '/_shell/me'
     | '/_shell/org'
     | '/_shell/system'
+    | '/_shell/authorize'
     | '/_shell/device'
     | '/_shell/'
     | '/_shell/admin/conversations'
@@ -812,6 +829,13 @@ declare module '@tanstack/vue-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof ShellAdminRouteRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/authorize': {
+      id: '/_shell/authorize'
+      path: '/authorize'
+      fullPath: '/authorize'
+      preLoaderRoute: typeof ShellAuthorizeRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/device': {
@@ -1265,6 +1289,7 @@ interface ShellRouteChildren {
   ShellMeRouteRoute: typeof ShellMeRouteRouteWithChildren
   ShellOrgRouteRoute: typeof ShellOrgRouteRouteWithChildren
   ShellSystemRouteRoute: typeof ShellSystemRouteRouteWithChildren
+  ShellAuthorizeRoute: typeof ShellAuthorizeRoute
   ShellDeviceRoute: typeof ShellDeviceRoute
   ShellIndexRoute: typeof ShellIndexRoute
 }
@@ -1274,6 +1299,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellMeRouteRoute: ShellMeRouteRouteWithChildren,
   ShellOrgRouteRoute: ShellOrgRouteRouteWithChildren,
   ShellSystemRouteRoute: ShellSystemRouteRouteWithChildren,
+  ShellAuthorizeRoute: ShellAuthorizeRoute,
   ShellDeviceRoute: ShellDeviceRoute,
   ShellIndexRoute: ShellIndexRoute,
 }

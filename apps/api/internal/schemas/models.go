@@ -305,16 +305,6 @@ type Organization struct {
 	Active     bool    `db:"active"`
 }
 
-type Price struct {
-	Model        string    `db:"model"`
-	Effective    time.Time `db:"effective"`
-	Input        float64   `db:"input"`
-	Output       float64   `db:"output"`
-	CacheRead    float64   `db:"cache_read"`
-	CacheWrite5m float64   `db:"cache_write_5m"`
-	CacheWrite1h float64   `db:"cache_write_1h"`
-}
-
 type Project struct {
 	ID           int64      `db:"id"`
 	Organization string     `db:"organization"`

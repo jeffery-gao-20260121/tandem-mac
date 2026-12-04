@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,7 +18,6 @@ const file = ".env"
 
 type Config struct {
 	Origin   string `env:"BASE_URL,notEmpty"`
-	Device   string `env:"DEVICE_URL"`
 	Database string `env:"DATABASE_URL,notEmpty"`
 	Secret   string `env:"AUTH_SECRET,notEmpty"`
 	Password string `env:"ADMIN_PASSWORD,notEmpty"`
@@ -68,7 +66,6 @@ func (c Config) check() error {
 	}
 	for _, address := range []struct{ name, value string }{
 		{"BASE_URL", c.Origin},
-		{"DEVICE_URL", cmp.Or(c.Device, c.Origin)},
 		{"OIDC_ISSUER", c.OIDC.Issuer},
 		{"LANGFUSE_BASE_URL", c.Langfuse.URL},
 	} {

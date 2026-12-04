@@ -147,13 +147,12 @@ func (q *Queries) CreateTurn(ctx context.Context, arg CreateTurnParams) (int64, 
 
 const createUsage = `-- name: CreateUsage :exec
 insert into usage (organization, session, turn, model, input, output, cache_read, cache_write_5m, cache_write_1h, cost)
-select $1::uuid, x.session, x.turn, x.model, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h,
-    estimate(x.model, x.day, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h)
+select $1::uuid, x.session, x.turn, x.model, x.input, x.output, x.cache_read, x.cache_write_5m, x.cache_write_1h, nullif(x.cost, -1)
 from (
     select unnest($2::text[]) as session,
         unnest($3::integer[]) as turn,
         unnest($4::text[]) as model,
-        unnest($5::date[]) as day,
+        unnest($5::float8[]) as cost,
         unnest($6::bigint[]) as input,
         unnest($7::bigint[]) as output,
         unnest($8::bigint[]) as cache_read,
@@ -163,16 +162,16 @@ from (
 `
 
 type CreateUsageParams struct {
-	Organization  string      `db:"organization"`
-	Sessions      []string    `db:"sessions"`
-	Turns         []int32     `db:"turns"`
-	Models        []string    `db:"models"`
-	Days          []time.Time `db:"days"`
-	Inputs        []int64     `db:"inputs"`
-	Outputs       []int64     `db:"outputs"`
-	CacheReads    []int64     `db:"cache_reads"`
-	CacheWrites5m []int64     `db:"cache_writes_5m"`
-	CacheWrites1h []int64     `db:"cache_writes_1h"`
+	Organization  string    `db:"organization"`
+	Sessions      []string  `db:"sessions"`
+	Turns         []int32   `db:"turns"`
+	Models        []string  `db:"models"`
+	Costs         []float64 `db:"costs"`
+	Inputs        []int64   `db:"inputs"`
+	Outputs       []int64   `db:"outputs"`
+	CacheReads    []int64   `db:"cache_reads"`
+	CacheWrites5m []int64   `db:"cache_writes_5m"`
+	CacheWrites1h []int64   `db:"cache_writes_1h"`
 }
 
 func (q *Queries) CreateUsage(ctx context.Context, arg CreateUsageParams) error {
@@ -181,7 +180,7 @@ func (q *Queries) CreateUsage(ctx context.Context, arg CreateUsageParams) error 
 		arg.Sessions,
 		arg.Turns,
 		arg.Models,
-		arg.Days,
+		arg.Costs,
 		arg.Inputs,
 		arg.Outputs,
 		arg.CacheReads,

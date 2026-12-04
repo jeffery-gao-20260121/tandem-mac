@@ -1,7 +1,6 @@
 package services
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -30,41 +29,38 @@ type Options struct {
 	Provider domain.Provider
 	Password string
 	Origin   string
-	Device   string
 	Version  string
 	Log      *slog.Logger
 }
 
 type Services struct {
-	store        Store
-	archive      domain.Archive
-	provider     domain.Provider
-	password     [sha256.Size]byte
-	origin       string
-	verification string
-	version      string
-	log          *slog.Logger
-	now          func() time.Time
-	holders      *expirable.LRU[string, domain.Holder]
-	callers      *expirable.LRU[string, domain.Key]
-	touched      *expirable.LRU[string, struct{}]
-	pricing      atomic.Pointer[domain.Pricing]
+	store    Store
+	archive  domain.Archive
+	provider domain.Provider
+	password [sha256.Size]byte
+	origin   string
+	version  string
+	log      *slog.Logger
+	now      func() time.Time
+	holders  *expirable.LRU[string, domain.Holder]
+	callers  *expirable.LRU[string, domain.Key]
+	touched  *expirable.LRU[string, struct{}]
+	pricing  atomic.Pointer[domain.Pricing]
 }
 
 func New(o Options) *Services {
 	return &Services{
-		store:        o.Store,
-		archive:      o.Archive,
-		provider:     o.Provider,
-		password:     sha256.Sum256([]byte(o.Password)),
-		origin:       strings.TrimRight(o.Origin, "/"),
-		verification: cmp.Or(o.Device, strings.TrimRight(o.Origin, "/")+"/device"),
-		version:      o.Version,
-		log:          o.Log,
-		now:          time.Now,
-		holders:      expirable.NewLRU[string, domain.Holder](10_000, nil, time.Minute),
-		callers:      expirable.NewLRU[string, domain.Key](10_000, nil, time.Minute),
-		touched:      expirable.NewLRU[string, struct{}](20_000, nil, time.Minute),
+		store:    o.Store,
+		archive:  o.Archive,
+		provider: o.Provider,
+		password: sha256.Sum256([]byte(o.Password)),
+		origin:   strings.TrimRight(o.Origin, "/"),
+		version:  o.Version,
+		log:      o.Log,
+		now:      time.Now,
+		holders:  expirable.NewLRU[string, domain.Holder](10_000, nil, time.Minute),
+		callers:  expirable.NewLRU[string, domain.Key](10_000, nil, time.Minute),
+		touched:  expirable.NewLRU[string, struct{}](20_000, nil, time.Minute),
 	}
 }
 

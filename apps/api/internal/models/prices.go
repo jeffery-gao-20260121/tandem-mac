@@ -3,33 +3,24 @@ package models
 import "time"
 
 type Rates struct {
-	Input        float64 `json:"input" minimum:"0" maximum:"999999" doc:"USD per million input tokens"`
-	Output       float64 `json:"output" minimum:"0" maximum:"999999" doc:"USD per million output tokens"`
-	CacheRead    float64 `json:"cache_read" minimum:"0" maximum:"999999" doc:"USD per million tokens read from the cache"`
-	CacheWrite5m float64 `json:"cache_write_5m" minimum:"0" maximum:"999999" doc:"USD per million tokens written to the 5-minute cache"`
-	CacheWrite1h float64 `json:"cache_write_1h" minimum:"0" maximum:"999999" doc:"USD per million tokens written to the 1-hour cache"`
+	Input        *float64 `json:"input" nullable:"true" doc:"USD per million input tokens; null when Langfuse has no price for them"`
+	Output       *float64 `json:"output" nullable:"true" doc:"USD per million output tokens; null when Langfuse has no price for them"`
+	CacheRead    *float64 `json:"cache_read" nullable:"true" doc:"USD per million tokens read from the cache; null when Langfuse has no price for them"`
+	CacheWrite5m *float64 `json:"cache_write_5m" nullable:"true" doc:"USD per million tokens written to the 5-minute cache, the general cache write price when Langfuse has no 5-minute price; null when it has neither"`
+	CacheWrite1h *float64 `json:"cache_write_1h" nullable:"true" doc:"USD per million tokens written to the 1-hour cache, the general cache write price when Langfuse has no 1-hour price; null when it has neither"`
 }
 
 type Price struct {
-	Model     string `json:"model" doc:"Model ID"`
-	Effective string `json:"effective" format:"date" doc:"First day the price applies, in UTC"`
+	Model    string     `json:"model" doc:"Model ID as reported by Claude Code"`
+	Turns    int64      `json:"turns" doc:"Turns that used the model"`
+	Unpriced int64      `json:"unpriced" doc:"Turns that used the model and have no estimated cost; recompute them once Langfuse has a price"`
+	Seen     time.Time  `json:"seen_at" doc:"Start of the latest turn that used the model"`
+	Priced   bool       `json:"priced" doc:"Whether new turns of the model get an estimated cost: a Langfuse model matches it and has a default price tier"`
+	Langfuse string     `json:"langfuse_model,omitempty" doc:"Name of the Langfuse model that matches; absent when none does"`
+	Pattern  string     `json:"match_pattern,omitempty" doc:"Match pattern of that Langfuse model"`
+	Scope    string     `json:"scope,omitempty" enum:"project,organization,langfuse" doc:"Who defined that Langfuse model: the Langfuse project, its organization, or Langfuse"`
+	Start    *time.Time `json:"start_date" nullable:"true" doc:"Start date of that Langfuse model; among models of the same scope the latest one wins"`
 	Rates
-}
-
-type PricePath struct {
-	Model     string `path:"model" minLength:"1" maxLength:"64" doc:"Model ID as reported by Claude Code"`
-	Effective string `path:"effective" format:"date" doc:"First day the price applies, in UTC"`
-}
-
-type PriceRequest struct {
-	PricePath
-	Body Rates
-}
-
-type Unpriced struct {
-	Model string    `json:"model" doc:"Model ID"`
-	Turns int64     `json:"turns" doc:"Turns that used the model and have no estimated cost"`
-	Seen  time.Time `json:"seen_at" doc:"Start of the latest such turn"`
 }
 
 type Period struct {
@@ -47,13 +38,7 @@ type Recomputation struct {
 
 type PricesInput struct {
 	Window
-	Sort  string   `query:"sort" enum:"model,-model,effective,-effective" default:"model" doc:"Field to sort by, - in front for descending; the effective date breaks ties"`
-	Q     string   `query:"q" maxLength:"200" search:"model" doc:"Case-insensitive search in model"`
-	Model []string `query:"model" facet:"true" doc:"Model IDs"`
-}
-
-type UnpricedInput struct {
-	Window
-	Sort string `query:"sort" enum:"model,-model,turns,-turns,seen_at,-seen_at" default:"-turns" doc:"Field to sort by, - in front for descending; the model breaks ties"`
-	Q    string `query:"q" maxLength:"200" search:"model" doc:"Case-insensitive search in model"`
+	Sort   string   `query:"sort" enum:"model,-model,turns,-turns,seen_at,-seen_at" default:"-turns" doc:"Field to sort by, - in front for descending; the model breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"model,langfuse_model" doc:"Case-insensitive search in model and langfuse_model"`
+	Priced []string `query:"priced" enum:"true,false" facet:"true" doc:"true for models whose new turns get an estimated cost, false for the others"`
 }

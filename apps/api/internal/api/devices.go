@@ -124,11 +124,15 @@ func (h *handlers) Authorize(ctx context.Context, in *models.DeviceRequest) (*mo
 }
 
 func (h *handlers) Token(ctx context.Context, in *models.TokenRequest) (*models.Secret[models.Grant], error) {
-	grant, err := h.services.Poll(ctx, in.Body)
+	grant, err := h.services.Token(ctx, in.Body)
 	if err != nil {
 		return nil, refused(err)
 	}
 	return secret(grant, nil)
+}
+
+func (h *handlers) CreateAuthorization(ctx context.Context, in *models.Request[models.AuthorizationInput]) (*models.Secret[models.Callback], error) {
+	return secret(h.services.Consent(ctx, viewer(ctx), in.Body))
 }
 
 func (h *handlers) GetDevice(ctx context.Context, in *models.DeviceQuery) (*models.Output[models.Device], error) {

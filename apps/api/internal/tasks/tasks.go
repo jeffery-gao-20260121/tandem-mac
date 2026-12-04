@@ -18,10 +18,13 @@ type task struct {
 	run      func(*services.Services, context.Context) (bool, error)
 }
 
+var prices = task{"prices", "*/10 * * * *", slog.LevelDebug, (*services.Services).RefreshPrices}
+
 var tasks = []task{
 	{"cleanup", "10 3 * * *", slog.LevelInfo, (*services.Services).Cleanup},
 	{"silence", "10 9 * * *", slog.LevelInfo, (*services.Services).DetectSilence},
 	{"attribution", "* * * * *", slog.LevelDebug, (*services.Services).Reattribute},
+	prices,
 }
 
 type logger struct {
@@ -44,6 +47,7 @@ func Start(ctx context.Context, s *services.Services, log *slog.Logger) (*cron.C
 			return nil, fmt.Errorf("schedule the task %s: %w", t.name, err)
 		}
 	}
+	go execute(ctx, s, prices, log)
 	scheduler.Start()
 	return scheduler, nil
 }
@@ -54,7 +58,7 @@ func Run(ctx context.Context, s *services.Services, name string) (bool, error) {
 			return t.run(s, ctx)
 		}
 	}
-	return false, fmt.Errorf("unknown task %q, use cleanup, silence or attribution", name)
+	return false, fmt.Errorf("unknown task %q, use cleanup, silence, attribution or prices", name)
 }
 
 func execute(ctx context.Context, s *services.Services, t task, log *slog.Logger) {

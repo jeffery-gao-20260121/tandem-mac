@@ -1,4 +1,4 @@
--- name: Models :many
+-- name: ModelUsage :many
 select u.model, count(*) as turns,
     count(*) filter (where u.cost is null and u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h > 0) as unpriced,
     max(t.started)::timestamptz as seen

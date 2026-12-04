@@ -10,67 +10,44 @@ import (
 	"time"
 )
 
-const deletePrice = `-- name: DeletePrice :execrows
-delete from prices where model = $1 and effective = $2
+const costs = `-- name: Costs :many
+select u.organization, u.session, u.turn, u.model, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h
+from usage u
+join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
+where t.started >= $1::timestamptz and t.started < $2::timestamptz
 `
 
-type DeletePriceParams struct {
-	Model     string    `db:"model"`
-	Effective time.Time `db:"effective"`
+type CostsParams struct {
+	Since time.Time `db:"since"`
+	Until time.Time `db:"until"`
 }
 
-func (q *Queries) DeletePrice(ctx context.Context, arg DeletePriceParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePrice, arg.Model, arg.Effective)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type CostsRow struct {
+	Organization string `db:"organization"`
+	Session      string `db:"session"`
+	Turn         int32  `db:"turn"`
+	Model        string `db:"model"`
+	Input        int64  `db:"input"`
+	Output       int64  `db:"output"`
+	CacheRead    int64  `db:"cache_read"`
+	CacheWrite5m int64  `db:"cache_write_5m"`
+	CacheWrite1h int64  `db:"cache_write_1h"`
 }
 
-const price = `-- name: Price :one
-select model, effective, input, output, cache_read, cache_write_5m, cache_write_1h
-from prices
-where model = $1 and effective = $2
-`
-
-type PriceParams struct {
-	Model     string    `db:"model"`
-	Effective time.Time `db:"effective"`
-}
-
-func (q *Queries) Price(ctx context.Context, arg PriceParams) (Price, error) {
-	row := q.db.QueryRow(ctx, price, arg.Model, arg.Effective)
-	var i Price
-	err := row.Scan(
-		&i.Model,
-		&i.Effective,
-		&i.Input,
-		&i.Output,
-		&i.CacheRead,
-		&i.CacheWrite5m,
-		&i.CacheWrite1h,
-	)
-	return i, err
-}
-
-const prices = `-- name: Prices :many
-select model, effective, input, output, cache_read, cache_write_5m, cache_write_1h
-from prices
-order by model, effective desc
-`
-
-func (q *Queries) Prices(ctx context.Context) ([]Price, error) {
-	rows, err := q.db.Query(ctx, prices)
+func (q *Queries) Costs(ctx context.Context, arg CostsParams) ([]CostsRow, error) {
+	rows, err := q.db.Query(ctx, costs, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Price
+	var items []CostsRow
 	for rows.Next() {
-		var i Price
+		var i CostsRow
 		if err := rows.Scan(
+			&i.Organization,
+			&i.Session,
+			&i.Turn,
 			&i.Model,
-			&i.Effective,
 			&i.Input,
 			&i.Output,
 			&i.CacheRead,
@@ -87,83 +64,37 @@ func (q *Queries) Prices(ctx context.Context) ([]Price, error) {
 	return items, nil
 }
 
-const recompute = `-- name: Recompute :execrows
-update usage u
-set cost = estimate(u.model, (t.started at time zone 'UTC')::date, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h)
-from turns t
-where t.organization = u.organization and t.session = u.session and t.number = u.turn
-    and t.started >= $1::timestamptz and t.started < $2::timestamptz
-`
-
-type RecomputeParams struct {
-	Since time.Time `db:"since"`
-	Until time.Time `db:"until"`
-}
-
-func (q *Queries) Recompute(ctx context.Context, arg RecomputeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recompute, arg.Since, arg.Until)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const savePrice = `-- name: SavePrice :exec
-insert into prices (model, effective, input, output, cache_read, cache_write_5m, cache_write_1h)
-values ($1, $2, $3, $4, $5, $6, $7)
-on conflict (model, effective) do update
-set input = excluded.input, output = excluded.output, cache_read = excluded.cache_read,
-    cache_write_5m = excluded.cache_write_5m, cache_write_1h = excluded.cache_write_1h
-`
-
-type SavePriceParams struct {
-	Model        string    `db:"model"`
-	Effective    time.Time `db:"effective"`
-	Input        float64   `db:"input"`
-	Output       float64   `db:"output"`
-	CacheRead    float64   `db:"cache_read"`
-	CacheWrite5m float64   `db:"cache_write_5m"`
-	CacheWrite1h float64   `db:"cache_write_1h"`
-}
-
-func (q *Queries) SavePrice(ctx context.Context, arg SavePriceParams) error {
-	_, err := q.db.Exec(ctx, savePrice,
-		arg.Model,
-		arg.Effective,
-		arg.Input,
-		arg.Output,
-		arg.CacheRead,
-		arg.CacheWrite5m,
-		arg.CacheWrite1h,
-	)
-	return err
-}
-
-const unpriced = `-- name: Unpriced :many
-select u.model, count(*) as turns, max(t.started)::timestamptz as seen
+const modelUsage = `-- name: ModelUsage :many
+select u.model, count(*) as turns,
+    count(*) filter (where u.cost is null and u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h > 0) as unpriced,
+    max(t.started)::timestamptz as seen
 from usage u
 join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
-where u.cost is null and u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h > 0
 group by u.model
-order by turns desc, u.model
 `
 
-type UnpricedRow struct {
-	Model string    `db:"model"`
-	Turns int64     `db:"turns"`
-	Seen  time.Time `db:"seen"`
+type ModelUsageRow struct {
+	Model    string    `db:"model"`
+	Turns    int64     `db:"turns"`
+	Unpriced int64     `db:"unpriced"`
+	Seen     time.Time `db:"seen"`
 }
 
-func (q *Queries) Unpriced(ctx context.Context) ([]UnpricedRow, error) {
-	rows, err := q.db.Query(ctx, unpriced)
+func (q *Queries) ModelUsage(ctx context.Context) ([]ModelUsageRow, error) {
+	rows, err := q.db.Query(ctx, modelUsage)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []UnpricedRow
+	var items []ModelUsageRow
 	for rows.Next() {
-		var i UnpricedRow
-		if err := rows.Scan(&i.Model, &i.Turns, &i.Seen); err != nil {
+		var i ModelUsageRow
+		if err := rows.Scan(
+			&i.Model,
+			&i.Turns,
+			&i.Unpriced,
+			&i.Seen,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -172,4 +103,39 @@ func (q *Queries) Unpriced(ctx context.Context) ([]UnpricedRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setCosts = `-- name: SetCosts :execrows
+update usage u
+set cost = nullif(x.cost, -1)
+from (
+    select unnest($1::uuid[]) as organization,
+        unnest($2::text[]) as session,
+        unnest($3::integer[]) as turn,
+        unnest($4::text[]) as model,
+        unnest($5::float8[]) as cost
+) as x
+where u.organization = x.organization and u.session = x.session and u.turn = x.turn and u.model = x.model
+`
+
+type SetCostsParams struct {
+	Organizations []string  `db:"organizations"`
+	Sessions      []string  `db:"sessions"`
+	Turns         []int32   `db:"turns"`
+	Models        []string  `db:"models"`
+	Costs         []float64 `db:"costs"`
+}
+
+func (q *Queries) SetCosts(ctx context.Context, arg SetCostsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCosts,
+		arg.Organizations,
+		arg.Sessions,
+		arg.Turns,
+		arg.Models,
+		arg.Costs,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

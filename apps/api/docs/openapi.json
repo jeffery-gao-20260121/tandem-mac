@@ -423,6 +423,56 @@
         ],
         "type": "object"
       },
+      "AuthorizationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "description": "Client ID, tandem-plugin",
+            "examples": [
+              "tandem-plugin"
+            ],
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "code_challenge": {
+            "description": "PKCE code challenge of RFC 7636: BASE64URL(SHA256(code_verifier)) without padding",
+            "examples": [
+              "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          },
+          "code_challenge_method": {
+            "description": "PKCE method, only S256",
+            "enum": [
+              "S256"
+            ],
+            "type": "string"
+          },
+          "redirect_uri": {
+            "description": "Loopback address of the plugin of RFC 8252: http on 127.0.0.1, [::1] or localhost, any port, no fragment",
+            "examples": [
+              "http://127.0.0.1:53682/callback"
+            ],
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "state": {
+            "description": "Opaque value of the plugin, returned unchanged in the callback",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_id",
+          "redirect_uri",
+          "code_challenge",
+          "code_challenge_method"
+        ],
+        "type": "object"
+      },
       "Batch": {
         "additionalProperties": false,
         "properties": {
@@ -801,6 +851,23 @@
           "output",
           "ok",
           "started_at"
+        ],
+        "type": "object"
+      },
+      "Callback": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "redirect_uri with code and state added; send the browser there at once, the code works once within 60 seconds",
+            "examples": [
+              "http://127.0.0.1:53682/callback?code=1Hj2X9\u0026state=af0ifjsldkj"
+            ],
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location"
         ],
         "type": "object"
       },
@@ -3847,48 +3914,6 @@
         ],
         "type": "object"
       },
-      "PageUnpriced": {
-        "additionalProperties": false,
-        "properties": {
-          "facets": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "format": "int64",
-                "type": "integer"
-              },
-              "type": "object"
-            },
-            "description": "For each faceted field, how many items have each value under the search and the other filters",
-            "type": "object"
-          },
-          "items": {
-            "description": "Items of this page",
-            "items": {
-              "$ref": "#/components/schemas/Unpriced"
-            },
-            "type": "array"
-          },
-          "next_cursor": {
-            "description": "Cursor of the next page, null on the last page",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "total": {
-            "description": "Items that match the filters and the search",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "next_cursor",
-          "total",
-          "facets"
-        ],
-        "type": "object"
-      },
       "Password": {
         "additionalProperties": false,
         "properties": {
@@ -4036,7 +4061,7 @@
             "type": "string"
           },
           "unpriced": {
-            "description": "Models with usage in the range that has no price; set prices under /api/system/prices",
+            "description": "Models with usage in the range that has no price; GET /api/system/prices shows the Langfuse model each one matches",
             "format": "int64",
             "type": "integer"
           },
@@ -4089,53 +4114,101 @@
         "additionalProperties": false,
         "properties": {
           "cache_read": {
-            "description": "USD per million tokens read from the cache",
+            "description": "USD per million tokens read from the cache; null when Langfuse has no price for them",
             "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "cache_write_1h": {
-            "description": "USD per million tokens written to the 1-hour cache",
+            "description": "USD per million tokens written to the 1-hour cache, the general cache write price when Langfuse has no 1-hour price; null when it has neither",
             "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "cache_write_5m": {
-            "description": "USD per million tokens written to the 5-minute cache",
+            "description": "USD per million tokens written to the 5-minute cache, the general cache write price when Langfuse has no 5-minute price; null when it has neither",
             "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          },
-          "effective": {
-            "description": "First day the price applies, in UTC",
-            "format": "date",
-            "type": "string"
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "input": {
-            "description": "USD per million input tokens",
+            "description": "USD per million input tokens; null when Langfuse has no price for them",
             "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "langfuse_model": {
+            "description": "Name of the Langfuse model that matches; absent when none does",
+            "type": "string"
+          },
+          "match_pattern": {
+            "description": "Match pattern of that Langfuse model",
+            "type": "string"
           },
           "model": {
-            "description": "Model ID",
+            "description": "Model ID as reported by Claude Code",
             "type": "string"
           },
           "output": {
-            "description": "USD per million output tokens",
+            "description": "USD per million output tokens; null when Langfuse has no price for them",
             "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "priced": {
+            "description": "Whether new turns of the model get an estimated cost: a Langfuse model matches it and has a default price tier",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "Who defined that Langfuse model: the Langfuse project, its organization, or Langfuse",
+            "enum": [
+              "project",
+              "organization",
+              "langfuse"
+            ],
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "Start of the latest turn that used the model",
+            "format": "date-time",
+            "type": "string"
+          },
+          "start_date": {
+            "description": "Start date of that Langfuse model; among models of the same scope the latest one wins",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turns": {
+            "description": "Turns that used the model",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unpriced": {
+            "description": "Turns that used the model and have no estimated cost; recompute them once Langfuse has a price",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "model",
-          "effective",
+          "turns",
+          "unpriced",
+          "seen_at",
+          "priced",
+          "start_date",
           "input",
           "output",
           "cache_read",
@@ -4401,54 +4474,6 @@
           "count",
           "previous",
           "users"
-        ],
-        "type": "object"
-      },
-      "Rates": {
-        "additionalProperties": false,
-        "properties": {
-          "cache_read": {
-            "description": "USD per million tokens read from the cache",
-            "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          },
-          "cache_write_1h": {
-            "description": "USD per million tokens written to the 1-hour cache",
-            "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          },
-          "cache_write_5m": {
-            "description": "USD per million tokens written to the 5-minute cache",
-            "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          },
-          "input": {
-            "description": "USD per million input tokens",
-            "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          },
-          "output": {
-            "description": "USD per million output tokens",
-            "format": "double",
-            "maximum": 999999,
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "required": [
-          "input",
-          "output",
-          "cache_read",
-          "cache_write_5m",
-          "cache_write_1h"
         ],
         "type": "object"
       },
@@ -5881,12 +5906,24 @@
             "description": "Client ID, tandem-plugin",
             "type": "string"
           },
+          "code": {
+            "description": "Authorization code the browser brought to redirect_uri, for the authorization code grant",
+            "type": "string"
+          },
+          "code_verifier": {
+            "description": "PKCE code verifier of RFC 7636 whose S256 challenge the code was issued for, for the authorization code grant",
+            "type": "string"
+          },
           "device_code": {
-            "description": "Device code from POST /v1/device",
+            "description": "Device code from POST /v1/device, for the device code grant",
             "type": "string"
           },
           "grant_type": {
-            "description": "urn:ietf:params:oauth:grant-type:device_code",
+            "description": "urn:ietf:params:oauth:grant-type:device_code or authorization_code",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "description": "The redirect_uri the code was issued for, for the authorization code grant",
             "type": "string"
           }
         },
@@ -6257,31 +6294,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "Unpriced": {
-        "additionalProperties": false,
-        "properties": {
-          "model": {
-            "description": "Model ID",
-            "type": "string"
-          },
-          "seen_at": {
-            "description": "Start of the latest such turn",
-            "format": "date-time",
-            "type": "string"
-          },
-          "turns": {
-            "description": "Turns that used the model and have no estimated cost",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "model",
-          "turns",
-          "seen_at"
-        ],
         "type": "object"
       },
       "Usage": {
@@ -13254,6 +13266,103 @@
         ]
       }
     },
+    "/api/me/authorizations": {
+      "post": {
+        "operationId": "create-authorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Callback"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "description": "no-store: the secret in the body is returned only once",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "client_id is not tandem-plugin, redirect_uri is not a loopback address, or code_challenge_method is not S256 (invalid_request)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "The caller lacks the permission, or uses an API key other than a user key a system key issued (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Internal error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "A dependency is unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": []
+          }
+        ],
+        "summary": "Issue the plugin an authorization code of RFC 6749 for my current organization and member (tandem.tokens.write on self): the sign-in page calls this after the member signs in and sends the browser to location; the code is bound to the client, the loopback redirect_uri and the S256 code challenge, works once within 60 seconds, and is stored only as a hash; audited as tandem.tokens.create",
+        "tags": [
+          "tokens"
+        ]
+      }
+    },
     "/api/me/config": {
       "get": {
         "operationId": "get-my-config",
@@ -18433,7 +18542,7 @@
     },
     "/api/system/prices": {
       "get": {
-        "description": "Sortable: model, effective; prefix - for descending.\nFilters: model; comma-separated values match any of them.\nFacets: model.\nq searches: model.",
+        "description": "Sortable: model, turns, seen_at; prefix - for descending.\nFilters: priced; comma-separated values match any of them.\nFacets: priced.\nq searches: model, langfuse_model.",
         "operationId": "list-system-prices",
         "parameters": [
           {
@@ -18477,41 +18586,47 @@
             }
           },
           {
-            "description": "Field to sort by, - in front for descending; the effective date breaks ties",
+            "description": "Field to sort by, - in front for descending; the model breaks ties",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "default": "model",
-              "description": "Field to sort by, - in front for descending; the effective date breaks ties",
+              "default": "-turns",
+              "description": "Field to sort by, - in front for descending; the model breaks ties",
               "enum": [
                 "model",
                 "-model",
-                "effective",
-                "-effective"
+                "turns",
+                "-turns",
+                "seen_at",
+                "-seen_at"
               ],
               "type": "string"
             }
           },
           {
-            "description": "Case-insensitive search in model",
+            "description": "Case-insensitive search in model and langfuse_model",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Case-insensitive search in model",
+              "description": "Case-insensitive search in model and langfuse_model",
               "maxLength": 200,
               "type": "string"
             }
           },
           {
-            "description": "Model IDs",
+            "description": "true for models whose new turns get an estimated cost, false for the others",
             "explode": false,
             "in": "query",
-            "name": "model",
+            "name": "priced",
             "schema": {
-              "description": "Model IDs",
+              "description": "true for models whose new turns get an estimated cost, false for the others",
               "items": {
+                "enum": [
+                  "true",
+                  "false"
+                ],
                 "type": "string"
               },
               "type": "array"
@@ -18579,7 +18694,7 @@
                 }
               }
             },
-            "description": "A dependency is unavailable"
+            "description": "The model prices of Langfuse are not loaded yet, or the database is unavailable (unavailable)"
           }
         },
         "security": [
@@ -18590,7 +18705,7 @@
             "key": []
           }
         ],
-        "summary": "Model prices in USD per million tokens (administrator)",
+        "summary": "Models in use with the Langfuse model whose default price tier estimates their cost, in USD per million tokens (administrator)",
         "tags": [
           "prices"
         ]
@@ -18668,7 +18783,7 @@
                 }
               }
             },
-            "description": "A dependency is unavailable"
+            "description": "The model prices of Langfuse are not loaded yet, or the database is unavailable (unavailable)"
           }
         },
         "security": [
@@ -18679,390 +18794,7 @@
             "key": []
           }
         ],
-        "summary": "Recompute the estimated costs of all organizations for turns started in a period, with the current prices (administrator)",
-        "tags": [
-          "prices"
-        ]
-      }
-    },
-    "/api/system/prices/unpriced": {
-      "get": {
-        "description": "Sortable: model, turns, seen_at; prefix - for descending.\nq searches: model.",
-        "operationId": "list-unpriced-models",
-        "parameters": [
-          {
-            "description": "Items per page, at most 200",
-            "explode": false,
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "default": 50,
-              "description": "Items per page, at most 200",
-              "format": "int64",
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "next_cursor of the previous page; it only works with the same filters, sort and search",
-            "explode": false,
-            "in": "query",
-            "name": "cursor",
-            "schema": {
-              "description": "next_cursor of the previous page; it only works with the same filters, sort and search",
-              "maxLength": 512,
-              "type": "string"
-            }
-          },
-          {
-            "description": "csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited",
-            "explode": false,
-            "in": "query",
-            "name": "format",
-            "schema": {
-              "default": "json",
-              "description": "csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited",
-              "enum": [
-                "json",
-                "csv"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Field to sort by, - in front for descending; the model breaks ties",
-            "explode": false,
-            "in": "query",
-            "name": "sort",
-            "schema": {
-              "default": "-turns",
-              "description": "Field to sort by, - in front for descending; the model breaks ties",
-              "enum": [
-                "model",
-                "-model",
-                "turns",
-                "-turns",
-                "seen_at",
-                "-seen_at"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Case-insensitive search in model",
-            "explode": false,
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "description": "Case-insensitive search in model",
-              "maxLength": 200,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageUnpriced"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "Content-Disposition": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "Content-Type": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "The caller lacks the permission on the target (forbidden); with an API key also a system key, or an organization key where a member is needed (forbidden)"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Internal error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "A dependency is unavailable"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "key": []
-          }
-        ],
-        "summary": "Models used without an estimated cost (administrator)",
-        "tags": [
-          "prices"
-        ]
-      }
-    },
-    "/api/system/prices/{model}/{effective}": {
-      "delete": {
-        "operationId": "delete-system-price",
-        "parameters": [
-          {
-            "description": "Model ID as reported by Claude Code",
-            "in": "path",
-            "name": "model",
-            "required": true,
-            "schema": {
-              "description": "Model ID as reported by Claude Code",
-              "maxLength": 64,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "First day the price applies, in UTC",
-            "in": "path",
-            "name": "effective",
-            "required": true,
-            "schema": {
-              "description": "First day the price applies, in UTC",
-              "format": "date",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "The caller lacks the permission on the target (forbidden); with an API key also a system key, or an organization key where a member is needed (forbidden)"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Internal error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "A dependency is unavailable"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "key": []
-          }
-        ],
-        "summary": "Delete the price of a model from a date (administrator)",
-        "tags": [
-          "prices"
-        ]
-      },
-      "put": {
-        "operationId": "save-system-price",
-        "parameters": [
-          {
-            "description": "Model ID as reported by Claude Code",
-            "in": "path",
-            "name": "model",
-            "required": true,
-            "schema": {
-              "description": "Model ID as reported by Claude Code",
-              "maxLength": 64,
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "First day the price applies, in UTC",
-            "in": "path",
-            "name": "effective",
-            "required": true,
-            "schema": {
-              "description": "First day the price applies, in UTC",
-              "format": "date",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Rates"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Price"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Price"
-                }
-              }
-            },
-            "description": "Created"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "The caller lacks the permission on the target (forbidden); with an API key also a system key, or an organization key where a member is needed (forbidden)"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "Internal error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Failure"
-                }
-              }
-            },
-            "description": "A dependency is unavailable"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "key": []
-          }
-        ],
-        "summary": "Create (201) or change (200) the price of a model from a date (administrator); stored costs change only when recomputed",
+        "summary": "Recompute the estimated costs of all organizations for turns started in a period, with the current Langfuse prices (administrator)",
         "tags": [
           "prices"
         ]
@@ -21042,7 +20774,7 @@
                 }
               }
             },
-            "description": "RFC 6749 and RFC 8628 error: authorization_pending until the member decides, slow_down when polling faster than the interval (add 5 seconds), access_denied when the member denies or is inactive, expired_token after 600 seconds, invalid_grant for a wrong or used device code, unsupported_grant_type, invalid_client or invalid_request"
+            "description": "RFC 6749 and RFC 8628 error: authorization_pending until the member decides, slow_down when polling faster than the interval (add 5 seconds), access_denied when the member denies or is inactive, expired_token after 600 seconds, invalid_grant for a wrong or used device code, or for an authorization code that is wrong, used, older than 60 seconds, issued for another redirect_uri or challenge, or of an inactive member, unsupported_grant_type, invalid_client or invalid_request"
           },
           "429": {
             "content": {
@@ -21075,7 +20807,7 @@
             "description": "A dependency is unavailable"
           }
         },
-        "summary": "Poll a device code (grant_type urn:ietf:params:oauth:grant-type:device_code); once the member approves, the personal token and the member's email are returned once",
+        "summary": "Get the personal token of the plugin, returned once with the member's email: poll a device code of RFC 8628 (grant_type urn:ietf:params:oauth:grant-type:device_code) until the member approves, or redeem an authorization code with its PKCE code_verifier of RFC 7636 (grant_type authorization_code)",
         "tags": [
           "plugin"
         ]

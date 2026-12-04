@@ -67,7 +67,7 @@ watch(open, (value) => {
                 @blur="field.handleBlur"
               />
               <FieldError v-if="!field.state.meta.isValid">
-                {{ t('prices.invalid.effective') }}
+                {{ t('prices.invalid') }}
               </FieldError>
             </Field>
           </form.Field>

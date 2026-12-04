@@ -1316,6 +1316,34 @@ export const UnitPatch = zod.object({
 export type UnitPatch = zod.input<typeof UnitPatch>;
 export type UnitPatchOutput = zod.output<typeof UnitPatch>;
 
+export const authorizationInputClientIdMin = 1;
+export const authorizationInputClientIdMax = 100;
+
+export const authorizationInputCodeChallengeRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
+export const authorizationInputRedirectUriMin = 1;
+export const authorizationInputRedirectUriMax = 2000;
+
+export const authorizationInputStateMax = 500;
+
+
+export const AuthorizationInput = zod.object({
+  "client_id": zod.string().min(authorizationInputClientIdMin).max(authorizationInputClientIdMax).describe('Client ID, tandem-plugin'),
+  "code_challenge": zod.string().regex(authorizationInputCodeChallengeRegExp).describe('PKCE code challenge of RFC 7636: BASE64URL(SHA256(code_verifier)) without padding'),
+  "code_challenge_method": zod.enum(['S256']).describe('PKCE method, only S256'),
+  "redirect_uri": zod.string().min(authorizationInputRedirectUriMin).max(authorizationInputRedirectUriMax).describe('Loopback address of the plugin of RFC 8252: http on 127.0.0.1, [::1] or localhost, any port, no fragment'),
+  "state": zod.string().max(authorizationInputStateMax).optional().describe('Opaque value of the plugin, returned unchanged in the callback')
+})
+
+export type AuthorizationInput = zod.input<typeof AuthorizationInput>;
+export type AuthorizationInputOutput = zod.output<typeof AuthorizationInput>;
+
+export const Callback = zod.object({
+  "location": zod.url().describe('redirect_uri with code and state added; send the browser there at once, the code works once within 60 seconds')
+})
+
+export type Callback = zod.input<typeof Callback>;
+export type CallbackOutput = zod.output<typeof Callback>;
+
 export const Config = zod.object({
   "capture_images": zod.boolean().describe('Whether images are uploaded'),
   "content_upload": zod.boolean().describe('Whether conversations are uploaded; when false, /lf/* drops them'),
@@ -2184,7 +2212,7 @@ export const Platform = zod.object({
   "to": zod.iso.date().describe('Last day of the range, included')
 }).describe('Days of the range'),
   "timezone": zod.string().describe('Time zone of the days: the default report_timezone of the registry'),
-  "unpriced": zod.int().describe('Models with usage in the range that has no price; set prices under /api/system/prices'),
+  "unpriced": zod.int().describe('Models with usage in the range that has no price; GET /api/system/prices shows the Langfuse model each one matches'),
   "usage": zod.object({
   "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
   "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
@@ -2196,61 +2224,43 @@ export const Platform = zod.object({
 export type Platform = zod.input<typeof Platform>;
 export type PlatformOutput = zod.output<typeof Platform>;
 
-export const priceCacheReadMin = 0;
-export const priceCacheReadMax = 999999;
-
-export const priceCacheWrite1hMin = 0;
-export const priceCacheWrite1hMax = 999999;
-
-export const priceCacheWrite5mMin = 0;
-export const priceCacheWrite5mMax = 999999;
-
-export const priceInputMin = 0;
-export const priceInputMax = 999999;
-
-export const priceOutputMin = 0;
-export const priceOutputMax = 999999;
-
-
 export const Price = zod.object({
-  "cache_read": zod.number().min(priceCacheReadMin).max(priceCacheReadMax).describe('USD per million tokens read from the cache'),
-  "cache_write_1h": zod.number().min(priceCacheWrite1hMin).max(priceCacheWrite1hMax).describe('USD per million tokens written to the 1-hour cache'),
-  "cache_write_5m": zod.number().min(priceCacheWrite5mMin).max(priceCacheWrite5mMax).describe('USD per million tokens written to the 5-minute cache'),
-  "effective": zod.iso.date().describe('First day the price applies, in UTC'),
-  "input": zod.number().min(priceInputMin).max(priceInputMax).describe('USD per million input tokens'),
-  "model": zod.string().describe('Model ID'),
-  "output": zod.number().min(priceOutputMin).max(priceOutputMax).describe('USD per million output tokens')
+  "cache_read": zod.number().nullable().describe('USD per million tokens read from the cache; null when Langfuse has no price for them'),
+  "cache_write_1h": zod.number().nullable().describe('USD per million tokens written to the 1-hour cache, the general cache write price when Langfuse has no 1-hour price; null when it has neither'),
+  "cache_write_5m": zod.number().nullable().describe('USD per million tokens written to the 5-minute cache, the general cache write price when Langfuse has no 5-minute price; null when it has neither'),
+  "input": zod.number().nullable().describe('USD per million input tokens; null when Langfuse has no price for them'),
+  "langfuse_model": zod.string().optional().describe('Name of the Langfuse model that matches; absent when none does'),
+  "match_pattern": zod.string().optional().describe('Match pattern of that Langfuse model'),
+  "model": zod.string().describe('Model ID as reported by Claude Code'),
+  "output": zod.number().nullable().describe('USD per million output tokens; null when Langfuse has no price for them'),
+  "priced": zod.boolean().describe('Whether new turns of the model get an estimated cost: a Langfuse model matches it and has a default price tier'),
+  "scope": zod.enum(['project', 'organization', 'langfuse']).optional().describe('Who defined that Langfuse model: the Langfuse project, its organization, or Langfuse'),
+  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest turn that used the model'),
+  "start_date": zod.iso.datetime({"offset":true}).nullable().describe('Start date of that Langfuse model; among models of the same scope the latest one wins'),
+  "turns": zod.int().describe('Turns that used the model'),
+  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; recompute them once Langfuse has a price')
 })
 
 export type Price = zod.input<typeof Price>;
 export type PriceOutput = zod.output<typeof Price>;
 
-export const pagePriceItemsItemCacheReadMin = 0;
-export const pagePriceItemsItemCacheReadMax = 999999;
-
-export const pagePriceItemsItemCacheWrite1hMin = 0;
-export const pagePriceItemsItemCacheWrite1hMax = 999999;
-
-export const pagePriceItemsItemCacheWrite5mMin = 0;
-export const pagePriceItemsItemCacheWrite5mMax = 999999;
-
-export const pagePriceItemsItemInputMin = 0;
-export const pagePriceItemsItemInputMax = 999999;
-
-export const pagePriceItemsItemOutputMin = 0;
-export const pagePriceItemsItemOutputMax = 999999;
-
-
 export const PagePrice = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
-  "cache_read": zod.number().min(pagePriceItemsItemCacheReadMin).max(pagePriceItemsItemCacheReadMax).describe('USD per million tokens read from the cache'),
-  "cache_write_1h": zod.number().min(pagePriceItemsItemCacheWrite1hMin).max(pagePriceItemsItemCacheWrite1hMax).describe('USD per million tokens written to the 1-hour cache'),
-  "cache_write_5m": zod.number().min(pagePriceItemsItemCacheWrite5mMin).max(pagePriceItemsItemCacheWrite5mMax).describe('USD per million tokens written to the 5-minute cache'),
-  "effective": zod.iso.date().describe('First day the price applies, in UTC'),
-  "input": zod.number().min(pagePriceItemsItemInputMin).max(pagePriceItemsItemInputMax).describe('USD per million input tokens'),
-  "model": zod.string().describe('Model ID'),
-  "output": zod.number().min(pagePriceItemsItemOutputMin).max(pagePriceItemsItemOutputMax).describe('USD per million output tokens')
+  "cache_read": zod.number().nullable().describe('USD per million tokens read from the cache; null when Langfuse has no price for them'),
+  "cache_write_1h": zod.number().nullable().describe('USD per million tokens written to the 1-hour cache, the general cache write price when Langfuse has no 1-hour price; null when it has neither'),
+  "cache_write_5m": zod.number().nullable().describe('USD per million tokens written to the 5-minute cache, the general cache write price when Langfuse has no 5-minute price; null when it has neither'),
+  "input": zod.number().nullable().describe('USD per million input tokens; null when Langfuse has no price for them'),
+  "langfuse_model": zod.string().optional().describe('Name of the Langfuse model that matches; absent when none does'),
+  "match_pattern": zod.string().optional().describe('Match pattern of that Langfuse model'),
+  "model": zod.string().describe('Model ID as reported by Claude Code'),
+  "output": zod.number().nullable().describe('USD per million output tokens; null when Langfuse has no price for them'),
+  "priced": zod.boolean().describe('Whether new turns of the model get an estimated cost: a Langfuse model matches it and has a default price tier'),
+  "scope": zod.enum(['project', 'organization', 'langfuse']).optional().describe('Who defined that Langfuse model: the Langfuse project, its organization, or Langfuse'),
+  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest turn that used the model'),
+  "start_date": zod.iso.datetime({"offset":true}).nullable().describe('Start date of that Langfuse model; among models of the same scope the latest one wins'),
+  "turns": zod.int().describe('Turns that used the model'),
+  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; recompute them once Langfuse has a price')
 })).describe('Items of this page'),
   "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
   "total": zod.int().describe('Items that match the filters and the search')
@@ -2273,56 +2283,6 @@ export const Recomputation = zod.object({
 
 export type Recomputation = zod.input<typeof Recomputation>;
 export type RecomputationOutput = zod.output<typeof Recomputation>;
-
-export const Unpriced = zod.object({
-  "model": zod.string().describe('Model ID'),
-  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest such turn'),
-  "turns": zod.int().describe('Turns that used the model and have no estimated cost')
-})
-
-export type Unpriced = zod.input<typeof Unpriced>;
-export type UnpricedOutput = zod.output<typeof Unpriced>;
-
-export const PageUnpriced = zod.object({
-  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
-  "items": zod.array(zod.object({
-  "model": zod.string().describe('Model ID'),
-  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest such turn'),
-  "turns": zod.int().describe('Turns that used the model and have no estimated cost')
-})).describe('Items of this page'),
-  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
-  "total": zod.int().describe('Items that match the filters and the search')
-})
-
-export type PageUnpriced = zod.input<typeof PageUnpriced>;
-export type PageUnpricedOutput = zod.output<typeof PageUnpriced>;
-
-export const ratesCacheReadMin = 0;
-export const ratesCacheReadMax = 999999;
-
-export const ratesCacheWrite1hMin = 0;
-export const ratesCacheWrite1hMax = 999999;
-
-export const ratesCacheWrite5mMin = 0;
-export const ratesCacheWrite5mMax = 999999;
-
-export const ratesInputMin = 0;
-export const ratesInputMax = 999999;
-
-export const ratesOutputMin = 0;
-export const ratesOutputMax = 999999;
-
-
-export const Rates = zod.object({
-  "cache_read": zod.number().min(ratesCacheReadMin).max(ratesCacheReadMax).describe('USD per million tokens read from the cache'),
-  "cache_write_1h": zod.number().min(ratesCacheWrite1hMin).max(ratesCacheWrite1hMax).describe('USD per million tokens written to the 1-hour cache'),
-  "cache_write_5m": zod.number().min(ratesCacheWrite5mMin).max(ratesCacheWrite5mMax).describe('USD per million tokens written to the 5-minute cache'),
-  "input": zod.number().min(ratesInputMin).max(ratesInputMax).describe('USD per million input tokens'),
-  "output": zod.number().min(ratesOutputMin).max(ratesOutputMax).describe('USD per million output tokens')
-})
-
-export type Rates = zod.input<typeof Rates>;
-export type RatesOutput = zod.output<typeof Rates>;
 export const listConversationsParamsLimitDefault = 50;
 export const listConversationsParamsLimitMin = 1;
 export const listConversationsParamsLimitMax = 200;
@@ -2989,6 +2949,27 @@ export const UpdateUnitBody = zod.object({
 export type UpdateUnitBody = zod.input<typeof UpdateUnitBody>;
 export type UpdateUnitBodyOutput = zod.output<typeof UpdateUnitBody>;
 
+export const createAuthorizationBodyClientIdMin = 1;
+export const createAuthorizationBodyClientIdMax = 100;
+
+export const createAuthorizationBodyCodeChallengeRegExp = new RegExp('^[A-Za-z0-9_-]{43}$');
+export const createAuthorizationBodyRedirectUriMin = 1;
+export const createAuthorizationBodyRedirectUriMax = 2000;
+
+export const createAuthorizationBodyStateMax = 500;
+
+
+export const CreateAuthorizationBody = zod.object({
+  "client_id": zod.string().min(createAuthorizationBodyClientIdMin).max(createAuthorizationBodyClientIdMax).describe('Client ID, tandem-plugin'),
+  "code_challenge": zod.string().regex(createAuthorizationBodyCodeChallengeRegExp).describe('PKCE code challenge of RFC 7636: BASE64URL(SHA256(code_verifier)) without padding'),
+  "code_challenge_method": zod.enum(['S256']).describe('PKCE method, only S256'),
+  "redirect_uri": zod.string().min(createAuthorizationBodyRedirectUriMin).max(createAuthorizationBodyRedirectUriMax).describe('Loopback address of the plugin of RFC 8252: http on 127.0.0.1, [::1] or localhost, any port, no fragment'),
+  "state": zod.string().max(createAuthorizationBodyStateMax).optional().describe('Opaque value of the plugin, returned unchanged in the callback')
+})
+
+export type CreateAuthorizationBody = zod.input<typeof CreateAuthorizationBody>;
+export type CreateAuthorizationBodyOutput = zod.output<typeof CreateAuthorizationBody>;
+
 export const getDeviceParamsUserCodeMax = 32;
 
 
@@ -3502,7 +3483,7 @@ export const listSystemPricesParamsLimitMax = 200;
 export const listSystemPricesParamsCursorMax = 512;
 
 export const listSystemPricesParamsFormatDefault = `json`;
-export const listSystemPricesParamsSortDefault = `model`;
+export const listSystemPricesParamsSortDefault = `-turns`;
 export const listSystemPricesParamsQMax = 200;
 
 
@@ -3510,9 +3491,9 @@ export const ListSystemPricesParams = zod.object({
   "limit": zod.int().min(listSystemPricesParamsLimitMin).max(listSystemPricesParamsLimitMax).default(listSystemPricesParamsLimitDefault).describe('Items per page, at most 200'),
   "cursor": zod.string().max(listSystemPricesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listSystemPricesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
-  "sort": zod.enum(['model', '-model', 'effective', '-effective']).default(listSystemPricesParamsSortDefault).describe('Field to sort by, - in front for descending; the effective date breaks ties'),
-  "q": zod.string().max(listSystemPricesParamsQMax).optional().describe('Case-insensitive search in model'),
-  "model": zod.array(zod.string()).optional().describe('Model IDs')
+  "sort": zod.enum(['model', '-model', 'turns', '-turns', 'seen_at', '-seen_at']).default(listSystemPricesParamsSortDefault).describe('Field to sort by, - in front for descending; the model breaks ties'),
+  "q": zod.string().max(listSystemPricesParamsQMax).optional().describe('Case-insensitive search in model and langfuse_model'),
+  "priced": zod.array(zod.enum(['true', 'false'])).optional().describe('true for models whose new turns get an estimated cost, false for the others')
 })
 
 export type ListSystemPricesParams = zod.input<typeof ListSystemPricesParams>;
@@ -3525,52 +3506,3 @@ export const RecomputeCostsBody = zod.object({
 
 export type RecomputeCostsBody = zod.input<typeof RecomputeCostsBody>;
 export type RecomputeCostsBodyOutput = zod.output<typeof RecomputeCostsBody>;
-
-export const listUnpricedModelsParamsLimitDefault = 50;
-export const listUnpricedModelsParamsLimitMin = 1;
-export const listUnpricedModelsParamsLimitMax = 200;
-
-export const listUnpricedModelsParamsCursorMax = 512;
-
-export const listUnpricedModelsParamsFormatDefault = `json`;
-export const listUnpricedModelsParamsSortDefault = `-turns`;
-export const listUnpricedModelsParamsQMax = 200;
-
-
-export const ListUnpricedModelsParams = zod.object({
-  "limit": zod.int().min(listUnpricedModelsParamsLimitMin).max(listUnpricedModelsParamsLimitMax).default(listUnpricedModelsParamsLimitDefault).describe('Items per page, at most 200'),
-  "cursor": zod.string().max(listUnpricedModelsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
-  "format": zod.enum(['json', 'csv']).default(listUnpricedModelsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
-  "sort": zod.enum(['model', '-model', 'turns', '-turns', 'seen_at', '-seen_at']).default(listUnpricedModelsParamsSortDefault).describe('Field to sort by, - in front for descending; the model breaks ties'),
-  "q": zod.string().max(listUnpricedModelsParamsQMax).optional().describe('Case-insensitive search in model')
-})
-
-export type ListUnpricedModelsParams = zod.input<typeof ListUnpricedModelsParams>;
-export type ListUnpricedModelsParamsOutput = zod.output<typeof ListUnpricedModelsParams>;
-
-export const saveSystemPriceBodyCacheReadMin = 0;
-export const saveSystemPriceBodyCacheReadMax = 999999;
-
-export const saveSystemPriceBodyCacheWrite1hMin = 0;
-export const saveSystemPriceBodyCacheWrite1hMax = 999999;
-
-export const saveSystemPriceBodyCacheWrite5mMin = 0;
-export const saveSystemPriceBodyCacheWrite5mMax = 999999;
-
-export const saveSystemPriceBodyInputMin = 0;
-export const saveSystemPriceBodyInputMax = 999999;
-
-export const saveSystemPriceBodyOutputMin = 0;
-export const saveSystemPriceBodyOutputMax = 999999;
-
-
-export const SaveSystemPriceBody = zod.object({
-  "cache_read": zod.number().min(saveSystemPriceBodyCacheReadMin).max(saveSystemPriceBodyCacheReadMax).describe('USD per million tokens read from the cache'),
-  "cache_write_1h": zod.number().min(saveSystemPriceBodyCacheWrite1hMin).max(saveSystemPriceBodyCacheWrite1hMax).describe('USD per million tokens written to the 1-hour cache'),
-  "cache_write_5m": zod.number().min(saveSystemPriceBodyCacheWrite5mMin).max(saveSystemPriceBodyCacheWrite5mMax).describe('USD per million tokens written to the 5-minute cache'),
-  "input": zod.number().min(saveSystemPriceBodyInputMin).max(saveSystemPriceBodyInputMax).describe('USD per million input tokens'),
-  "output": zod.number().min(saveSystemPriceBodyOutputMin).max(saveSystemPriceBodyOutputMax).describe('USD per million output tokens')
-})
-
-export type SaveSystemPriceBody = zod.input<typeof SaveSystemPriceBody>;
-export type SaveSystemPriceBodyOutput = zod.output<typeof SaveSystemPriceBody>;

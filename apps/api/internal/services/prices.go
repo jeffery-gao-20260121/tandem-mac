@@ -2,109 +2,68 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/models"
-	"github.com/mspbots/tandem/apps/api/internal/repositories"
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
+
+var errUnloaded = errors.New("the model prices of Langfuse are not loaded yet")
+
+type quote struct {
+	rates domain.Rates
+	ok    bool
+}
+
+func (s *Services) RefreshPrices(ctx context.Context) (bool, error) {
+	list, err := s.archive.Models(ctx)
+	if err != nil {
+		return true, fmt.Errorf("fetch the model prices of Langfuse: %w", err)
+	}
+	pricing, skipped := domain.NewPricing(list)
+	for _, err := range skipped {
+		s.log.WarnContext(ctx, "skipped a Langfuse model whose match pattern Go cannot compile", "error", err)
+	}
+	s.pricing.Store(pricing)
+	return true, nil
+}
 
 func (s *Services) Prices(ctx context.Context, viewer domain.Viewer, in models.PricesInput) (models.Page[models.Price], error) {
 	return priceCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.prices.export"}, func() ([]models.Price, error) {
 		if err := operate(viewer); err != nil {
 			return nil, err
 		}
-		rows, err := s.store.Prices(ctx)
+		pricing := s.pricing.Load()
+		if pricing == nil {
+			return nil, errUnloaded
+		}
+		rows, err := s.store.ModelUsage(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("list prices: %w", err)
+			return nil, fmt.Errorf("list the models in use: %w", err)
 		}
 		list := make([]models.Price, 0, len(rows))
 		for _, row := range rows {
-			list = append(list, price(row))
-		}
-		return list, nil
-	})
-}
-
-func (s *Services) SavePrice(ctx context.Context, viewer domain.Viewer, in models.PriceRequest) (models.Price, bool, error) {
-	if err := operate(viewer); err != nil {
-		return models.Price{}, false, err
-	}
-	key, err := priceKey(in.PricePath)
-	if err != nil {
-		return models.Price{}, false, err
-	}
-	var saved schemas.Price
-	created := false
-	err = s.store.Transact(ctx, func(q schemas.Querier) error {
-		_, err := q.Price(ctx, key)
-		switch {
-		case repositories.Missing(err):
-			created = true
-		case err != nil:
-			return err
-		}
-		rates := in.Body
-		if err := q.SavePrice(ctx, schemas.SavePriceParams{
-			Model:        key.Model,
-			Effective:    key.Effective,
-			Input:        rates.Input,
-			Output:       rates.Output,
-			CacheRead:    rates.CacheRead,
-			CacheWrite5m: rates.CacheWrite5m,
-			CacheWrite1h: rates.CacheWrite1h,
-		}); err != nil {
-			return err
-		}
-		if saved, err = q.Price(ctx, key); err != nil {
-			return err
-		}
-		return record(ctx, q, audit{actor: viewer, action: "system.prices.update", kind: "price", target: key.Model, details: price(saved)})
-	})
-	if err != nil {
-		return models.Price{}, false, fmt.Errorf("save the price: %w", err)
-	}
-	return price(saved), created, nil
-}
-
-func (s *Services) DeletePrice(ctx context.Context, viewer domain.Viewer, in models.PricePath) error {
-	if err := operate(viewer); err != nil {
-		return err
-	}
-	key, err := priceKey(in)
-	if err != nil {
-		return err
-	}
-	err = s.store.Transact(ctx, func(q schemas.Querier) error {
-		deleted, err := q.DeletePrice(ctx, schemas.DeletePriceParams(key))
-		if err != nil {
-			return err
-		}
-		if deleted == 0 {
-			return domain.Missing("Price not found")
-		}
-		return record(ctx, q, audit{actor: viewer, action: "system.prices.delete", kind: "price", target: key.Model, details: map[string]string{"effective": in.Effective}})
-	})
-	if err != nil {
-		return fmt.Errorf("delete the price: %w", err)
-	}
-	return nil
-}
-
-func (s *Services) Unpriced(ctx context.Context, viewer domain.Viewer, in models.UnpricedInput) (models.Page[models.Unpriced], error) {
-	return unpricedCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.prices.export"}, func() ([]models.Unpriced, error) {
-		if err := operate(viewer); err != nil {
-			return nil, err
-		}
-		rows, err := s.store.Unpriced(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("list unpriced models: %w", err)
-		}
-		list := make([]models.Unpriced, 0, len(rows))
-		for _, row := range rows {
-			list = append(list, models.Unpriced{Model: row.Model, Turns: row.Turns, Seen: row.Seen})
+			price := models.Price{Model: row.Model, Turns: row.Turns, Unpriced: row.Unpriced, Seen: row.Seen}
+			if model, ok := pricing.Match(row.Model); ok {
+				price.Langfuse, price.Pattern, price.Scope, price.Start = model.Name, model.Pattern, strings.ToLower(model.Scope), model.Start
+				if rates, ok := model.Rates(); ok {
+					price.Priced = true
+					price.Rates = models.Rates{
+						Input:        million(rates.Input),
+						Output:       million(rates.Output),
+						CacheRead:    million(rates.CacheRead),
+						CacheWrite5m: million(rates.CacheWrite5m),
+						CacheWrite1h: million(rates.CacheWrite1h),
+					}
+				}
+			}
+			list = append(list, price)
 		}
 		return list, nil
 	})
@@ -119,14 +78,45 @@ func (s *Services) Recompute(ctx context.Context, viewer domain.Viewer, in model
 	if fromErr != nil || toErr != nil || to.Before(from) {
 		return models.Recomputation{}, domain.Invalid("from and to must be dates, and to cannot be before from")
 	}
+	pricing := s.pricing.Load()
+	if pricing == nil {
+		return models.Recomputation{}, errUnloaded
+	}
 	var result models.Recomputation
 	err := s.store.Transact(ctx, func(q schemas.Querier) error {
-		updated, err := q.Recompute(ctx, schemas.RecomputeParams{Since: from, Until: to.AddDate(0, 0, 1)})
-		if err != nil {
-			return err
+		quotes := map[string]quote{}
+		for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+			rows, err := q.Costs(ctx, schemas.CostsParams{Since: day, Until: day.AddDate(0, 0, 1)})
+			if err != nil {
+				return err
+			}
+			if len(rows) == 0 {
+				continue
+			}
+			var batch schemas.SetCostsParams
+			for _, row := range rows {
+				quoted, seen := quotes[row.Model]
+				if !seen {
+					quoted.rates, quoted.ok = pricing.Rates(row.Model)
+					quotes[row.Model] = quoted
+				}
+				cost := -1.0
+				if quoted.ok {
+					cost = quoted.rates.Cost(domain.Usage{Input: row.Input, Output: row.Output, CacheRead: row.CacheRead, CacheWrite5m: row.CacheWrite5m, CacheWrite1h: row.CacheWrite1h})
+				}
+				batch.Organizations = append(batch.Organizations, row.Organization)
+				batch.Sessions = append(batch.Sessions, row.Session)
+				batch.Turns = append(batch.Turns, row.Turn)
+				batch.Models = append(batch.Models, row.Model)
+				batch.Costs = append(batch.Costs, cost)
+			}
+			updated, err := q.SetCosts(ctx, batch)
+			if err != nil {
+				return err
+			}
+			result.Updated += updated
 		}
-		result.Updated = updated
-		return record(ctx, q, audit{actor: viewer, action: "system.prices.recompute", details: map[string]any{"from": in.From, "to": in.To, "updated": updated}})
+		return record(ctx, q, audit{actor: viewer, action: "system.prices.recompute", details: map[string]any{"from": in.From, "to": in.To, "updated": result.Updated}})
 	})
 	if err != nil {
 		return models.Recomputation{}, fmt.Errorf("recompute the costs: %w", err)
@@ -134,50 +124,26 @@ func (s *Services) Recompute(ctx context.Context, viewer domain.Viewer, in model
 	return result, nil
 }
 
-func priceKey(in models.PricePath) (schemas.PriceParams, error) {
-	effective, err := time.Parse(time.DateOnly, in.Effective)
-	if err != nil {
-		return schemas.PriceParams{}, domain.Invalid("effective is not a date")
+func million(rate *float64) *float64 {
+	if rate == nil {
+		return nil
 	}
-	return schemas.PriceParams{Model: in.Model, Effective: effective}, nil
-}
-
-func price(row schemas.Price) models.Price {
-	return models.Price{
-		Model:     row.Model,
-		Effective: row.Effective.Format(time.DateOnly),
-		Rates: models.Rates{
-			Input:        row.Input,
-			Output:       row.Output,
-			CacheRead:    row.CacheRead,
-			CacheWrite5m: row.CacheWrite5m,
-			CacheWrite1h: row.CacheWrite1h,
-		},
-	}
+	value := math.Round(*rate*1e12) / 1e6
+	return &value
 }
 
 var priceCatalog = catalog[models.Price]{
-	key: func(p models.Price) string { return p.Model + " " + p.Effective },
+	key: func(p models.Price) string { return p.Model },
 	sorts: map[string]func(models.Price) any{
-		"model":     func(p models.Price) any { return p.Model },
-		"effective": func(p models.Price) any { return p.Effective },
+		"model":   func(p models.Price) any { return p.Model },
+		"turns":   func(p models.Price) any { return p.Turns },
+		"seen_at": func(p models.Price) any { return p.Seen },
 	},
 	filters: map[string]func(models.Price) []string{
-		"model": func(p models.Price) []string { return one(p.Model) },
+		"priced": func(p models.Price) []string { return one(strconv.FormatBool(p.Priced)) },
 	},
 	search: []func(models.Price) string{
 		func(p models.Price) string { return p.Model },
-	},
-}
-
-var unpricedCatalog = catalog[models.Unpriced]{
-	key: func(u models.Unpriced) string { return u.Model },
-	sorts: map[string]func(models.Unpriced) any{
-		"model":   func(u models.Unpriced) any { return u.Model },
-		"turns":   func(u models.Unpriced) any { return u.Turns },
-		"seen_at": func(u models.Unpriced) any { return u.Seen },
-	},
-	search: []func(models.Unpriced) string{
-		func(u models.Unpriced) string { return u.Model },
+		func(p models.Price) string { return p.Langfuse },
 	},
 }

@@ -15,6 +15,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AuthorizationInput,
+  Callback,
   Decision,
   Device,
   Failure,
@@ -370,6 +372,94 @@ export const useRevokeAdminToken = <TError = globalThis.Error & { info?: Failure
         TContext
       > => {
       return useMutation(getRevokeAdminTokenMutationOptions(options), queryClient);
+    }
+    export const getCreateAuthorizationUrl = () => {
+
+
+
+
+  return `/api/me/authorizations`
+}
+
+/**
+ * @summary Issue the plugin an authorization code of RFC 6749 for my current organization and member (tandem.tokens.write on self): the sign-in page calls this after the member signs in and sends the browser to location; the code is bound to the client, the loopback redirect_uri and the S256 code challenge, works once within 60 seconds, and is stored only as a hash; audited as tandem.tokens.create
+ */
+export const createAuthorization = async (authorizationInput: AuthorizationInput, options?: RequestInit): Promise<Callback> => {
+
+  const res = await fetch(getCreateAuthorizationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(authorizationInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: Callback, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: Callback = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+
+
+export const getCreateAuthorizationMutationKey = () => ['createAuthorization'] as const;
+
+export const getCreateAuthorizationMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuthorization>>, TError,CreateAuthorizationMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuthorization>>, TError,CreateAuthorizationMutationVariables, TContext> => {
+
+const mutationKey = getCreateAuthorizationMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuthorization>>, CreateAuthorizationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAuthorization(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAuthorizationMutationResult = NonNullable<Awaited<ReturnType<typeof createAuthorization>>>
+    export type CreateAuthorizationMutationBody = AuthorizationInput
+    export type CreateAuthorizationMutationError = globalThis.Error & { info?: Failure; status?: number }
+    export type CreateAuthorizationMutationVariables = {data: AuthorizationInput}
+
+    /** @summary Issue the plugin an authorization code of RFC 6749 for my current organization and member (tandem.tokens.write on self): the sign-in page calls this after the member signs in and sends the browser to location; the code is bound to the client, the loopback redirect_uri and the S256 code challenge, works once within 60 seconds, and is stored only as a hash; audited as tandem.tokens.create */
+export const useCreateAuthorization = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuthorization>>, TError,CreateAuthorizationMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationReturnType<
+        Awaited<ReturnType<typeof createAuthorization>>,
+        TError,
+        CreateAuthorizationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAuthorizationMutationOptions(options), queryClient);
     }
     export const getGetDeviceUrl = (params: GetDeviceParams,) => {
   const normalizedParams = new URLSearchParams();
