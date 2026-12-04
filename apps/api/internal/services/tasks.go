@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
+	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
 func (s *Services) Cleanup(ctx context.Context) (bool, error) {
@@ -20,10 +21,12 @@ func (s *Services) Cleanup(ctx context.Context) (bool, error) {
 			{"session_events", s.store.PurgeSessionEvents},
 			{"shares", func(ctx context.Context) (int64, error) { return s.store.PurgeShares(ctx, retained) }},
 			{"audits", func(ctx context.Context) (int64, error) { return s.store.PurgeAudits(ctx, retained) }},
-			{"codes", func(ctx context.Context) (int64, error) { return s.store.PurgeCodes(ctx, now) }},
+			{"devices", func(ctx context.Context) (int64, error) { return s.store.PurgeDevices(ctx, now) }},
 			{"links", func(ctx context.Context) (int64, error) { return s.store.PurgeLinks(ctx, now) }},
 			{"tokens", func(ctx context.Context) (int64, error) { return s.store.PurgeTokens(ctx, lapsed) }},
-			{"keys", func(ctx context.Context) (int64, error) { return s.store.PurgeKeys(ctx, lapsed) }},
+			{"keys", func(ctx context.Context) (int64, error) {
+				return s.store.PurgeKeys(ctx, schemas.PurgeKeysParams{Before: lapsed, Now: now})
+			}},
 		}
 		deleted := make(map[string]int64, len(steps))
 		for _, step := range steps {

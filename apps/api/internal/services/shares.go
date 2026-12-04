@@ -20,7 +20,7 @@ func (s *Services) Share(ctx context.Context, holder domain.Holder, in models.Sh
 	if err != nil {
 		return models.Delivery{}, domain.Invalid("week_start is not a date")
 	}
-	author, err := s.member(ctx, holder.Organization, holder.Email)
+	author, err := s.member(ctx, holder.Organization, holder.Member)
 	if err != nil {
 		return models.Delivery{}, err
 	}
@@ -34,7 +34,7 @@ func (s *Services) Share(ctx context.Context, holder domain.Holder, in models.Sh
 	if err != nil {
 		return models.Delivery{}, err
 	}
-	id, err := s.store.SaveShare(ctx, schemas.SaveShareParams{Organization: holder.Organization, Email: holder.Email, Manager: manager.Member.Email, Week: domain.Monday(day), Content: in.Content})
+	id, err := s.store.SaveShare(ctx, schemas.SaveShareParams{Organization: holder.Organization, Member: holder.Member, Manager: manager.Member.ID, Week: domain.Monday(day), Content: in.Content})
 	if err != nil {
 		return models.Delivery{}, fmt.Errorf("share the weekly report: %w", err)
 	}
@@ -43,10 +43,10 @@ func (s *Services) Share(ctx context.Context, holder domain.Holder, in models.Sh
 
 func (s *Services) ReceivedShares(ctx context.Context, viewer domain.Viewer, in models.SharesInput) (models.Page[models.Share], error) {
 	return shareCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.shares.export"}, func() ([]models.Share, error) {
-		if err := admitted(viewer); err != nil {
+		if err := personal(viewer); err != nil {
 			return nil, err
 		}
-		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Manager: &viewer.Email})
+		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Manager: &viewer.Member})
 	})
 }
 
@@ -55,15 +55,18 @@ func (s *Services) SentShares(ctx context.Context, viewer domain.Viewer, in mode
 		if err := s.self(ctx, viewer, domain.SharesWrite); err != nil {
 			return nil, err
 		}
-		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Email: &viewer.Email})
+		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Member: &viewer.Member})
 	})
 }
 
 func (s *Services) OpenShare(ctx context.Context, viewer domain.Viewer, in models.SharePath) (models.ShareDetail, error) {
-	if err := admitted(viewer); err != nil {
+	if err := personal(viewer); err != nil {
 		return models.ShareDetail{}, err
 	}
-	content, err := s.store.OpenShare(ctx, schemas.OpenShareParams{Mark: !viewer.Impersonating(), Organization: viewer.Organization, ID: in.ID, Manager: viewer.Email})
+	if viewer.Key != nil && !viewer.Key.Personal() {
+		return models.ShareDetail{}, domain.Forbidden("Only user keys a system key issued act on the member's own rights")
+	}
+	content, err := s.store.OpenShare(ctx, schemas.OpenShareParams{Mark: !viewer.Impersonating(), Organization: viewer.Organization, ID: in.ID, Manager: viewer.Member})
 	if repositories.Missing(err) {
 		return models.ShareDetail{}, domain.Missing("Weekly report not found")
 	}
@@ -84,7 +87,7 @@ func (s *Services) WithdrawShare(ctx context.Context, viewer domain.Viewer, in m
 	if err := s.own(ctx, viewer, domain.SharesWrite); err != nil {
 		return err
 	}
-	deleted, err := s.store.WithdrawShare(ctx, schemas.WithdrawShareParams{Organization: viewer.Organization, ID: in.ID, Email: viewer.Email})
+	deleted, err := s.store.WithdrawShare(ctx, schemas.WithdrawShareParams{Organization: viewer.Organization, ID: in.ID, Member: viewer.Member})
 	if err != nil {
 		return fmt.Errorf("withdraw the weekly report: %w", err)
 	}
@@ -103,6 +106,7 @@ func (s *Services) shares(ctx context.Context, filter schemas.SharesParams) ([]m
 	for _, row := range rows {
 		list = append(list, models.Share{
 			ID:          row.ID,
+			Member:      row.Member,
 			Email:       row.Email,
 			Name:        row.Name,
 			Manager:     row.Manager,

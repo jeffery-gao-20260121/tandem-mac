@@ -70,10 +70,10 @@ func (s *Services) Config(ctx context.Context, holder domain.Holder) (models.Con
 }
 
 func (s *Services) MyConfig(ctx context.Context, viewer domain.Viewer) (models.Config, error) {
-	if err := admitted(viewer); err != nil {
+	if err := personal(viewer); err != nil {
 		return models.Config{}, err
 	}
-	member, err := s.member(ctx, viewer.Organization, viewer.Email)
+	member, err := s.member(ctx, viewer.Organization, viewer.Member)
 	if err != nil {
 		return models.Config{}, err
 	}

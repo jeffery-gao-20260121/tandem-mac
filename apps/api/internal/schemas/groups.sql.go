@@ -10,14 +10,14 @@ import (
 )
 
 const addMembership = `-- name: AddMembership :execrows
-insert into memberships (organization, "group", email, source) values ($1, $2, $3, $4)
-on conflict ("group", email) do nothing
+insert into memberships (organization, "group", member, source) values ($1, $2, $3, $4)
+on conflict ("group", member) do nothing
 `
 
 type AddMembershipParams struct {
 	Organization string `db:"organization"`
 	Group        int64  `db:"group"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 	Source       string `db:"source"`
 }
 
@@ -25,7 +25,7 @@ func (q *Queries) AddMembership(ctx context.Context, arg AddMembershipParams) (i
 	result, err := q.db.Exec(ctx, addMembership,
 		arg.Organization,
 		arg.Group,
-		arg.Email,
+		arg.Member,
 		arg.Source,
 	)
 	if err != nil {
@@ -215,13 +215,13 @@ func (q *Queries) Groups(ctx context.Context, arg GroupsParams) ([]GroupsRow, er
 }
 
 const memberships = `-- name: Memberships :many
-select x."group", x.email, x.source, m.name
+select x."group", x.member, m.email, x.source, m.name
 from memberships x
-join members m on m.organization = x.organization and m.email = x.email
+join members m on m.id = x.member
 where x.organization = $1::uuid
     and ($2::bigint is null or x."group" = $2::bigint)
     and ($3::text is null or x.source = $3::text)
-order by m.name, x.email
+order by m.name, m.email
 `
 
 type MembershipsParams struct {
@@ -232,6 +232,7 @@ type MembershipsParams struct {
 
 type MembershipsRow struct {
 	Group  int64  `db:"group"`
+	Member string `db:"member"`
 	Email  string `db:"email"`
 	Source string `db:"source"`
 	Name   string `db:"name"`
@@ -248,6 +249,7 @@ func (q *Queries) Memberships(ctx context.Context, arg MembershipsParams) ([]Mem
 		var i MembershipsRow
 		if err := rows.Scan(
 			&i.Group,
+			&i.Member,
 			&i.Email,
 			&i.Source,
 			&i.Name,
@@ -264,14 +266,14 @@ func (q *Queries) Memberships(ctx context.Context, arg MembershipsParams) ([]Mem
 
 const pruneMemberships = `-- name: PruneMemberships :execrows
 delete from memberships
-where organization = $1 and "group" = $2 and source = $3 and not (email = any($4::text[]))
+where organization = $1 and "group" = $2 and source = $3 and not (member = any($4::uuid[]))
 `
 
 type PruneMembershipsParams struct {
 	Organization string   `db:"organization"`
 	ID           int64    `db:"id"`
 	Source       string   `db:"source"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 }
 
 func (q *Queries) PruneMemberships(ctx context.Context, arg PruneMembershipsParams) (int64, error) {
@@ -279,7 +281,7 @@ func (q *Queries) PruneMemberships(ctx context.Context, arg PruneMembershipsPara
 		arg.Organization,
 		arg.ID,
 		arg.Source,
-		arg.Emails,
+		arg.Members,
 	)
 	if err != nil {
 		return 0, err
@@ -288,13 +290,13 @@ func (q *Queries) PruneMemberships(ctx context.Context, arg PruneMembershipsPara
 }
 
 const removeMembership = `-- name: RemoveMembership :execrows
-delete from memberships where organization = $1 and "group" = $2 and email = $3 and source = $4
+delete from memberships where organization = $1 and "group" = $2 and member = $3 and source = $4
 `
 
 type RemoveMembershipParams struct {
 	Organization string `db:"organization"`
 	Group        int64  `db:"group"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 	Source       string `db:"source"`
 }
 
@@ -302,7 +304,7 @@ func (q *Queries) RemoveMembership(ctx context.Context, arg RemoveMembershipPara
 	result, err := q.db.Exec(ctx, removeMembership,
 		arg.Organization,
 		arg.Group,
-		arg.Email,
+		arg.Member,
 		arg.Source,
 	)
 	if err != nil {

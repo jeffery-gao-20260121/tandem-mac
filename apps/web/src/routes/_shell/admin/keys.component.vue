@@ -12,7 +12,7 @@ import { counted } from '../../../utils'
 const { t, d } = useI18n()
 const formats = useFormats()
 
-const { data: listing } = useListIamKeys(() => ({ limit: 200 }))
+const { data: listing } = useListIamKeys(() => ({ limit: 200, issued: ['false' as const] }))
 const { mutate: revoke } = useRevokeIamKey()
 const creating = ref(false)
 

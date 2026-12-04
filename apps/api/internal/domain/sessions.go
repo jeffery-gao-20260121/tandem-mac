@@ -15,9 +15,11 @@ const (
 type Viewer struct {
 	Email        string
 	Organization string
+	Member       string
 	Confined     bool
 	Admin        bool
 	Started      time.Time
+	Key          *Key
 }
 
 type Attempt struct {
@@ -38,14 +40,17 @@ type Provider interface {
 }
 
 func (v Viewer) Label() string {
-	if v.Admin {
+	switch {
+	case v.Admin:
 		return Administrator
+	case v.Member == "" && v.Key != nil:
+		return v.Key.Label()
 	}
-	return v.Email
+	return PrincipalUser + ":" + v.Member
 }
 
 func (v Viewer) Impersonating() bool {
-	return v.Admin && v.Email != ""
+	return v.Admin && v.Member != ""
 }
 
 func (c Claims) Identity() (string, error) {

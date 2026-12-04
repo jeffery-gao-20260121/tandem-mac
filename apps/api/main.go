@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 	_ "time/tzdata"
 
 	"github.com/spf13/cobra"
@@ -67,12 +68,12 @@ func openapi() *cobra.Command {
 }
 
 func keys() *cobra.Command {
-	var in models.KeyInput
+	var in models.SystemKeyInput
 	var days int
 	create := &cobra.Command{Use: "create", Short: "Create a system API key and print it once", Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			if command.Flags().Changed("expires-in-days") {
-				in.Days = &days
+				in.Expires = new(time.Now().AddDate(0, 0, days))
 			}
 			return run(command, func(ctx context.Context, s *services.Services) error {
 				key, err := s.CreateSystemKey(ctx, domain.System{}, in)
@@ -85,7 +86,7 @@ func keys() *cobra.Command {
 		}}
 	flags := create.Flags()
 	flags.StringVar(&in.Name, "name", "", "name of the external application")
-	flags.StringSliceVar(&in.Permissions, "permissions", nil, "system permissions the key carries: system.organizations.write, system.keys.write")
+	flags.StringSliceVar(&in.Permissions, "permissions", nil, "system permissions the key carries: system.organizations.write, system.keys.write, system.conversations.read")
 	flags.IntVar(&days, "expires-in-days", 0, "days until the key expires, 1 to 365; no expiry when omitted")
 	_ = create.MarkFlagRequired("name")
 	_ = create.MarkFlagRequired("permissions")

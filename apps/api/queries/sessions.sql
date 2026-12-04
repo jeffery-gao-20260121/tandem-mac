@@ -1,10 +1,10 @@
 -- name: SaveSession :execrows
-insert into sessions (organization, id, email, labels, started)
+insert into sessions (organization, id, member, labels, started)
 values ($1, $2, $3, $4, $5)
 on conflict (organization, id) do update
 set labels = case when sessions.labels = '{}'::jsonb then excluded.labels else sessions.labels end,
     started = least(sessions.started, excluded.started)
-where sessions.email = excluded.email;
+where sessions.member = excluded.member;
 
 -- name: CreateSessionEvent :execrows
 insert into session_events (organization, id) values ($1, $2)
@@ -18,11 +18,11 @@ where organization = sqlc.arg(organization) and id = sqlc.arg(id)
 -- name: DeleteSessionEvents :execrows
 delete from session_events e
 using sessions s
-where s.organization = $1 and s.email = $2
+where s.organization = $1 and s.member = $2
     and e.organization = s.organization and regexp_replace(e.id, ':(start|end):[0-9]+$', '') = s.id;
 
 -- name: DeleteSessions :execrows
-delete from sessions where organization = $1 and email = $2;
+delete from sessions where organization = $1 and member = $2;
 
 -- name: PurgeSessions :execrows
 delete from sessions s

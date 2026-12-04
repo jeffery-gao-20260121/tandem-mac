@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -16,12 +17,14 @@
 import type {
   Failure,
   IssuedKey,
-  KeyInput,
   ListIamKeysParams,
   ListMyKeysParams,
   ListSystemKeysParams,
+  OrganizationKeyInput,
   PageKey,
-  Sync
+  Sync,
+  SystemKeyInput,
+  UserKeyInput
 } from '@tandem/models/api';
 
 import {
@@ -90,8 +93,8 @@ export const getListIamKeysUrl = (params?: ListIamKeysParams,) => {
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary Organization and user keys of the current organization (iam.keys.write on the organization)
  */
@@ -158,8 +161,8 @@ export type ListIamKeysQueryError = globalThis.Error & { info?: Failure; status?
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary Organization and user keys of the current organization (iam.keys.write on the organization)
  */
@@ -191,16 +194,16 @@ export const getCreateIamKeyUrl = () => {
 }
 
 /**
- * @summary Create an organization key carrying permissions I have on the organization, or the key-only iam.links.write and iam.scim; the full key is returned only once
+ * @summary Create an organization key carrying the permissions of roles on the organization that keys can carry, each one I have on the organization unless only keys can carry it; the full key is returned only once
  */
-export const createIamKey = async (keyInput: KeyInput, options?: RequestInit): Promise<IssuedKey> => {
+export const createIamKey = async (organizationKeyInput: OrganizationKeyInput, options?: RequestInit): Promise<IssuedKey> => {
 
   const res = await fetch(getCreateIamKeyUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(keyInput)
+    body: JSON.stringify(organizationKeyInput)
   }
 )
 
@@ -255,11 +258,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateIamKeyMutationResult = NonNullable<Awaited<ReturnType<typeof createIamKey>>>
-    export type CreateIamKeyMutationBody = KeyInput
+    export type CreateIamKeyMutationBody = OrganizationKeyInput
     export type CreateIamKeyMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type CreateIamKeyMutationVariables = {data: KeyInput}
+    export type CreateIamKeyMutationVariables = {data: OrganizationKeyInput}
 
-    /** @summary Create an organization key carrying permissions I have on the organization, or the key-only iam.links.write and iam.scim; the full key is returned only once */
+    /** @summary Create an organization key carrying the permissions of roles on the organization that keys can carry, each one I have on the organization unless only keys can carry it; the full key is returned only once */
 export const useCreateIamKey = <TError = globalThis.Error & { info?: Failure; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createIamKey>>, TError,CreateIamKeyMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -555,8 +558,8 @@ export const getListMyKeysUrl = (params?: ListMyKeysParams,) => {
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary My user keys in the current organization (iam.keys.write on self)
  */
@@ -623,8 +626,8 @@ export type ListMyKeysQueryError = globalThis.Error & { info?: Failure; status?:
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary My user keys in the current organization (iam.keys.write on self)
  */
@@ -656,16 +659,16 @@ export const getCreateMyKeyUrl = () => {
 }
 
 /**
- * @summary Create a user key for myself carrying permissions I have in some scope; the full key is returned only once
+ * @summary Create a user key for myself carrying permissions I have in some scope, all of them when omitted; the full key is returned only once
  */
-export const createMyKey = async (keyInput: KeyInput, options?: RequestInit): Promise<IssuedKey> => {
+export const createMyKey = async (userKeyInput: UserKeyInput, options?: RequestInit): Promise<IssuedKey> => {
 
   const res = await fetch(getCreateMyKeyUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(keyInput)
+    body: JSON.stringify(userKeyInput)
   }
 )
 
@@ -720,11 +723,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateMyKeyMutationResult = NonNullable<Awaited<ReturnType<typeof createMyKey>>>
-    export type CreateMyKeyMutationBody = KeyInput
+    export type CreateMyKeyMutationBody = UserKeyInput
     export type CreateMyKeyMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type CreateMyKeyMutationVariables = {data: KeyInput}
+    export type CreateMyKeyMutationVariables = {data: UserKeyInput}
 
-    /** @summary Create a user key for myself carrying permissions I have in some scope; the full key is returned only once */
+    /** @summary Create a user key for myself carrying permissions I have in some scope, all of them when omitted; the full key is returned only once */
 export const useCreateMyKey = <TError = globalThis.Error & { info?: Failure; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMyKey>>, TError,CreateMyKeyMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationReturnType<
@@ -840,8 +843,8 @@ export const useRevokeMyKey = <TError = globalThis.Error & { info?: Failure; sta
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary System keys and the organization keys of every organization (administrator)
  */
@@ -908,8 +911,8 @@ export type ListSystemKeysQueryError = globalThis.Error & { info?: Failure; stat
 
 /**
  * Sortable: name, created_at, expires_at, used_at; prefix - for descending.
- * Filters: level, permission; comma-separated values match any of them.
- * Facets: level.
+ * Filters: level, issued, permission; comma-separated values match any of them.
+ * Facets: level, issued.
  * q searches: name, hint, email, creator.
  * @summary System keys and the organization keys of every organization (administrator)
  */
@@ -943,14 +946,14 @@ export const getCreateSystemKeyUrl = () => {
 /**
  * @summary Create a system key carrying system permissions (administrator); the full key is returned only once
  */
-export const createSystemKey = async (keyInput: KeyInput, options?: RequestInit): Promise<IssuedKey> => {
+export const createSystemKey = async (systemKeyInput: SystemKeyInput, options?: RequestInit): Promise<IssuedKey> => {
 
   const res = await fetch(getCreateSystemKeyUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(keyInput)
+    body: JSON.stringify(systemKeyInput)
   }
 )
 
@@ -1005,9 +1008,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateSystemKeyMutationResult = NonNullable<Awaited<ReturnType<typeof createSystemKey>>>
-    export type CreateSystemKeyMutationBody = KeyInput
+    export type CreateSystemKeyMutationBody = SystemKeyInput
     export type CreateSystemKeyMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type CreateSystemKeyMutationVariables = {data: KeyInput}
+    export type CreateSystemKeyMutationVariables = {data: SystemKeyInput}
 
     /** @summary Create a system key carrying system permissions (administrator); the full key is returned only once */
 export const useCreateSystemKey = <TError = globalThis.Error & { info?: Failure; status?: number },

@@ -30,24 +30,24 @@ update groups set name = $3, external_id = $4 where organization = $1 and id = $
 delete from groups where organization = $1 and id = $2;
 
 -- name: Memberships :many
-select x."group", x.email, x.source, m.name
+select x."group", x.member, m.email, x.source, m.name
 from memberships x
-join members m on m.organization = x.organization and m.email = x.email
+join members m on m.id = x.member
 where x.organization = sqlc.arg(organization)::uuid
     and (sqlc.narg(id)::bigint is null or x."group" = sqlc.narg(id)::bigint)
     and (sqlc.narg(source)::text is null or x.source = sqlc.narg(source)::text)
-order by m.name, x.email;
+order by m.name, m.email;
 
 -- name: AddMembership :execrows
-insert into memberships (organization, "group", email, source) values ($1, $2, $3, $4)
-on conflict ("group", email) do nothing;
+insert into memberships (organization, "group", member, source) values ($1, $2, $3, $4)
+on conflict ("group", member) do nothing;
 
 -- name: RemoveMembership :execrows
-delete from memberships where organization = $1 and "group" = $2 and email = $3 and source = $4;
+delete from memberships where organization = $1 and "group" = $2 and member = $3 and source = $4;
 
 -- name: PruneMemberships :execrows
 delete from memberships
-where organization = sqlc.arg(organization) and "group" = sqlc.arg(id) and source = sqlc.arg(source) and not (email = any(sqlc.arg(emails)::text[]));
+where organization = sqlc.arg(organization) and "group" = sqlc.arg(id) and source = sqlc.arg(source) and not (member = any(sqlc.arg(members)::uuid[]));
 
 -- name: ChangeGroupSources :execrows
 update groups set source = sqlc.arg(target) where organization = sqlc.arg(organization) and source = sqlc.arg(current);

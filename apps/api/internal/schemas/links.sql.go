@@ -11,13 +11,13 @@ import (
 )
 
 const createLink = `-- name: CreateLink :exec
-insert into links (hash, organization, email, key, expires) values ($1, $2, $3, $4, $5)
+insert into links (hash, organization, member, key, expires) values ($1, $2, $3, $4, $5)
 `
 
 type CreateLinkParams struct {
 	Hash         []byte    `db:"hash"`
 	Organization string    `db:"organization"`
-	Email        string    `db:"email"`
+	Member       string    `db:"member"`
 	Key          string    `db:"key"`
 	Expires      time.Time `db:"expires"`
 }
@@ -26,7 +26,7 @@ func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) error {
 	_, err := q.db.Exec(ctx, createLink,
 		arg.Hash,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Key,
 		arg.Expires,
 	)
@@ -48,18 +48,18 @@ func (q *Queries) PurgeLinks(ctx context.Context, before time.Time) (int64, erro
 const redeemLink = `-- name: RedeemLink :one
 update links set used = now()
 where hash = $1 and used is null and expires > now()
-returning organization, email, key
+returning organization, member, key
 `
 
 type RedeemLinkRow struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 	Key          string `db:"key"`
 }
 
 func (q *Queries) RedeemLink(ctx context.Context, hash []byte) (RedeemLinkRow, error) {
 	row := q.db.QueryRow(ctx, redeemLink, hash)
 	var i RedeemLinkRow
-	err := row.Scan(&i.Organization, &i.Email, &i.Key)
+	err := row.Scan(&i.Organization, &i.Member, &i.Key)
 	return i, err
 }

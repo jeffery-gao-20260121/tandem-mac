@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -486,7 +487,7 @@ export function useListOrgMembers<TData = Awaited<ReturnType<typeof listOrgMembe
 
 
 
-export const getGetOrgMemberReportUrl = (email: string,
+export const getGetOrgMemberReportUrl = (member: string,
     params?: GetOrgMemberReportParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -499,16 +500,16 @@ export const getGetOrgMemberReportUrl = (email: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/org/members/${email}/report?${stringifiedParams}` : `/api/org/members/${email}/report`
+  return stringifiedParams.length > 0 ? `/api/org/members/${member}/report?${stringifiedParams}` : `/api/org/members/${member}/report`
 }
 
 /**
  * @summary The report of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope)
  */
-export const getOrgMemberReport = async (email: string,
+export const getOrgMemberReport = async (member: string,
     params?: GetOrgMemberReportParams, options?: RequestInit): Promise<Report> => {
 
-  const res = await fetch(getGetOrgMemberReportUrl(email,params),
+  const res = await fetch(getGetOrgMemberReportUrl(member,params),
   {
     ...options,
     method: 'GET'
@@ -538,31 +539,31 @@ export const getOrgMemberReport = async (email: string,
 
 
 
-export const getGetOrgMemberReportQueryKey = (email: MaybeRefOrGetter<string>,
+export const getGetOrgMemberReportQueryKey = (member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<GetOrgMemberReportParams>,) => {
     return [
-    'api','org','members',email,'report', ...(params ? [params] : [])
+    'api','org','members',member,'report', ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetOrgMemberReportQueryOptions = <TData = Awaited<ReturnType<typeof getOrgMemberReport>>, TError = globalThis.Error & { info?: Failure; status?: number }>(email: MaybeRefOrGetter<string>,
+export const getGetOrgMemberReportQueryOptions = <TData = Awaited<ReturnType<typeof getOrgMemberReport>>, TError = globalThis.Error & { info?: Failure; status?: number }>(member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<GetOrgMemberReportParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrgMemberReport>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  getGetOrgMemberReportQueryKey(email,params);
+  const queryKey =  getGetOrgMemberReportQueryKey(member,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrgMemberReport>>> = ({ signal }) => getOrgMemberReport(toValue(email),toValue(params), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrgMemberReport>>> = ({ signal }) => getOrgMemberReport(toValue(member),toValue(params), { signal, ...fetchOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: computed(() => toValue(email) !== null && toValue(email) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrgMemberReport>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: computed(() => toValue(member) !== null && toValue(member) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrgMemberReport>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
 export type GetOrgMemberReportQueryResult = NonNullable<Awaited<ReturnType<typeof getOrgMemberReport>>>
@@ -571,12 +572,12 @@ export type GetOrgMemberReportQueryError = globalThis.Error & { info?: Failure; 
 
 /** @summary The report of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope) */
 export function useGetOrgMemberReport<TData = Awaited<ReturnType<typeof getOrgMemberReport>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
- email: MaybeRefOrGetter<string>,
+ member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<GetOrgMemberReportParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getOrgMemberReport>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetOrgMemberReportQueryOptions(email,params,options)
+  const queryOptions = getGetOrgMemberReportQueryOptions(member,params,options)
 
   const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof getOrgMemberReport>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -590,7 +591,7 @@ export function useGetOrgMemberReport<TData = Awaited<ReturnType<typeof getOrgMe
 
 
 
-export const getListOrgMemberSessionsUrl = (email: string,
+export const getListOrgMemberSessionsUrl = (member: string,
     params?: ListOrgMemberSessionsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -603,7 +604,7 @@ export const getListOrgMemberSessionsUrl = (email: string,
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/org/members/${email}/sessions?${stringifiedParams}` : `/api/org/members/${email}/sessions`
+  return stringifiedParams.length > 0 ? `/api/org/members/${member}/sessions?${stringifiedParams}` : `/api/org/members/${member}/sessions`
 }
 
 /**
@@ -613,10 +614,10 @@ export const getListOrgMemberSessionsUrl = (email: string,
  * q searches: folder, session.
  * @summary The sessions of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope)
  */
-export const listOrgMemberSessions = async (email: string,
+export const listOrgMemberSessions = async (member: string,
     params?: ListOrgMemberSessionsParams, options?: RequestInit): Promise<SessionPage> => {
 
-  const res = await fetch(getListOrgMemberSessionsUrl(email,params),
+  const res = await fetch(getListOrgMemberSessionsUrl(member,params),
   {
     ...options,
     method: 'GET'
@@ -646,31 +647,31 @@ export const listOrgMemberSessions = async (email: string,
 
 
 
-export const getListOrgMemberSessionsQueryKey = (email: MaybeRefOrGetter<string>,
+export const getListOrgMemberSessionsQueryKey = (member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<ListOrgMemberSessionsParams>,) => {
     return [
-    'api','org','members',email,'sessions', ...(params ? [params] : [])
+    'api','org','members',member,'sessions', ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListOrgMemberSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listOrgMemberSessions>>, TError = globalThis.Error & { info?: Failure; status?: number }>(email: MaybeRefOrGetter<string>,
+export const getListOrgMemberSessionsQueryOptions = <TData = Awaited<ReturnType<typeof listOrgMemberSessions>>, TError = globalThis.Error & { info?: Failure; status?: number }>(member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<ListOrgMemberSessionsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrgMemberSessions>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  getListOrgMemberSessionsQueryKey(email,params);
+  const queryKey =  getListOrgMemberSessionsQueryKey(member,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrgMemberSessions>>> = ({ signal }) => listOrgMemberSessions(toValue(email),toValue(params), { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrgMemberSessions>>> = ({ signal }) => listOrgMemberSessions(toValue(member),toValue(params), { signal, ...fetchOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: computed(() => toValue(email) !== null && toValue(email) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrgMemberSessions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: computed(() => toValue(member) !== null && toValue(member) !== undefined), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrgMemberSessions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
 export type ListOrgMemberSessionsQueryResult = NonNullable<Awaited<ReturnType<typeof listOrgMemberSessions>>>
@@ -685,12 +686,12 @@ export type ListOrgMemberSessionsQueryError = globalThis.Error & { info?: Failur
  * @summary The sessions of a member of a scope, counting only the scope's turns (tandem.reports.read on the scope)
  */
 export function useListOrgMemberSessions<TData = Awaited<ReturnType<typeof listOrgMemberSessions>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
- email: MaybeRefOrGetter<string>,
+ member: MaybeRefOrGetter<string>,
     params?: MaybeRefOrGetter<ListOrgMemberSessionsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrgMemberSessions>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListOrgMemberSessionsQueryOptions(email,params,options)
+  const queryOptions = getListOrgMemberSessionsQueryOptions(member,params,options)
 
   const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listOrgMemberSessions>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

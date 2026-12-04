@@ -26,8 +26,71 @@ left join turns l on l.organization = o.id and (l.session, l.number) = (
 order by o.name, o.id;
 
 -- name: Admissions :many
-select o.id, o.name, o.external_id, o.active
+select o.id, o.name, o.external_id, o.active, m.id as member
 from members m
 join organizations o on o.id = m.organization
 where m.email = $1 and m.status = 'active' and o.active
 order by o.name, o.id;
+
+-- name: OrganizationMembers :many
+select id from members where organization = $1;
+
+-- name: EraseLinks :execrows
+delete from links where organization = $1;
+
+-- name: EraseDevices :execrows
+delete from devices where organization = sqlc.arg(organization)::uuid;
+
+-- name: EraseSessions :execrows
+delete from sessions where organization = $1;
+
+-- name: EraseSessionEvents :execrows
+delete from session_events where organization = $1;
+
+-- name: EraseShares :execrows
+delete from shares where organization = $1;
+
+-- name: EraseDeletions :execrows
+delete from deletions where organization = $1;
+
+-- name: EraseSilences :execrows
+delete from silences where organization = $1;
+
+-- name: EraseTokens :many
+delete from tokens where organization = $1 returning hash;
+
+-- name: EraseKeys :many
+delete from keys where organization = sqlc.arg(organization)::uuid returning hash;
+
+-- name: EraseBindings :execrows
+delete from bindings where organization = $1;
+
+-- name: EraseSettings :execrows
+delete from settings where organization = $1;
+
+-- name: EraseRoles :execrows
+delete from roles where organization = $1;
+
+-- name: EraseReattributions :execrows
+delete from reattributions where organization = $1;
+
+-- name: EraseRules :execrows
+delete from rules where organization = $1;
+
+-- name: EraseProjects :execrows
+delete from projects where organization = $1;
+
+-- name: EraseMemberships :execrows
+delete from memberships where organization = $1;
+
+-- name: EraseGroups :execrows
+delete from groups where organization = $1;
+
+-- name: EraseMembers :execrows
+delete from members where organization = $1;
+
+-- name: EraseUnits :execrows
+delete from units where organization = $1;
+
+-- name: RetireOrganization :exec
+update organizations set active = false, external_id = null where id = $1;

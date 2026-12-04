@@ -1,3 +1,4 @@
+import io
 import json
 import subprocess
 import sys
@@ -32,20 +33,45 @@ def test_send_survives_a_hung_hook(upstream, log, monkeypatch, tmp_path):
     content.send("session-a", tmp_path / "session-a.jsonl", log, final=False)
 
 
-def test_sync_runs_one_content_channel_at_a_time(upstream, data, log, monkeypatch, tmp_path):
+def test_sync_launches_uploads_and_skips_under_the_lock(upstream, data, log, monkeypatch, tmp_path):
     from tandem import content, progress
 
     calls = []
-    monkeypatch.setattr(content, "send", lambda session, path, log, final: calls.append(("send", final)))
+    monkeypatch.setattr(content, "launch", lambda session, path, log, final: calls.append(("launch", final)) or True)
     monkeypatch.setattr(content, "skip", lambda session, path, state: calls.append(("skip", state.offset)))
     monkeypatch.setattr(content, "WAIT", 0)
     path = tmp_path / "session-a.jsonl"
     state = upstream.SessionState(offset=7)
     with progress.locked("langfuse", 0):
-        assert content.sync("session-a", path, state, log, upload=True, final=False) is False
-    assert content.sync("session-a", path, state, log, upload=True, final=True) is True
+        assert content.sync("session-a", path, state, log, upload=False, final=False) is False
+        assert content.sync("session-a", path, state, log, upload=True, final=True) is True
     assert content.sync("session-a", path, state, log, upload=False, final=False) is True
-    assert calls == [("send", True), ("skip", 7)]
+    assert calls == [("launch", True), ("skip", 7)]
+
+
+def test_launch_detaches_the_upload(log, monkeypatch, tmp_path):
+    from tandem import background, content
+
+    calls = []
+    monkeypatch.setattr(background, "detach", lambda command, payload, log: calls.append((command, payload)) or True)
+    path = tmp_path / "session-a.jsonl"
+    assert content.launch("session-a", path, log, final=True) is True
+    assert calls == [("content", {"session_id": "session-a", "transcript_path": str(path), "final": True})]
+
+
+def test_upload_sends_under_the_lock(upstream, data, log, monkeypatch, tmp_path):
+    from tandem import content, flow, progress
+
+    calls = []
+    monkeypatch.setattr(content, "send", lambda session, path, log, final: calls.append((session, path, final)))
+    monkeypatch.setattr(content, "QUEUE", 0)
+    path = tmp_path / "session-a.jsonl"
+    payload = {"session_id": "session-a", "transcript_path": str(path), "final": True}
+    with progress.locked("langfuse", 0):
+        content.upload(payload, log)
+    assert calls == []
+    flow.handle("content", payload, None, log)
+    assert calls == [("session-a", path, True)]
 
 
 def test_skip_moves_the_content_channel_forward(stats, upstream, transcript):

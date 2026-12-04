@@ -1,7 +1,7 @@
 ---
 name: tandem-find
 description: Search earlier Claude Code conversations on this computer, find the session and give the command to continue it. Use when the user says "find the conversation where…", "which session was that … in" or "tandem find".
-allowed-tools: Bash(uv run:*)
+allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 ---
 
 # Find an earlier conversation

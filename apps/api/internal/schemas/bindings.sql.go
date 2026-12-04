@@ -10,13 +10,13 @@ import (
 )
 
 const administrators = `-- name: Administrators :many
-select distinct m.email
+select distinct m.id
 from members m
 join bindings b on b.organization = m.organization and b.role = $1::text and b.scope_type = 'organization'
 where m.organization = $2::uuid
-    and (b.principal_type = 'user' and b.principal_id = m.email
+    and (b.principal_type = 'user' and b.principal_id = m.id::text
         or b.principal_type = 'group' and b.principal_id in (
-            select x."group"::text from memberships x where x.organization = m.organization and x.email = m.email
+            select x."group"::text from memberships x where x.organization = m.organization and x.member = m.id
         ))
 `
 
@@ -33,11 +33,11 @@ func (q *Queries) Administrators(ctx context.Context, arg AdministratorsParams) 
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -46,18 +46,19 @@ func (q *Queries) Administrators(ctx context.Context, arg AdministratorsParams) 
 }
 
 const bindings = `-- name: Bindings :many
-select b.id, b.principal_type, b.principal_id, b.role, b.scope_type, b.scope_id,
+select b.id, b.principal_type, b.principal_id, b.role, b.scope_type, b.scope_id, b.source,
     u.path,
     pu.path as owner,
     p.slug as project,
     coalesce(m.name, g.name) as name,
+    m.email,
     g.slug as "group",
     (select count(*) from memberships x where x."group" = g.id) as size
 from bindings b
 left join units u on b.scope_type = 'unit' and u.id = b.scope_id
 left join projects p on b.scope_type = 'project' and p.id = b.scope_id
 left join units pu on pu.id = p.unit
-left join members m on b.principal_type = 'user' and m.organization = b.organization and m.email = b.principal_id
+left join members m on b.principal_type = 'user' and m.organization = b.organization and m.id::text = b.principal_id
 left join groups g on b.principal_type = 'group' and g.id::text = b.principal_id
 where b.organization = $1::uuid
     and ($2::bigint is null or b.id = $2::bigint)
@@ -79,10 +80,12 @@ type BindingsRow struct {
 	Role          string  `db:"role"`
 	ScopeType     string  `db:"scope_type"`
 	ScopeID       *int64  `db:"scope_id"`
+	Source        string  `db:"source"`
 	Path          *string `db:"path"`
 	Owner         *string `db:"owner"`
 	Project       *string `db:"project"`
 	Name          string  `db:"name"`
+	Email         *string `db:"email"`
 	Group         *string `db:"group"`
 	Size          int64   `db:"size"`
 }
@@ -108,10 +111,12 @@ func (q *Queries) Bindings(ctx context.Context, arg BindingsParams) ([]BindingsR
 			&i.Role,
 			&i.ScopeType,
 			&i.ScopeID,
+			&i.Source,
 			&i.Path,
 			&i.Owner,
 			&i.Project,
 			&i.Name,
+			&i.Email,
 			&i.Group,
 			&i.Size,
 		); err != nil {
@@ -126,9 +131,9 @@ func (q *Queries) Bindings(ctx context.Context, arg BindingsParams) ([]BindingsR
 }
 
 const createBinding = `-- name: CreateBinding :one
-insert into bindings (organization, principal_type, principal_id, role, scope_type, scope_id)
-values ($1, $2, $3, $4, $5, $6)
-on conflict (organization, principal_type, principal_id, role, scope_type, scope_id) do nothing
+insert into bindings (organization, principal_type, principal_id, role, scope_type, scope_id, source)
+values ($1, $2, $3, $4, $5, $6, $7)
+on conflict (organization, principal_type, principal_id, role, scope_type, scope_id, source) do nothing
 returning id
 `
 
@@ -139,6 +144,7 @@ type CreateBindingParams struct {
 	Role          string `db:"role"`
 	ScopeType     string `db:"scope_type"`
 	ScopeID       *int64 `db:"scope_id"`
+	Source        string `db:"source"`
 }
 
 func (q *Queries) CreateBinding(ctx context.Context, arg CreateBindingParams) (int64, error) {
@@ -149,6 +155,7 @@ func (q *Queries) CreateBinding(ctx context.Context, arg CreateBindingParams) (i
 		arg.Role,
 		arg.ScopeType,
 		arg.ScopeID,
+		arg.Source,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -217,13 +224,13 @@ left join roles r on r.organization = b.organization and r.slug = b.role
 where b.organization = $1::uuid
     and (b.principal_type = 'user' and b.principal_id = $2::text
         or b.principal_type = 'group' and b.principal_id in (
-            select x."group"::text from memberships x where x.organization = $1::uuid and x.email = $2::text
+            select x."group"::text from memberships x where x.organization = $1::uuid and x.member = $2::text::uuid
         ))
 `
 
 type EntitlementsParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 type EntitlementsRow struct {
@@ -237,7 +244,7 @@ type EntitlementsRow struct {
 }
 
 func (q *Queries) Entitlements(ctx context.Context, arg EntitlementsParams) ([]EntitlementsRow, error) {
-	rows, err := q.db.Query(ctx, entitlements, arg.Organization, arg.Email)
+	rows, err := q.db.Query(ctx, entitlements, arg.Organization, arg.Member)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +261,52 @@ func (q *Queries) Entitlements(ctx context.Context, arg EntitlementsParams) ([]E
 			&i.Project,
 			&i.Custom,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const grants = `-- name: Grants :many
+select id, role
+from bindings
+where organization = $1 and principal_type = $2 and principal_id = $3 and scope_type = $4 and scope_id is null and source = $5
+order by id
+`
+
+type GrantsParams struct {
+	Organization  string `db:"organization"`
+	PrincipalType string `db:"principal_type"`
+	PrincipalID   string `db:"principal_id"`
+	ScopeType     string `db:"scope_type"`
+	Source        string `db:"source"`
+}
+
+type GrantsRow struct {
+	ID   int64  `db:"id"`
+	Role string `db:"role"`
+}
+
+func (q *Queries) Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error) {
+	rows, err := q.db.Query(ctx, grants,
+		arg.Organization,
+		arg.PrincipalType,
+		arg.PrincipalID,
+		arg.ScopeType,
+		arg.Source,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GrantsRow
+	for rows.Next() {
+		var i GrantsRow
+		if err := rows.Scan(&i.ID, &i.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -291,34 +344,4 @@ func (q *Queries) RoleUsage(ctx context.Context, organization string) ([]RoleUsa
 		return nil, err
 	}
 	return items, nil
-}
-
-const unbind = `-- name: Unbind :one
-delete from bindings
-where organization = $1 and principal_type = $2 and principal_id = $3
-    and role = $4 and scope_type = $5 and scope_id is not distinct from $6::bigint
-returning id
-`
-
-type UnbindParams struct {
-	Organization  string `db:"organization"`
-	PrincipalType string `db:"principal_type"`
-	PrincipalID   string `db:"principal_id"`
-	Role          string `db:"role"`
-	ScopeType     string `db:"scope_type"`
-	ScopeID       *int64 `db:"scope_id"`
-}
-
-func (q *Queries) Unbind(ctx context.Context, arg UnbindParams) (int64, error) {
-	row := q.db.QueryRow(ctx, unbind,
-		arg.Organization,
-		arg.PrincipalType,
-		arg.PrincipalID,
-		arg.Role,
-		arg.ScopeType,
-		arg.ScopeID,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }

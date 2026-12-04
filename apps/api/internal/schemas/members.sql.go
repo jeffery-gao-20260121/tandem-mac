@@ -10,22 +10,22 @@ import (
 )
 
 const admitted = `-- name: Admitted :one
-select exists (
-    select 1 from members m join organizations o on o.id = m.organization
-    where m.organization = $1 and m.email = $2 and m.status = 'active' and o.active
-)
+select m.email
+from members m
+join organizations o on o.id = m.organization
+where m.organization = $1 and m.id = $2 and m.status = 'active' and o.active
 `
 
 type AdmittedParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	ID           string `db:"id"`
 }
 
-func (q *Queries) Admitted(ctx context.Context, arg AdmittedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, admitted, arg.Organization, arg.Email)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+func (q *Queries) Admitted(ctx context.Context, arg AdmittedParams) (string, error) {
+	row := q.db.QueryRow(ctx, admitted, arg.Organization, arg.ID)
+	var email string
+	err := row.Scan(&email)
+	return email, err
 }
 
 const changeMemberSources = `-- name: ChangeMemberSources :execrows
@@ -51,25 +51,29 @@ select count(*)
 from members m
 left join units u on u.id = m.unit
 where m.organization = $1::uuid
-    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.id = any($4::uuid[]))
     and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
     and (not $6::boolean or m.unit is null)
     and ($7::text[] is null or m.status::text = any($7::text[]))
     and ($8::text[] is null or m.source = any($8::text[]))
     and ($9::text[] is null or m.account::text = any($9::text[]))
-    and ($10::text is null or m.name ilike $10::text or m.email ilike $10::text)
+    and ($10::text[] is null or m.email = any($10::text[]))
+    and ($11::text[] is null or m.external_id = any($11::text[]))
+    and ($12::text is null or m.name ilike $12::text or m.email ilike $12::text)
 `
 
 type CountMembersParams struct {
 	Organization string   `db:"organization"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 	Within       []string `db:"within"`
 	Unassigned   bool     `db:"unassigned"`
 	Statuses     []string `db:"statuses"`
 	Sources      []string `db:"sources"`
 	Accounts     []string `db:"accounts"`
+	Emails       []string `db:"emails"`
+	Externals    []string `db:"externals"`
 	Pattern      *string  `db:"pattern"`
 }
 
@@ -78,12 +82,14 @@ func (q *Queries) CountMembers(ctx context.Context, arg CountMembersParams) (int
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 		arg.Within,
 		arg.Unassigned,
 		arg.Statuses,
 		arg.Sources,
 		arg.Accounts,
+		arg.Emails,
+		arg.Externals,
 		arg.Pattern,
 	)
 	var count int64
@@ -92,15 +98,20 @@ func (q *Queries) CountMembers(ctx context.Context, arg CountMembersParams) (int
 }
 
 const member = `-- name: Member :one
-select m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path
+select m.id, m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path
 from members m
 left join units u on u.id = m.unit
-where m.organization = $1 and m.email = $2
+where m.organization = $1::uuid
+    and ($2::uuid is null or m.id = $2::uuid)
+    and ($3::text is null or m.email = $3::text)
+    and ($4::text is null or m.external_id = $4::text)
 `
 
 type MemberParams struct {
-	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Organization string  `db:"organization"`
+	ID           *string `db:"id"`
+	Email        *string `db:"email"`
+	ExternalID   *string `db:"external_id"`
 }
 
 type MemberRow struct {
@@ -109,9 +120,15 @@ type MemberRow struct {
 }
 
 func (q *Queries) Member(ctx context.Context, arg MemberParams) (MemberRow, error) {
-	row := q.db.QueryRow(ctx, member, arg.Organization, arg.Email)
+	row := q.db.QueryRow(ctx, member,
+		arg.Organization,
+		arg.ID,
+		arg.Email,
+		arg.ExternalID,
+	)
 	var i MemberRow
 	err := row.Scan(
+		&i.Member.ID,
 		&i.Member.Organization,
 		&i.Member.Email,
 		&i.Member.Name,
@@ -134,24 +151,26 @@ with scoped as (
     from members m
     left join units u on u.id = m.unit
     where m.organization = $1::uuid
-        and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+        and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.id = any($4::uuid[]))
         and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
         and (not $6::boolean or m.unit is null)
-        and ($7::text is null or m.name ilike $7::text or m.email ilike $7::text)
+        and ($7::text[] is null or m.email = any($7::text[]))
+        and ($8::text[] is null or m.external_id = any($8::text[]))
+        and ($9::text is null or m.name ilike $9::text or m.email ilike $9::text)
 )
 select 'status'::text as field, status as value, count(*) as count from scoped
-where ($8::text[] is null or source = any($8::text[]))
-    and ($9::text[] is null or account = any($9::text[]))
+where ($10::text[] is null or source = any($10::text[]))
+    and ($11::text[] is null or account = any($11::text[]))
 group by status
 union all
 select 'source'::text, source, count(*) from scoped
-where ($10::text[] is null or status = any($10::text[]))
-    and ($9::text[] is null or account = any($9::text[]))
+where ($12::text[] is null or status = any($12::text[]))
+    and ($11::text[] is null or account = any($11::text[]))
 group by source
 union all
 select 'account'::text, account, count(*) from scoped
-where ($10::text[] is null or status = any($10::text[]))
-    and ($8::text[] is null or source = any($8::text[]))
+where ($12::text[] is null or status = any($12::text[]))
+    and ($10::text[] is null or source = any($10::text[]))
 group by account
 `
 
@@ -159,9 +178,11 @@ type MemberFacetsParams struct {
 	Organization string   `db:"organization"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 	Within       []string `db:"within"`
 	Unassigned   bool     `db:"unassigned"`
+	Emails       []string `db:"emails"`
+	Externals    []string `db:"externals"`
 	Pattern      *string  `db:"pattern"`
 	Sources      []string `db:"sources"`
 	Accounts     []string `db:"accounts"`
@@ -179,9 +200,11 @@ func (q *Queries) MemberFacets(ctx context.Context, arg MemberFacetsParams) ([]M
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 		arg.Within,
 		arg.Unassigned,
+		arg.Emails,
+		arg.Externals,
 		arg.Pattern,
 		arg.Sources,
 		arg.Accounts,
@@ -206,48 +229,59 @@ func (q *Queries) MemberFacets(ctx context.Context, arg MemberFacetsParams) ([]M
 }
 
 const memberPage = `-- name: MemberPage :many
-select m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path,
+select m.id, m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path, n.name as manager_name,
     array(
         select g.slug from memberships x join groups g on g.id = x."group"
-        where x.organization = m.organization and x.email = m.email order by g.slug
-    )::text[] as groups
+        where x.organization = m.organization and x.member = m.id order by g.slug
+    )::text[] as groups,
+    coalesce((
+        select jsonb_agg(jsonb_build_object('role', b.role, 'scope_type', b.scope_type, 'scope_id', b.scope_id, 'project', p.slug, 'source', b.source) order by b.id)
+        from bindings b
+        left join projects p on b.scope_type = 'project' and p.id = b.scope_id
+        where b.organization = m.organization and b.principal_type = 'user' and b.principal_id = m.id::text
+    ), '[]')::jsonb as bindings
 from members m
 left join units u on u.id = m.unit
+left join members n on n.id = m.manager
 where m.organization = $1::uuid
-    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.id = any($4::uuid[]))
     and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
     and (not $6::boolean or m.unit is null)
     and ($7::text[] is null or m.status::text = any($7::text[]))
     and ($8::text[] is null or m.source = any($8::text[]))
     and ($9::text[] is null or m.account::text = any($9::text[]))
-    and ($10::text is null or m.name ilike $10::text or m.email ilike $10::text)
+    and ($10::text[] is null or m.email = any($10::text[]))
+    and ($11::text[] is null or m.external_id = any($11::text[]))
+    and ($12::text is null or m.name ilike $12::text or m.email ilike $12::text)
 order by
-    case when $11::text = 'name' then lower(m.name) end asc,
-    case when $11::text = '-name' then lower(m.name) end desc,
-    case when $11::text = 'email' then m.email end asc,
-    case when $11::text = '-email' then m.email end desc,
-    case when $11::text = 'unit' then u.path::text end asc nulls last,
-    case when $11::text = '-unit' then u.path::text end desc nulls last,
-    case when $11::text = 'status' then m.status::text end asc,
-    case when $11::text = '-status' then m.status::text end desc,
-    case when $11::text = 'account' then m.account::text end asc,
-    case when $11::text = '-account' then m.account::text end desc,
-    case when $11::text = 'source' then m.source end asc,
-    case when $11::text = '-source' then m.source end desc,
+    case when $13::text = 'name' then lower(m.name) end asc,
+    case when $13::text = '-name' then lower(m.name) end desc,
+    case when $13::text = 'email' then m.email end asc,
+    case when $13::text = '-email' then m.email end desc,
+    case when $13::text = 'unit' then u.path::text end asc nulls last,
+    case when $13::text = '-unit' then u.path::text end desc nulls last,
+    case when $13::text = 'status' then m.status::text end asc,
+    case when $13::text = '-status' then m.status::text end desc,
+    case when $13::text = 'account' then m.account::text end asc,
+    case when $13::text = '-account' then m.account::text end desc,
+    case when $13::text = 'source' then m.source end asc,
+    case when $13::text = '-source' then m.source end desc,
     m.email
-limit $13::bigint offset $12::bigint
+limit $15::bigint offset $14::bigint
 `
 
 type MemberPageParams struct {
 	Organization string   `db:"organization"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 	Within       []string `db:"within"`
 	Unassigned   bool     `db:"unassigned"`
 	Statuses     []string `db:"statuses"`
 	Sources      []string `db:"sources"`
 	Accounts     []string `db:"accounts"`
+	Emails       []string `db:"emails"`
+	Externals    []string `db:"externals"`
 	Pattern      *string  `db:"pattern"`
 	Sort         string   `db:"sort"`
 	Skip         int64    `db:"skip"`
@@ -255,9 +289,11 @@ type MemberPageParams struct {
 }
 
 type MemberPageRow struct {
-	Member Member   `db:"member"`
-	Path   *string  `db:"path"`
-	Groups []string `db:"groups"`
+	Member      Member   `db:"member"`
+	Path        *string  `db:"path"`
+	ManagerName *string  `db:"manager_name"`
+	Groups      []string `db:"groups"`
+	Bindings    []byte   `db:"bindings"`
 }
 
 func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]MemberPageRow, error) {
@@ -265,12 +301,14 @@ func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]Membe
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 		arg.Within,
 		arg.Unassigned,
 		arg.Statuses,
 		arg.Sources,
 		arg.Accounts,
+		arg.Emails,
+		arg.Externals,
 		arg.Pattern,
 		arg.Sort,
 		arg.Skip,
@@ -284,6 +322,7 @@ func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]Membe
 	for rows.Next() {
 		var i MemberPageRow
 		if err := rows.Scan(
+			&i.Member.ID,
 			&i.Member.Organization,
 			&i.Member.Email,
 			&i.Member.Name,
@@ -296,7 +335,9 @@ func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]Membe
 			&i.Member.ExternalID,
 			&i.Member.Attributes,
 			&i.Path,
+			&i.ManagerName,
 			&i.Groups,
+			&i.Bindings,
 		); err != nil {
 			return nil, err
 		}
@@ -309,35 +350,40 @@ func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]Membe
 }
 
 const members = `-- name: Members :many
-select m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path,
+select m.id, m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path, n.name as manager_name,
     array(
         select g.slug from memberships x join groups g on g.id = x."group"
-        where x.organization = m.organization and x.email = m.email order by g.slug
+        where x.organization = m.organization and x.member = m.id order by g.slug
     )::text[] as groups,
+    coalesce((
+        select jsonb_agg(jsonb_build_object('role', b.role, 'scope_type', b.scope_type, 'scope_id', b.scope_id, 'project', p.slug, 'source', b.source) order by b.id)
+        from bindings b
+        left join projects p on b.scope_type = 'project' and p.id = b.scope_id
+        where b.organization = m.organization and b.principal_type = 'user' and b.principal_id = m.id::text
+    ), '[]')::jsonb as bindings,
     count(*) over () as total
 from members m
 left join units u on u.id = m.unit
+left join members n on n.id = m.manager
 where m.organization = $1::uuid
-    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
-    and ($5::text is null or u.path <@ $5::text::ltree)
-    and (not $6::boolean or m.unit is null)
-    and ($7::status is null or m.status = $7::status)
-    and ($8::text is null or m.source = $8::text)
-    and ($9::text is null or m.email = lower($9::text))
-    and ($10::text is null or lower(m.external_id) = lower($10::text))
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.id = any($4::uuid[]))
+    and ($5::status is null or m.status = $5::status)
+    and ($6::text is null or m.source = $6::text)
+    and ($7::uuid is null or m.id = $7::uuid)
+    and ($8::text is null or m.email = lower($8::text))
+    and ($9::text is null or m.external_id = $9::text)
 order by m.name, m.email
-limit $12::bigint offset $11::bigint
+limit $11::bigint offset $10::bigint
 `
 
 type MembersParams struct {
 	Organization string   `db:"organization"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
-	Within       *string  `db:"within"`
-	Unassigned   bool     `db:"unassigned"`
+	Members      []string `db:"members"`
 	Status       *Status  `db:"status"`
 	Source       *string  `db:"source"`
+	ID           *string  `db:"id"`
 	Email        *string  `db:"email"`
 	ExternalID   *string  `db:"external_id"`
 	Skip         int64    `db:"skip"`
@@ -345,10 +391,12 @@ type MembersParams struct {
 }
 
 type MembersRow struct {
-	Member Member   `db:"member"`
-	Path   *string  `db:"path"`
-	Groups []string `db:"groups"`
-	Total  int64    `db:"total"`
+	Member      Member   `db:"member"`
+	Path        *string  `db:"path"`
+	ManagerName *string  `db:"manager_name"`
+	Groups      []string `db:"groups"`
+	Bindings    []byte   `db:"bindings"`
+	Total       int64    `db:"total"`
 }
 
 func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow, error) {
@@ -356,11 +404,10 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
-		arg.Within,
-		arg.Unassigned,
+		arg.Members,
 		arg.Status,
 		arg.Source,
+		arg.ID,
 		arg.Email,
 		arg.ExternalID,
 		arg.Skip,
@@ -374,6 +421,7 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 	for rows.Next() {
 		var i MembersRow
 		if err := rows.Scan(
+			&i.Member.ID,
 			&i.Member.Organization,
 			&i.Member.Email,
 			&i.Member.Name,
@@ -386,7 +434,9 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 			&i.Member.ExternalID,
 			&i.Member.Attributes,
 			&i.Path,
+			&i.ManagerName,
 			&i.Groups,
+			&i.Bindings,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -400,35 +450,35 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 }
 
 const reports = `-- name: Reports :many
-with recursive line (email, depth) as (
-    select m.email, 1 from members m where m.organization = $2::uuid and m.manager = $1::text
+with recursive line (id, depth) as (
+    select m.id, 1 from members m where m.organization = $2::uuid and m.manager = $1::uuid
     union
-    select m.email, l.depth + 1
+    select m.id, l.depth + 1
     from members m
-    join line l on m.manager = l.email
+    join line l on m.manager = l.id
     where m.organization = $2::uuid and l.depth < 20
 )
-select distinct email from line where email <> $1::text
+select distinct id from line where id <> $1::uuid
 `
 
 type ReportsParams struct {
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 	Organization string `db:"organization"`
 }
 
 func (q *Queries) Reports(ctx context.Context, arg ReportsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, reports, arg.Email, arg.Organization)
+	rows, err := q.db.Query(ctx, reports, arg.Member, arg.Organization)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var items []string
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var id string
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -436,15 +486,20 @@ func (q *Queries) Reports(ctx context.Context, arg ReportsParams) ([]string, err
 	return items, nil
 }
 
-const saveMember = `-- name: SaveMember :exec
-insert into members (organization, email, name, unit, manager, timezone, account, status, source, external_id, attributes)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-on conflict (organization, email) do update
-set name = excluded.name, unit = excluded.unit, manager = excluded.manager, timezone = excluded.timezone, account = excluded.account,
+const saveMember = `-- name: SaveMember :one
+insert into members (id, organization, email, name, unit, manager, timezone, account, status, source, external_id, attributes)
+values (
+    coalesce(nullif($1::text, '')::uuid, gen_random_uuid()), $2, $3, $4, $5,
+    $6, $7, $8, $9, $10, $11, $12
+)
+on conflict (id) do update
+set email = excluded.email, name = excluded.name, unit = excluded.unit, manager = excluded.manager, timezone = excluded.timezone, account = excluded.account,
     status = excluded.status, source = excluded.source, external_id = excluded.external_id, attributes = excluded.attributes
+returning id
 `
 
 type SaveMemberParams struct {
+	ID           string  `db:"id"`
 	Organization string  `db:"organization"`
 	Email        string  `db:"email"`
 	Name         string  `db:"name"`
@@ -458,8 +513,9 @@ type SaveMemberParams struct {
 	Attributes   []byte  `db:"attributes"`
 }
 
-func (q *Queries) SaveMember(ctx context.Context, arg SaveMemberParams) error {
-	_, err := q.db.Exec(ctx, saveMember,
+func (q *Queries) SaveMember(ctx context.Context, arg SaveMemberParams) (string, error) {
+	row := q.db.QueryRow(ctx, saveMember,
+		arg.ID,
 		arg.Organization,
 		arg.Email,
 		arg.Name,
@@ -472,5 +528,7 @@ func (q *Queries) SaveMember(ctx context.Context, arg SaveMemberParams) error {
 		arg.ExternalID,
 		arg.Attributes,
 	)
-	return err
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }

@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/models"
@@ -18,12 +19,12 @@ import (
 type issue struct {
 	level        domain.Level
 	organization string
-	email        string
-	parent       string
-	creator      string
+	member       string
 	actor        domain.Actor
+	requested    []string
 	allowed      func(string) bool
 	input        models.KeyInput
+	details      map[string]any
 }
 
 func (s *Services) Authenticate(ctx context.Context, credential domain.Credential) (domain.Key, error) {
@@ -41,7 +42,7 @@ func (s *Services) Authenticate(ctx context.Context, credential domain.Credentia
 		if err != nil {
 			return domain.Key{}, fmt.Errorf("verify the key: %w", err)
 		}
-		key = domain.Key{ID: row.ID, Level: domain.Level(row.Level), Organization: plain(row.Organization), Email: plain(row.Email), Permissions: row.Permissions, Expires: row.Expires}
+		key = domain.Key{ID: row.ID, Name: row.Name, Level: domain.Level(row.Level), Issuer: domain.Level(row.Issuer), Organization: plain(row.Organization), Member: plain(row.Member), Email: plain(row.Email), Permissions: row.Permissions, Expires: row.Expires}
 		s.callers.Add(index, key)
 	}
 	if key.Expires != nil && !s.now().Before(*key.Expires) {
@@ -54,7 +55,7 @@ func (s *Services) Authenticate(ctx context.Context, credential domain.Credentia
 }
 
 func (s *Services) Describe(key domain.Key) models.Caller {
-	return models.Caller{Level: string(key.Level), Organization: optional(key.Organization), Email: optional(key.Email), Permissions: key.Permissions, Expires: key.Expires}
+	return models.Caller{ID: key.ID, Name: key.Name, Level: string(key.Level), Organization: optional(key.Organization), Member: optional(key.Member), Permissions: key.Permissions, Expires: key.Expires}
 }
 
 func (s *Services) MyKeys(ctx context.Context, viewer domain.Viewer, in models.KeysInput) (models.Page[models.Key], error) {
@@ -62,24 +63,20 @@ func (s *Services) MyKeys(ctx context.Context, viewer domain.Viewer, in models.K
 		if err := s.self(ctx, viewer, domain.KeysWrite); err != nil {
 			return nil, err
 		}
-		return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelUser)}, Organization: &viewer.Organization, Email: &viewer.Email})
+		keys, err := s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelUser)}, Organization: &viewer.Organization, Member: &viewer.Member})
+		return slices.DeleteFunc(keys, func(k models.Key) bool { return k.Creator == nil }), err
 	})
 }
 
-func (s *Services) CreateMyKey(ctx context.Context, viewer domain.Viewer, in models.KeyInput) (models.IssuedKey, error) {
+func (s *Services) CreateMyKey(ctx context.Context, viewer domain.Viewer, in models.UserKeyInput) (models.IssuedKey, error) {
 	if err := s.own(ctx, viewer, domain.KeysWrite); err != nil {
 		return models.IssuedKey{}, err
 	}
-	entitlements, err := s.entitlements(ctx, viewer)
+	held, err := s.holds(ctx, viewer.Organization, viewer.Member)
 	if err != nil {
 		return models.IssuedKey{}, err
 	}
-	organizational := cover(entitlements, domain.KeysWrite).Whole
-	allowed := func(name string) bool {
-		permission, _ := domain.Catalog.Permission(name)
-		return permission.Exclusive() && organizational || !cover(entitlements, name).Empty()
-	}
-	return s.issue(ctx, issue{level: domain.LevelUser, organization: viewer.Organization, email: viewer.Email, creator: viewer.Email, actor: viewer, allowed: allowed, input: in})
+	return s.issue(ctx, issue{level: domain.LevelUser, organization: viewer.Organization, member: viewer.Member, actor: viewer, requested: in.Permissions, allowed: held, input: in.KeyInput})
 }
 
 func (s *Services) RevokeMyKey(ctx context.Context, viewer domain.Viewer, in models.KeyPath) error {
@@ -87,7 +84,7 @@ func (s *Services) RevokeMyKey(ctx context.Context, viewer domain.Viewer, in mod
 		return err
 	}
 	return s.revoke(ctx, viewer, in, func(key schemas.KeyRow) bool {
-		return key.Level == schemas.LevelUser && plain(key.Organization) == viewer.Organization && plain(key.Email) == viewer.Email
+		return key.Level == schemas.LevelUser && key.Creator != nil && plain(key.Organization) == viewer.Organization && plain(key.Member) == viewer.Member
 	})
 }
 
@@ -100,11 +97,11 @@ func (s *Services) OrganizationKeys(ctx context.Context, viewer domain.Viewer, i
 	})
 }
 
-func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor, organization string, in models.KeyInput) (models.IssuedKey, error) {
-	order := issue{level: domain.LevelOrganization, organization: organization, actor: actor, input: in}
-	switch actor := actor.(type) {
+func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor, in models.OrganizationKeyRequest) (models.IssuedKey, error) {
+	order := issue{level: domain.LevelOrganization, organization: in.Organization, actor: actor, input: in.Body.KeyInput, details: map[string]any{"roles": in.Body.Roles}}
+	switch actor := unwrap(actor).(type) {
 	case domain.Viewer:
-		if actor.Organization != organization {
+		if actor.Organization != in.Organization {
 			return models.IssuedKey{}, domain.ErrForbidden
 		}
 		entitlements, err := s.entitlements(ctx, actor)
@@ -114,7 +111,6 @@ func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor
 		if !cover(entitlements, domain.KeysWrite).Whole {
 			return models.IssuedKey{}, domain.Denial{Permission: domain.KeysWrite}
 		}
-		order.creator = actor.Label()
 		order.allowed = func(name string) bool {
 			permission, _ := domain.Catalog.Permission(name)
 			return permission.Exclusive() || cover(entitlements, name).Whole
@@ -123,36 +119,65 @@ func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor
 		if err := s.can(ctx, actor, domain.Keys, domain.Target{}); err != nil {
 			return models.IssuedKey{}, err
 		}
-		order.parent, order.allowed = actor.ID, func(string) bool { return true }
+		order.actor, order.allowed = actor, func(string) bool { return true }
 	default:
 		return models.IssuedKey{}, domain.ErrForbidden
 	}
-	if _, err := s.store.Organization(ctx, organization); repositories.Missing(err) {
+	if _, err := s.store.Organization(ctx, in.Organization); repositories.Missing(err) {
 		return models.IssuedKey{}, domain.Missing("Organization not found")
 	} else if err != nil {
 		return models.IssuedKey{}, fmt.Errorf("find the organization: %w", err)
+	}
+	roles, err := s.permissions(ctx, in.Organization)
+	if err != nil {
+		return models.IssuedKey{}, err
+	}
+	order.requested = []string{}
+	for _, role := range in.Body.Roles {
+		effective, err := roles.Expand(role, domain.ScopeOrganization, domain.PrincipalKey)
+		if err != nil {
+			return models.IssuedKey{}, err
+		}
+		order.requested = append(order.requested, effective...)
 	}
 	return s.issue(ctx, order)
 }
 
 func (s *Services) CreateMemberKey(ctx context.Context, key domain.Key, in models.MemberKeyRequest) (models.IssuedKey, error) {
-	if key.Level != domain.LevelOrganization || key.Organization != in.Organization {
+	var allowed func(string) bool
+	switch {
+	case key.Level == domain.LevelSystem:
+		if err := s.can(ctx, key, domain.Keys, domain.Target{}); err != nil {
+			return models.IssuedKey{}, err
+		}
+		allowed = func(string) bool { return true }
+	case key.Level == domain.LevelOrganization && key.Organization == in.Organization:
+		if err := s.can(ctx, key, domain.KeysWrite, domain.Target{}); err != nil {
+			return models.IssuedKey{}, err
+		}
+		allowed = key.Holds
+	default:
 		return models.IssuedKey{}, domain.Forbidden("The key cannot create keys in this organization")
 	}
-	if err := s.can(ctx, key, domain.KeysWrite, domain.Target{}); err != nil {
-		return models.IssuedKey{}, err
-	}
-	member, err := s.member(ctx, in.Organization, strings.ToLower(in.Email))
+	member, err := s.member(ctx, in.Organization, in.Member)
 	if err != nil {
 		return models.IssuedKey{}, err
 	}
 	if member.Member.Status != schemas.StatusActive {
 		return models.IssuedKey{}, domain.Missing("The member is inactive")
 	}
-	return s.issue(ctx, issue{level: domain.LevelUser, organization: in.Organization, email: member.Member.Email, parent: key.ID, actor: key, allowed: key.Holds, input: in.Body})
+	held, err := s.holds(ctx, in.Organization, member.Member.ID)
+	if err != nil {
+		return models.IssuedKey{}, err
+	}
+	return s.issue(ctx, issue{level: domain.LevelUser, organization: in.Organization, member: member.Member.ID, actor: key, requested: in.Body.Permissions,
+		allowed: func(name string) bool { return allowed(name) && held(name) }, input: in.Body.KeyInput})
 }
 
 func (s *Services) RevokeOrganizationKey(ctx context.Context, viewer domain.Viewer, in models.KeyPath) error {
+	if viewer.Key != nil {
+		return s.RevokeKey(ctx, *viewer.Key, in)
+	}
 	if err := s.can(ctx, viewer, domain.KeysWrite, domain.Target{}); err != nil {
 		return err
 	}
@@ -170,11 +195,11 @@ func (s *Services) SystemKeys(ctx context.Context, viewer domain.Viewer, in mode
 	})
 }
 
-func (s *Services) CreateSystemKey(ctx context.Context, actor domain.Actor, in models.KeyInput) (models.IssuedKey, error) {
+func (s *Services) CreateSystemKey(ctx context.Context, actor domain.Actor, in models.SystemKeyInput) (models.IssuedKey, error) {
 	if err := operate(actor); err != nil {
 		return models.IssuedKey{}, err
 	}
-	return s.issue(ctx, issue{level: domain.LevelSystem, creator: actor.Label(), actor: actor, allowed: func(string) bool { return true }, input: in})
+	return s.issue(ctx, issue{level: domain.LevelSystem, actor: actor, requested: in.Permissions, allowed: func(string) bool { return true }, input: in.KeyInput})
 }
 
 func (s *Services) RevokeSystemKey(ctx context.Context, viewer domain.Viewer, in models.KeyPath) error {
@@ -193,7 +218,7 @@ func (s *Services) RevokeKey(ctx context.Context, key domain.Key, in models.KeyP
 		if err := s.can(ctx, key, domain.Keys, domain.Target{}); err != nil {
 			return err
 		}
-		allowed = func(row schemas.KeyRow) bool { return row.Level == schemas.LevelOrganization }
+		allowed = func(row schemas.KeyRow) bool { return row.Level != schemas.LevelSystem }
 	case domain.LevelOrganization:
 		if err := s.can(ctx, key, domain.KeysWrite, domain.Target{}); err != nil {
 			return err
@@ -220,47 +245,39 @@ func operate(actor domain.Actor) error {
 }
 
 func (s *Services) issue(ctx context.Context, order issue) (models.IssuedKey, error) {
-	permissions := slices.Clone(order.input.Permissions)
-	slices.Sort(permissions)
-	permissions = slices.Compact(permissions)
-	for _, name := range permissions {
-		permission, found := domain.Catalog.Permission(name)
-		switch {
-		case !found || !order.level.Carries(permission):
-			return models.IssuedKey{}, domain.Invalid(fmt.Sprintf("%s is not a permission %s keys can carry", name, order.level))
-		case !order.allowed(name):
-			return models.IssuedKey{}, domain.Denial{Permission: name}
-		}
+	issuer, issued := domain.Issuer(order.actor)
+	permissions, err := domain.Grant{Level: order.level, Issuer: issuer, Requested: order.requested, Allowed: order.allowed}.Permissions()
+	if err != nil {
+		return models.IssuedKey{}, err
 	}
-	var expires *time.Time
-	switch days := order.input.Days; {
-	case days != nil:
-		if *days < 1 || *days > domain.MaximumKeyDays {
-			return models.IssuedKey{}, domain.Invalid(fmt.Sprintf("expires_in_days must be between 1 and %d", domain.MaximumKeyDays))
-		}
-		moment := s.now().Add(time.Duration(*days) * 24 * time.Hour).UTC().Truncate(time.Second)
-		expires = &moment
-	case order.level != domain.LevelSystem:
-		return models.IssuedKey{}, domain.Invalid("expires_in_days is required for organization and user keys")
+	expires, err := order.level.Expiry(order.input.Expires, s.now())
+	if err != nil {
+		return models.IssuedKey{}, err
 	}
 	if strings.TrimSpace(order.input.Name) == "" {
 		return models.IssuedKey{}, domain.Invalid("The name is required")
 	}
+	var origin, creator *string
+	if issued {
+		origin = &issuer.ID
+	} else {
+		creator = new(order.actor.Label())
+	}
 	secret := domain.Mint(order.level)
 	var id string
-	err := s.store.Transact(ctx, func(q schemas.Querier) error {
+	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		var err error
 		id, err = q.CreateKey(ctx, schemas.CreateKeyParams{
 			Level:        schemas.Level(order.level),
 			Organization: optional(order.organization),
-			Email:        optional(order.email),
+			Member:       optional(order.member),
 			Name:         order.input.Name,
 			Hash:         domain.Digest(secret),
 			Hint:         domain.Hint(secret),
 			Permissions:  permissions,
 			Expires:      expires,
-			Parent:       optional(order.parent),
-			Creator:      optional(order.creator),
+			Issuer:       origin,
+			Creator:      creator,
 		})
 		if err != nil {
 			return err
@@ -269,7 +286,8 @@ func (s *Services) issue(ctx context.Context, order issue) (models.IssuedKey, er
 		if order.level == domain.LevelSystem {
 			action = "system.keys.create"
 		}
-		details := map[string]any{"level": order.level, "name": order.input.Name, "email": optional(order.email), "permissions": permissions, "expires_at": expires}
+		details := map[string]any{"level": order.level, "name": order.input.Name, "member": optional(order.member), "permissions": permissions, "expires_at": expires}
+		maps.Copy(details, order.details)
 		return record(ctx, q, audit{organization: order.organization, actor: order.actor, action: action, kind: "key", target: id, details: details})
 	})
 	if err != nil {
@@ -324,18 +342,35 @@ func (s *Services) keys(ctx context.Context, filter schemas.KeysParams) ([]model
 			ID:           row.ID,
 			Level:        string(row.Level),
 			Organization: row.Organization,
+			Member:       row.Member,
 			Email:        row.Email,
 			Name:         row.Name,
 			Hint:         row.Hint,
 			Permissions:  row.Permissions,
 			Creator:      row.Creator,
-			Parent:       row.Parent,
+			CreatorName:  row.CreatorName,
+			Issuer:       issuer(row),
 			Created:      row.Created,
 			Expires:      row.Expires,
 			Used:         row.Seen,
 		})
 	}
 	return list, nil
+}
+
+func issuer(row schemas.KeysRow) *models.Issuer {
+	if row.Issuer == nil {
+		return nil
+	}
+	return &models.Issuer{ID: *row.Issuer, Name: plain(row.IssuerName)}
+}
+
+func (s *Services) holds(ctx context.Context, organization, member string) (func(string) bool, error) {
+	entitlements, err := s.entitle(ctx, organization, member)
+	if err != nil {
+		return nil, err
+	}
+	return func(name string) bool { return !cover(entitlements, name).Empty() }, nil
 }
 
 var keyCatalog = catalog[models.Key]{
@@ -348,6 +383,7 @@ var keyCatalog = catalog[models.Key]{
 	},
 	filters: map[string]func(models.Key) []string{
 		"level":      func(k models.Key) []string { return one(k.Level) },
+		"issued":     func(k models.Key) []string { return one(strconv.FormatBool(k.Creator == nil)) },
 		"permission": func(k models.Key) []string { return k.Permissions },
 	},
 	search: []func(models.Key) string{

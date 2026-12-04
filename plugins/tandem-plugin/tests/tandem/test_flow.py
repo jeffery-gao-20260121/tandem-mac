@@ -9,7 +9,7 @@ import pytest
 from tandem import progress, sender, transcripts
 from tandem.config import Settings
 
-SETTINGS = Settings(token="token-1", email="user@example.com", upload=False, debug=False, limit=20000, images=True)
+SETTINGS = Settings(token="token-1", upload=False, debug=False, limit=20000, images=True)
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def uploads(upstream, monkeypatch):
     from tandem import content
 
     calls = []
-    monkeypatch.setattr(content, "send", lambda session, transcript, log, final: calls.append((session, final)))
+    monkeypatch.setattr(content, "launch", lambda session, transcript, log, final: calls.append((session, final)) or True)
     return calls
 
 
@@ -122,15 +122,15 @@ def test_session_start_finishes_cut_off_session_ends(flow, gateway, uploads, tra
 
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
-    monkeypatch.setattr(content, "WAIT", 0)
     path = transcript(1)
     settings = replace(SETTINGS, upload=True)
-    with progress.locked("langfuse", 0):
-        flow.report({"session_id": "session-a", "transcript_path": str(path)}, settings, log, final=True)
+    monkeypatch.setattr(content, "launch", lambda session, transcript, log, final: False)
+    flow.report({"session_id": "session-a", "transcript_path": str(path)}, settings, log, final=True)
     record = progress.read("session-a")
     assert (record["closed"], record["ended"], uploads) == (True, False, [])
     assert gateway.events[0] == "session-a:1"
 
+    monkeypatch.setattr(content, "launch", lambda session, transcript, log, final: uploads.append((session, final)) or True)
     flow.start({"session_id": "session-b"}, settings, log)
     assert uploads == [("session-a", True)]
     assert progress.read("session-a")["ended"] is True
@@ -194,3 +194,10 @@ def test_backfill_waits_for_sessions_still_in_use(flow, gateway, uploads, transc
     assert progress.path("session-a").exists()
     assert "session-a:1" not in gateway.events
     assert uploads == []
+
+
+def test_finish_reports_the_session_end(flow, gateway, uploads, transcript, log):
+    path = transcript(1)
+    flow.handle("finish", {"session_id": "session-a", "transcript_path": str(path)}, SETTINGS, log)
+    assert gateway.events[0] == "session-a:1"
+    assert progress.read("session-a")["closed"] is True

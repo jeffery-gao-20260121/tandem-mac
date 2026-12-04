@@ -16,14 +16,14 @@ from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
 left join projects p on p.organization = t.organization and p.id = t.project
 left join units u on u.id = p.unit
-where t.organization = $1::uuid and s.email = $2::text
+where t.organization = $1::uuid and s.member = $2::uuid
     and ($3::text is null or t.session = $3::text)
     and t.started >= $4::timestamptz
 `
 
 type AttributionsParams struct {
 	Organization string    `db:"organization"`
-	Email        string    `db:"email"`
+	Member       string    `db:"member"`
 	Session      *string   `db:"session"`
 	Since        time.Time `db:"since"`
 }
@@ -38,7 +38,7 @@ type AttributionsRow struct {
 func (q *Queries) Attributions(ctx context.Context, arg AttributionsParams) ([]AttributionsRow, error) {
 	rows, err := q.db.Query(ctx, attributions,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Session,
 		arg.Since,
 	)
@@ -194,16 +194,16 @@ func (q *Queries) CreateUsage(ctx context.Context, arg CreateUsageParams) error 
 const deleteTurns = `-- name: DeleteTurns :execrows
 delete from turns t
 using sessions s
-where s.organization = $1 and s.email = $2 and t.organization = s.organization and t.session = s.id
+where s.organization = $1 and s.member = $2 and t.organization = s.organization and t.session = s.id
 `
 
 type DeleteTurnsParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) DeleteTurns(ctx context.Context, arg DeleteTurnsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTurns, arg.Organization, arg.Email)
+	result, err := q.db.Exec(ctx, deleteTurns, arg.Organization, arg.Member)
 	if err != nil {
 		return 0, err
 	}

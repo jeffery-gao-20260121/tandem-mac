@@ -29,19 +29,23 @@ create table units (
 create index units_path_index on units using gist (path);
 
 create table members (
+    id uuid primary key default gen_random_uuid(),
     organization uuid not null references organizations (id),
     email text not null check (email = lower(email)),
     name text not null,
     unit bigint,
-    manager text check (manager = lower(manager)),
+    manager uuid,
     timezone text not null,
     account account not null default 'none',
     status status not null default 'active',
     source text not null default 'manual',
     external_id text,
     attributes jsonb not null default '{}',
-    primary key (organization, email),
-    foreign key (organization, unit) references units (organization, id)
+    unique (organization, id),
+    unique (organization, email),
+    unique (organization, external_id),
+    foreign key (organization, unit) references units (organization, id),
+    foreign key (organization, manager) references members (organization, id)
 );
 create index members_email_index on members (email);
 create index members_unit_index on members (unit);
@@ -61,13 +65,13 @@ create table groups (
 create table memberships (
     organization uuid not null,
     "group" bigint not null,
-    email text not null,
+    member uuid not null,
     source text not null default 'manual',
-    primary key ("group", email),
+    primary key ("group", member),
     foreign key (organization, "group") references groups (organization, id) on delete cascade,
-    foreign key (organization, email) references members (organization, email)
+    foreign key (organization, member) references members (organization, id)
 );
-create index memberships_member_index on memberships (organization, email);
+create index memberships_member_index on memberships (organization, member);
 
 create table projects (
     id bigint generated always as identity primary key,
@@ -111,7 +115,8 @@ create table bindings (
     role text not null,
     scope_type text not null,
     scope_id bigint,
-    unique nulls not distinct (organization, principal_type, principal_id, role, scope_type, scope_id)
+    source text not null default 'manual',
+    unique nulls not distinct (organization, principal_type, principal_id, role, scope_type, scope_id, source)
 );
 create index bindings_scope_index on bindings (organization, scope_type, scope_id);
 
@@ -133,39 +138,39 @@ create table keys (
     id uuid primary key default gen_random_uuid(),
     level level not null,
     organization uuid references organizations (id),
-    email text,
+    member uuid,
     name text not null,
     hash bytea not null unique,
     hint text not null,
     permissions text[] not null,
     expires timestamptz,
-    parent uuid references keys (id) on delete set null,
+    issuer uuid references keys (id) on delete set null,
     creator text,
     created timestamptz not null default now(),
     seen timestamptz,
     ip inet,
     revoked timestamptz,
-    foreign key (organization, email) references members (organization, email),
+    foreign key (organization, member) references members (organization, id),
     check ((level = 'system') = (organization is null)),
-    check ((level = 'user') = (email is not null)),
+    check ((level = 'user') = (member is not null)),
     check (level = 'system' or expires is not null)
 );
-create index keys_organization_index on keys (organization, email);
+create index keys_organization_index on keys (organization, member);
 
 create table links (
     hash bytea primary key,
     organization uuid not null,
-    email text not null,
+    member uuid not null,
     key uuid not null references keys (id) on delete cascade,
     expires timestamptz not null,
     used timestamptz,
-    foreign key (organization, email) references members (organization, email)
+    foreign key (organization, member) references members (organization, id)
 );
 
 create table tokens (
     id uuid primary key default gen_random_uuid(),
     organization uuid not null,
-    email text not null,
+    member uuid not null,
     hash bytea not null unique,
     hint text not null,
     created timestamptz not null default now(),
@@ -174,30 +179,36 @@ create table tokens (
     plugin text,
     client text,
     revoked timestamptz,
-    foreign key (organization, email) references members (organization, email)
+    foreign key (organization, member) references members (organization, id)
 );
-create index tokens_member_index on tokens (organization, email);
+create index tokens_member_index on tokens (organization, member);
 
-create table codes (
+create table devices (
     hash bytea primary key,
-    organization uuid not null,
-    email text not null,
+    code bytea not null unique,
+    client text not null,
+    created timestamptz not null default now(),
     expires timestamptz not null,
-    used timestamptz,
-    foreign key (organization, email) references members (organization, email)
+    "interval" integer not null,
+    polled timestamptz,
+    approved boolean,
+    organization uuid,
+    member uuid,
+    foreign key (organization, member) references members (organization, id)
 );
 
 create table sessions (
     organization uuid not null,
     id text not null,
-    email text not null,
+    member uuid not null,
     labels jsonb not null default '{}',
     started timestamptz,
     ended timestamptz,
+    content boolean not null default false,
     primary key (organization, id),
-    foreign key (organization, email) references members (organization, email)
+    foreign key (organization, member) references members (organization, id)
 );
-create index sessions_member_index on sessions (organization, email);
+create index sessions_member_index on sessions (organization, member);
 
 create table session_events (
     organization uuid not null references organizations (id),
@@ -307,37 +318,38 @@ return coalesce(
 create table shares (
     id uuid primary key default gen_random_uuid(),
     organization uuid not null,
-    email text not null,
-    manager text not null,
+    member uuid not null,
+    manager uuid not null,
     week date not null,
     content text not null,
     created timestamptz not null default now(),
     read timestamptz,
-    unique (organization, email, week),
-    foreign key (organization, email) references members (organization, email)
+    unique (organization, member, week),
+    foreign key (organization, member) references members (organization, id),
+    foreign key (organization, manager) references members (organization, id)
 );
 create index shares_manager_index on shares (organization, manager);
 
 create table deletions (
     id uuid primary key default gen_random_uuid(),
     organization uuid not null,
-    email text not null,
+    member uuid not null,
     status resolution not null default 'pending',
     requested timestamptz not null default now(),
     handled timestamptz,
     handler text,
     note text,
-    foreign key (organization, email) references members (organization, email)
+    foreign key (organization, member) references members (organization, id)
 );
 create index deletions_organization_index on deletions (organization, requested);
-create unique index deletions_pending_index on deletions (organization, email) where status = 'pending';
+create unique index deletions_pending_index on deletions (organization, member) where status = 'pending';
 
 create table silences (
     organization uuid not null,
-    email text not null,
+    member uuid not null,
     detected timestamptz not null default now(),
-    primary key (organization, email),
-    foreign key (organization, email) references members (organization, email)
+    primary key (organization, member),
+    foreign key (organization, member) references members (organization, id)
 );
 
 create table audits (

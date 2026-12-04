@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -563,21 +564,21 @@ export function useListGroupMembers<TData = Awaited<ReturnType<typeof listGroupM
 
 
 export const getRemoveGroupMemberUrl = (group: string,
-    email: string,) => {
+    member: string,) => {
 
 
 
 
-  return `/api/iam/groups/${group}/members/${email}`
+  return `/api/iam/groups/${group}/members/${member}`
 }
 
 /**
  * @summary Remove a manual member from a group (iam.groups.write, and being able to revoke every binding of the group)
  */
 export const removeGroupMember = async (group: string,
-    email: string, options?: RequestInit): Promise<void> => {
+    member: string, options?: RequestInit): Promise<void> => {
 
-  const res = await fetch(getRemoveGroupMemberUrl(group,email),
+  const res = await fetch(getRemoveGroupMemberUrl(group,member),
   {
     ...options,
     method: 'DELETE'
@@ -624,9 +625,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeGroupMember>>, RemoveGroupMemberMutationVariables> = (props) => {
-          const {group,email} = props ?? {};
+          const {group,member} = props ?? {};
 
-          return  removeGroupMember(group,email,fetchOptions)
+          return  removeGroupMember(group,member,fetchOptions)
         }
 
 
@@ -639,7 +640,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type RemoveGroupMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeGroupMember>>>
 
     export type RemoveGroupMemberMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type RemoveGroupMemberMutationVariables = {group: string;email: string}
+    export type RemoveGroupMemberMutationVariables = {group: string;member: string}
 
     /** @summary Remove a manual member from a group (iam.groups.write, and being able to revoke every binding of the group) */
 export const useRemoveGroupMember = <TError = globalThis.Error & { info?: Failure; status?: number },
@@ -653,21 +654,21 @@ export const useRemoveGroupMember = <TError = globalThis.Error & { info?: Failur
       return useMutation(getRemoveGroupMemberMutationOptions(options), queryClient);
     }
     export const getAddGroupMemberUrl = (group: string,
-    email: string,) => {
+    member: string,) => {
 
 
 
 
-  return `/api/iam/groups/${group}/members/${email}`
+  return `/api/iam/groups/${group}/members/${member}`
 }
 
 /**
  * @summary Add a member to a group by hand (iam.groups.write, and being able to create every binding of the group)
  */
 export const addGroupMember = async (group: string,
-    email: string, options?: RequestInit): Promise<Group> => {
+    member: string, options?: RequestInit): Promise<Group> => {
 
-  const res = await fetch(getAddGroupMemberUrl(group,email),
+  const res = await fetch(getAddGroupMemberUrl(group,member),
   {
     ...options,
     method: 'PUT'
@@ -714,9 +715,9 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof addGroupMember>>, AddGroupMemberMutationVariables> = (props) => {
-          const {group,email} = props ?? {};
+          const {group,member} = props ?? {};
 
-          return  addGroupMember(group,email,fetchOptions)
+          return  addGroupMember(group,member,fetchOptions)
         }
 
 
@@ -729,7 +730,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type AddGroupMemberMutationResult = NonNullable<Awaited<ReturnType<typeof addGroupMember>>>
 
     export type AddGroupMemberMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type AddGroupMemberMutationVariables = {group: string;email: string}
+    export type AddGroupMemberMutationVariables = {group: string;member: string}
 
     /** @summary Add a member to a group by hand (iam.groups.write, and being able to create every binding of the group) */
 export const useAddGroupMember = <TError = globalThis.Error & { info?: Failure; status?: number },

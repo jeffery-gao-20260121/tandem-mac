@@ -26,7 +26,7 @@ const list = useCollection({
 })
 
 const placeholder = usePlaceholder({ isPending: computed(() => list.pending), error: computed(() => list.error) }, () => t('unit.empty'))
-const usage = computed(() => new Map(props.activity.map((item) => [item.email, item])))
+const usage = computed(() => new Map(props.activity.map((item) => [item.member, item])))
 
 const column = columnHelper<Member>()
 const columns = column.columns([
@@ -44,7 +44,7 @@ const columns = column.columns([
     id: 'plugin',
     header: () => t('term.plugin'),
     cell: ({ row }) => {
-      const item = usage.value.get(row.original.email)
+      const item = usage.value.get(row.original.id)
       return item ? h(Status, { value: item.plugin }) : h('span', { class: 'text-muted-foreground' }, '—')
     },
   }),
@@ -52,7 +52,7 @@ const columns = column.columns([
     id: 'seen',
     header: () => t('term.last'),
     cell: ({ row }) => {
-      const seen = usage.value.get(row.original.email)?.seen_at
+      const seen = usage.value.get(row.original.id)?.seen_at
       return seen ? h(Ago, { moment: seen }) : h('span', { class: 'text-muted-foreground' }, t('ago.never'))
     },
   }),

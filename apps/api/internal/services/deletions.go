@@ -14,11 +14,11 @@ func (s *Services) RequestDeletion(ctx context.Context, viewer domain.Viewer) (m
 	if err := s.own(ctx, viewer, domain.DeletionsWrite); err != nil {
 		return models.Deletion{}, false, err
 	}
-	created, err := s.store.RequestDeletion(ctx, schemas.RequestDeletionParams{Organization: viewer.Organization, Email: viewer.Email})
+	created, err := s.store.RequestDeletion(ctx, schemas.RequestDeletionParams{Organization: viewer.Organization, Member: viewer.Member})
 	if err != nil {
 		return models.Deletion{}, false, fmt.Errorf("request the deletion: %w", err)
 	}
-	deletion, err := s.deletion(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
+	deletion, err := s.deletion(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Member: &viewer.Member, Whole: true})
 	return deletion, created > 0, err
 }
 
@@ -26,7 +26,7 @@ func (s *Services) MyDeletion(ctx context.Context, viewer domain.Viewer) (models
 	if err := s.self(ctx, viewer, domain.DeletionsRead); err != nil {
 		return models.Deletion{}, err
 	}
-	return s.deletion(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
+	return s.deletion(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Member: &viewer.Member, Whole: true})
 }
 
 func (s *Services) Deletions(ctx context.Context, viewer domain.Viewer, in models.DeletionsInput) (models.Page[models.Deletion], error) {
@@ -35,7 +35,7 @@ func (s *Services) Deletions(ctx context.Context, viewer domain.Viewer, in model
 		if err != nil {
 			return nil, err
 		}
-		return s.deletions(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+		return s.deletions(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()})
 	})
 }
 
@@ -44,7 +44,7 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 	if err != nil {
 		return models.Deletion{}, err
 	}
-	filter := schemas.DeletionsParams{Organization: viewer.Organization, ID: &in.ID, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()}
+	filter := schemas.DeletionsParams{Organization: viewer.Organization, ID: &in.ID, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()}
 	request, err := s.deletion(ctx, filter)
 	if err != nil {
 		return models.Deletion{}, err
@@ -55,7 +55,7 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 	done := in.Body.Status == string(schemas.ResolutionDone)
 	details := map[string]any{"status": in.Body.Status, "note": in.Body.Note}
 	if done {
-		traces, err := s.erase(ctx, request.Email)
+		traces, err := s.erase(ctx, request.Member)
 		if err != nil {
 			return models.Deletion{}, err
 		}
@@ -78,7 +78,7 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 			return domain.Conflict("The request has been handled")
 		}
 		if done {
-			member := schemas.DeleteTurnsParams{Organization: viewer.Organization, Email: request.Email}
+			member := schemas.DeleteTurnsParams{Organization: viewer.Organization, Member: request.Member}
 			if details["turns"], err = q.DeleteTurns(ctx, member); err != nil {
 				return err
 			}
@@ -91,31 +91,31 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 			if details["shares"], err = q.DeleteShares(ctx, schemas.DeleteSharesParams(member)); err != nil {
 				return err
 			}
-			current, err := q.Member(ctx, schemas.MemberParams(member))
+			current, err := q.Member(ctx, schemas.MemberParams{Organization: viewer.Organization, ID: &request.Member})
 			if err != nil {
 				return err
 			}
 			entry := schemas.SaveMemberParams(current.Member)
 			entry.Status = schemas.StatusInactive
-			if err := s.save(ctx, q, e, change{actor: viewer, entry: entry, previous: &current.Member, quiet: true}); err != nil {
+			if _, err := s.save(ctx, q, e, change{actor: viewer, entry: entry, previous: &current.Member, quiet: true}); err != nil {
 				return err
 			}
-			if err := e.RevokeTokens(ctx, viewer.Organization, request.Email); err != nil {
+			if err := e.RevokeTokens(ctx, viewer.Organization, request.Member); err != nil {
 				return err
 			}
 			details["tokens"] = len(e.revoked)
 		}
-		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "tandem.deletions.handle", kind: "member", target: request.Email, details: details})
+		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "tandem.deletions.handle", kind: "member", target: request.Member, details: details})
 	})
 	if err != nil {
 		return models.Deletion{}, fmt.Errorf("resolve the deletion request: %w", err)
 	}
-	s.forget(e.revoked...)
+	s.evict(e)
 	return s.deletion(ctx, filter)
 }
 
-func (s *Services) erase(ctx context.Context, email string) (int, error) {
-	roots, err := s.archive.Observations(ctx, domain.Query{From: time.Unix(0, 0).UTC(), To: s.now(), User: email, Root: true, Fields: []string{"core"}})
+func (s *Services) erase(ctx context.Context, member string) (int, error) {
+	roots, err := s.archive.Observations(ctx, domain.Query{From: time.Unix(0, 0).UTC(), To: s.now(), User: member, Root: true, Fields: []string{"core"}})
 	if err != nil {
 		return 0, err
 	}
@@ -148,8 +148,8 @@ func (s *Services) deletions(ctx context.Context, filter schemas.DeletionsParams
 	if filter.Paths == nil {
 		filter.Paths = []string{}
 	}
-	if filter.Emails == nil {
-		filter.Emails = []string{}
+	if filter.Members == nil {
+		filter.Members = []string{}
 	}
 	rows, err := s.store.Deletions(ctx, filter)
 	if err != nil {
@@ -163,6 +163,7 @@ func (s *Services) deletions(ctx context.Context, filter schemas.DeletionsParams
 	for _, row := range rows {
 		list = append(list, models.Deletion{
 			ID:        row.ID,
+			Member:    row.Member,
 			Email:     row.Email,
 			Name:      row.Name,
 			Unit:      slugs(tree, row.Unit),

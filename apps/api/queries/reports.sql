@@ -1,38 +1,38 @@
 -- name: Totals :many
 with picked as (
-    select t.session, t.started, t.interrupted, t.subagents, s.email,
+    select t.session, t.started, t.interrupted, t.subagents, s.member,
         width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin
     from turns t
     join sessions s on s.organization = t.organization and s.id = t.session
-    where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+    where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
         and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
 ),
 counted as (
-    select email, bin,
+    select member, bin,
         count(*) as turns,
         count(distinct session) as sessions,
         count(distinct (started at time zone sqlc.arg(timezone)::text)::date) as days,
         count(*) filter (where interrupted) as interruptions,
         sum(subagents) as subagents
     from picked
-    group by email, bin
+    group by member, bin
 ),
 spent as (
-    select s.email, width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin,
+    select s.member, width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin,
         sum(u.input) as input, sum(u.output) as output, sum(u.cache_read) as cache_read,
         sum(u.cache_write_5m + u.cache_write_1h) as cache_write, sum(u.cost) as cost
     from usage u
     join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
     join sessions s on s.organization = t.organization and s.id = t.session
-    where u.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+    where u.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
         and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
-    group by s.email, 2
+    group by s.member, 2
 )
-select c.email, c.bin::integer as bin, c.turns, c.sessions, c.days,
+select c.member, c.bin::integer as bin, c.turns, c.sessions, c.days,
     coalesce(u.input, 0)::bigint as input,
     coalesce(u.output, 0)::bigint as output,
     coalesce(u.cache_read, 0)::bigint as cache_read,
@@ -41,22 +41,22 @@ select c.email, c.bin::integer as bin, c.turns, c.sessions, c.days,
     c.interruptions,
     coalesce(c.subagents, 0)::bigint as subagents
 from counted c
-left join spent u on u.email = c.email and u.bin = c.bin
-order by c.bin, c.email;
+left join spent u on u.member = c.member and u.bin = c.bin
+order by c.bin, c.member;
 
 -- name: ProjectTotals :many
 with picked as (
-    select t.project, s.email,
+    select t.project, s.member,
         width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin
     from turns t
     join sessions s on s.organization = t.organization and s.id = t.session
-    where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+    where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
         and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
 ),
 counted as (
-    select project, bin, count(*) as turns, count(distinct email) as users
+    select project, bin, count(*) as turns, count(distinct member) as users
     from picked
     group by project, bin
 ),
@@ -66,7 +66,7 @@ spent as (
     from usage u
     join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
     join sessions s on s.organization = t.organization and s.id = t.session
-    where u.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+    where u.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
         and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
@@ -89,7 +89,7 @@ select width_bucket(t.started, sqlc.arg(bounds)::timestamptz[])::integer as bin,
 from tools c
 join turns t on t.organization = c.organization and t.session = c.session and t.number = c.turn
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
     and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
@@ -104,7 +104,7 @@ select width_bucket(t.started, sqlc.arg(bounds)::timestamptz[])::integer as bin,
 from usage u
 join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
     and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
@@ -117,7 +117,7 @@ select extract(isodow from t.started at time zone sqlc.arg(timezone)::text)::int
     count(*) as turns
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
 group by weekday, hour;
@@ -126,44 +126,44 @@ group by weekday, hour;
 select count(*) as turns
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
 group by t.session;
 
 -- name: Targets :many
-select s.email, c.category, c.target, count(*) as calls
+select s.member, c.category, c.target, count(*) as calls
 from tools c
 join turns t on t.organization = c.organization and t.session = c.session and t.number = c.turn
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and c.category in ('skill', 'mcp') and c.target is not null
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
-group by s.email, c.category, c.target;
+group by s.member, c.category, c.target;
 
 -- name: Folders :many
-select s.email, coalesce(t.labels ->> 'folder', '')::text as folder, count(*) as turns
+select s.member, coalesce(t.labels ->> 'folder', '')::text as folder, count(*) as turns
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
-group by s.email, folder
+group by s.member, folder
 order by turns desc, folder;
 
 -- name: Spans :many
-select s.email, min(t.started)::timestamptz as first, max(t.started)::timestamptz as last
+select s.member, min(t.started)::timestamptz as first, max(t.started)::timestamptz as last
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-where t.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
-group by s.email;
+group by s.member;
 
 -- name: Issued :many
-select email, created, revoked
+select member, created, revoked
 from tokens
-where organization = sqlc.arg(organization)::uuid and email = any(sqlc.arg(emails)::text[]);
+where organization = sqlc.arg(organization)::uuid and member = any(sqlc.arg(members)::uuid[]);
 
 -- name: MemberSessions :many
 select (t.started at time zone sqlc.arg(timezone)::text)::date as day, t.session, coalesce(s.labels ->> 'folder', '')::text as folder,
@@ -174,48 +174,48 @@ select (t.started at time zone sqlc.arg(timezone)::text)::date as day, t.session
 from sessions s
 join turns t on t.organization = s.organization and t.session = s.id
 left join usage u on u.organization = t.organization and u.session = t.session and u.turn = t.number
-where s.organization = sqlc.arg(organization)::uuid and s.email = sqlc.arg(email)::text
+where s.organization = sqlc.arg(organization)::uuid and s.member = sqlc.arg(member)::uuid
     and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
 group by day, t.session, folder
 order by day desc, min(t.started) desc, t.session;
 
 -- name: Roster :many
-select m.email, m.name, m.unit, u.path, m.account, m.status,
+select m.id, m.email, m.name, m.unit, u.path, m.account, m.status,
     exists (
-        select 1 from tokens k where k.organization = m.organization and k.email = m.email and k.revoked is null
+        select 1 from tokens k where k.member = m.id and k.revoked is null
     ) as bound,
     exists (
         select 1 from tokens k
-        where k.organization = m.organization and k.email = m.email and k.revoked is null and k.seen >= sqlc.arg(fresh)::timestamptz
+        where k.member = m.id and k.revoked is null and k.seen >= sqlc.arg(fresh)::timestamptz
     ) as fresh,
-    exists (select 1 from silences x where x.organization = m.organization and x.email = m.email) as silent
+    exists (select 1 from silences x where x.member = m.id) as silent
 from members m
 left join units u on u.id = m.unit
 where m.organization = sqlc.arg(organization)::uuid
-    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or m.email = any(sqlc.arg(emails)::text[]))
+    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or m.id = any(sqlc.arg(members)::uuid[]))
 order by m.name, m.email;
 
 -- name: Participants :many
-select distinct s.email
+select distinct s.member
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
 where t.organization = sqlc.arg(organization)::uuid and t.project = sqlc.arg(project)::bigint
     and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz;
 
 -- name: Viewable :many
-select m.email, m.name, m.unit, u.path
+select m.id, m.email, m.name, m.unit, u.path
 from members m
 left join units u on u.id = m.unit
 where m.organization = sqlc.arg(organization)::uuid
-    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or m.email = any(sqlc.arg(emails)::text[])
+    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or m.id = any(sqlc.arg(members)::uuid[])
         or exists (
             select 1
             from turns t
             join sessions s on s.organization = t.organization and s.id = t.session
             join projects p on p.organization = t.organization and p.id = t.project
             left join units pu on pu.id = p.unit
-            where s.organization = m.organization and s.email = m.email
+            where s.organization = m.organization and s.member = m.id
                 and (p.id = any(sqlc.arg(projects)::bigint[]) or pu.path <@ sqlc.arg(paths)::text[]::ltree[])
         ))
 order by m.name, m.email;
@@ -228,12 +228,12 @@ select
     (select count(*) from members) as members,
     (select count(*) from members m join organizations x on x.id = m.organization
         where m.status = 'active' and x.active
-            and exists (select 1 from tokens t where t.organization = m.organization and t.email = m.email and t.revoked is null)) as holders
+            and exists (select 1 from tokens t where t.member = m.id and t.revoked is null)) as holders
 from organizations o;
 
 -- name: Consumption :many
 with picked as (
-    select t.organization, t.session, t.number, s.email,
+    select t.organization, t.session, t.number, s.member,
         width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin
     from turns t
     join sessions s on s.organization = t.organization and s.id = t.session
@@ -249,7 +249,7 @@ spent as (
 )
 select p.organization, p.bin::integer as bin,
     count(*) as turns,
-    count(distinct p.email) as users,
+    count(distinct p.member) as users,
     coalesce(sum(x.tokens), 0)::bigint as tokens,
     coalesce(sum(x.cost), 0)::float8 as cost
 from picked p

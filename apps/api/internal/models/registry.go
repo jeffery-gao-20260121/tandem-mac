@@ -12,6 +12,7 @@ type Permission struct {
 	Name       string   `json:"name" doc:"Permission, such as iam.units.write; display name is permission.<name>"`
 	Scopes     []string `json:"scopes" doc:"Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area"`
 	Principals []string `json:"principals" doc:"Principals it can be bound to: user, group and key"`
+	Issuer     *string  `json:"issuer" nullable:"true" doc:"Keys carry the permission only when a system key holding this permission issues them; null when no such condition applies"`
 }
 
 type Preset struct {

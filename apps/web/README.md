@@ -55,7 +55,8 @@ src/
         │                    API key、SCIM、令牌、删除申请、对话、沉默名单；-components 里是各页的对话框、授权列表 Bindings、
         │                    权限矩阵 Matrix、按注册表生成的开关表单 Settings 和输入 SettingField、授权主体 Principal 和 PrincipalPicker；
         │                    units/-components 里是详情的操作和五个标签页（成员、授权、开关、下级、项目）以及按单元汇总用量的 rollup；
-        │                    projects/-components 里是归属规则 Rules
+        │                    projects/-components 里是归属规则 Rules；
+        │                    conversations/-components 里是会话详情的每一轮 Exchange（进入可视范围再渲染）和思考过程 Thinking
         └── system/          系统：组织（进入时选择要模拟的成员，新建时可以填第一位组织管理员）、API key、价格、系统审计
 ```
 

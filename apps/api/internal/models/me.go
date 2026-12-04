@@ -8,13 +8,14 @@ type Me struct {
 	Confined      bool           `json:"confined" doc:"Whether the session is confined to its organization: it started through a one-time login link and cannot switch organization"`
 	Organization  *Organization  `json:"organization,omitempty" doc:"Current organization, absent when none is selected"`
 	Organizations []Organization `json:"organizations" doc:"Organizations the session can enter: every organization for the administrator"`
-	Member        *Member        `json:"member,omitempty" doc:"The member the session acts as in the current organization: the signed-in member, or the member the administrator impersonates; absent when no organization is selected"`
-	Permissions   []Access       `json:"permissions" doc:"Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member; empty when no organization is selected. The website shows menus and buttons by them, the api decides"`
+	Member        *Member        `json:"member,omitempty" doc:"The member the session acts as in the current organization: the signed-in member, the member the administrator impersonates, or the member of a user key; absent when no organization is selected and for organization keys"`
+	Key           *Caller        `json:"key,omitempty" doc:"The API key of the request, absent for sessions"`
+	Permissions   []Access       `json:"permissions" doc:"Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member, narrowed to the permissions of a user key; those of an organization key on the organization; empty when no organization is selected. The website shows menus and buttons by them, the api decides"`
 }
 
 type Switch struct {
 	Organization string `json:"organization" format:"uuid" doc:"ID of the organization to enter"`
-	Member       string `json:"member,omitempty" maxLength:"320" doc:"Email of the active member to impersonate: required for the administrator, refused for everyone else"`
+	Member       string `json:"member,omitempty" format:"uuid" doc:"Member ID of the active member to impersonate: required for the administrator, refused for everyone else"`
 }
 
 type SwitchRequest struct {

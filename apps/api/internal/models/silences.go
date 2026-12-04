@@ -3,6 +3,7 @@ package models
 import "time"
 
 type Silence struct {
+	Member   string    `json:"member" format:"uuid" doc:"Member ID"`
 	Email    string    `json:"email" doc:"Email"`
 	Name     string    `json:"name" doc:"Name"`
 	Unit     *string   `json:"unit" nullable:"true" doc:"Slug path of the unit, null when unassigned"`

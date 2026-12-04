@@ -57,7 +57,7 @@ function pick(value: unknown) {
           <component :is="item.size === null ? UserRound : UsersRound" class="text-muted-foreground" />
           <span class="flex min-w-0 flex-col">
             <span class="truncate">{{ item.name }}</span>
-            <span class="truncate text-xs text-muted-foreground">{{ item.size === null ? item.principal.slice(5) : t('count.members', { n: n(item.size, 'integer') }, item.size) }}</span>
+            <span class="truncate text-xs text-muted-foreground">{{ item.size === null ? item.email : t('count.members', { n: n(item.size, 'integer') }, item.size) }}</span>
           </span>
           <ComboboxItemIndicator>
             <Check />

@@ -11,8 +11,12 @@ func (h *handlers) ListMembers(ctx context.Context, in *models.MembersInput) (*m
 	return listed(page, in.Format, "members", err)
 }
 
-func (h *handlers) SaveMember(ctx context.Context, in *models.MemberRequest) (*models.Stored[models.Member], error) {
-	return stored(h.services.SaveMember(ctx, viewer(ctx), *in))
+func (h *handlers) CreateMember(ctx context.Context, in *models.NewMemberRequest) (*models.Output[models.Member], error) {
+	return respond(h.services.CreateMember(ctx, viewer(ctx), in.Body))
+}
+
+func (h *handlers) UpdateMember(ctx context.Context, in *models.MemberRequest) (*models.Output[models.Member], error) {
+	return respond(h.services.UpdateMember(ctx, viewer(ctx), *in))
 }
 
 func (h *handlers) PreviewMemberImport(ctx context.Context, in *models.ImportRequest) (*models.Output[models.Import], error) {

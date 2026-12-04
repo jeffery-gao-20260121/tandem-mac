@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -20,6 +21,7 @@ import type {
   ListMembersParams,
   Member,
   MemberInput,
+  NewMember,
   PageMember
 } from '@tandem/models/api';
 
@@ -181,7 +183,95 @@ export function useListMembers<TData = Awaited<ReturnType<typeof listMembers>>, 
 
 
 
-export const getImportMembersUrl = () => {
+export const getCreateMemberUrl = () => {
+
+
+
+
+  return `/api/iam/members`
+}
+
+/**
+ * @summary Create a member into a unit iam.members.write covers; the email must be new to the organization
+ */
+export const createMember = async (newMember: NewMember, options?: RequestInit): Promise<Member> => {
+
+  const res = await fetch(getCreateMemberUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(newMember)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: Member, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: Member = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+
+
+export const getCreateMemberMutationKey = () => ['createMember'] as const;
+
+export const getCreateMemberMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMember>>, TError,CreateMemberMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createMember>>, TError,CreateMemberMutationVariables, TContext> => {
+
+const mutationKey = getCreateMemberMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMember>>, CreateMemberMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createMember(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMemberMutationResult = NonNullable<Awaited<ReturnType<typeof createMember>>>
+    export type CreateMemberMutationBody = NewMember
+    export type CreateMemberMutationError = globalThis.Error & { info?: Failure; status?: number }
+    export type CreateMemberMutationVariables = {data: NewMember}
+
+    /** @summary Create a member into a unit iam.members.write covers; the email must be new to the organization */
+export const useCreateMember = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMember>>, TError,CreateMemberMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationReturnType<
+        Awaited<ReturnType<typeof createMember>>,
+        TError,
+        CreateMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMemberMutationOptions(options), queryClient);
+    }
+    export const getImportMembersUrl = () => {
 
 
 
@@ -357,21 +447,21 @@ export const usePreviewMemberImport = <TError = globalThis.Error & { info?: Fail
       > => {
       return useMutation(getPreviewMemberImportMutationOptions(options), queryClient);
     }
-    export const getSaveMemberUrl = (email: string,) => {
+    export const getUpdateMemberUrl = (member: string,) => {
 
 
 
 
-  return `/api/iam/members/${email}`
+  return `/api/iam/members/${member}`
 }
 
 /**
- * @summary Create (201) or edit (200) a member iam.members.write covers, into a unit it covers; deactivating revokes the member's tokens
+ * @summary Edit a member iam.members.write covers, into a unit it covers; deactivating revokes the member's tokens
  */
-export const saveMember = async (email: string,
+export const updateMember = async (member: string,
     memberInput: MemberInput, options?: RequestInit): Promise<Member> => {
 
-  const res = await fetch(getSaveMemberUrl(email),
+  const res = await fetch(getUpdateMemberUrl(member),
   {
     ...options,
     method: 'PUT',
@@ -401,13 +491,13 @@ export const saveMember = async (email: string,
 
 
 
-export const getSaveMemberMutationKey = () => ['saveMember'] as const;
+export const getUpdateMemberMutationKey = () => ['updateMember'] as const;
 
-export const getSaveMemberMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMember>>, TError,SaveMemberMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof saveMember>>, TError,SaveMemberMutationVariables, TContext> => {
+export const getUpdateMemberMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext> => {
 
-const mutationKey = getSaveMemberMutationKey();
+const mutationKey = getUpdateMemberMutationKey();
 const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -417,10 +507,10 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveMember>>, SaveMemberMutationVariables> = (props) => {
-          const {email,data} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMember>>, UpdateMemberMutationVariables> = (props) => {
+          const {member,data} = props ?? {};
 
-          return  saveMember(email,data,fetchOptions)
+          return  updateMember(member,data,fetchOptions)
         }
 
 
@@ -430,19 +520,19 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type SaveMemberMutationResult = NonNullable<Awaited<ReturnType<typeof saveMember>>>
-    export type SaveMemberMutationBody = MemberInput
-    export type SaveMemberMutationError = globalThis.Error & { info?: Failure; status?: number }
-    export type SaveMemberMutationVariables = {email: string;data: MemberInput}
+    export type UpdateMemberMutationResult = NonNullable<Awaited<ReturnType<typeof updateMember>>>
+    export type UpdateMemberMutationBody = MemberInput
+    export type UpdateMemberMutationError = globalThis.Error & { info?: Failure; status?: number }
+    export type UpdateMemberMutationVariables = {member: string;data: MemberInput}
 
-    /** @summary Create (201) or edit (200) a member iam.members.write covers, into a unit it covers; deactivating revokes the member's tokens */
-export const useSaveMember = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMember>>, TError,SaveMemberMutationVariables, TContext>, fetch?: RequestInit}
+    /** @summary Edit a member iam.members.write covers, into a unit it covers; deactivating revokes the member's tokens */
+export const useUpdateMember = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMember>>, TError,UpdateMemberMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationReturnType<
-        Awaited<ReturnType<typeof saveMember>>,
+        Awaited<ReturnType<typeof updateMember>>,
         TError,
-        SaveMemberMutationVariables,
+        UpdateMemberMutationVariables,
         TContext
       > => {
-      return useMutation(getSaveMemberMutationOptions(options), queryClient);
+      return useMutation(getUpdateMemberMutationOptions(options), queryClient);
     }

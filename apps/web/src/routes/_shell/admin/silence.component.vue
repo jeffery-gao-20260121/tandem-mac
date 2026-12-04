@@ -78,7 +78,7 @@ const columns = column.columns([
     ? [
         column.display({
           id: 'actions',
-          cell: ({ row }) => h(Button, { variant: 'outline', size: 'xs', onClick: () => go({ to: '/org/members/$email', params: { email: row.original.email } }) }, () => t('silence.report')),
+          cell: ({ row }) => h(Button, { variant: 'outline', size: 'xs', onClick: () => go({ to: '/org/members/$member', params: { member: row.original.member } }) }, () => t('silence.report')),
           meta: { align: 'end' },
         }),
       ]

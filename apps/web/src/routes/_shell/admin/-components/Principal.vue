@@ -5,7 +5,7 @@ import { Person } from '@tandem/components'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = withDefaults(defineProps<{ principal: string; name: string; size?: number | null }>(), { size: null })
+const props = withDefaults(defineProps<{ principal: string; name: string; email?: string | null; size?: number | null }>(), { email: null, size: null })
 
 const { t, n } = useI18n()
 
@@ -13,7 +13,7 @@ const subject = computed(() => parse(props.principal))
 </script>
 
 <template>
-  <Person v-if="subject.type === 'user'" :name="name || subject.value" :detail="subject.value" />
+  <Person v-if="subject.type === 'user'" :name="name || (email ?? subject.value)" :detail="email ?? subject.value" />
   <span v-else class="inline-flex min-w-0 items-center gap-2">
     <span class="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
       <UsersRound class="size-3.5" />

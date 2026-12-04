@@ -9,7 +9,6 @@ var (
 	ErrConflict     = errors.New("conflict")
 	ErrPending      = errors.New("not admitted to any organization")
 	ErrUnverified   = errors.New("the identity provider gave no verified email")
-	ErrExpired      = errors.New("expired")
 	ErrNoManager    = errors.New("no manager")
 	ErrTooLarge     = errors.New("too large")
 	ErrInactive     = errors.New("inactive")

@@ -57,10 +57,10 @@ const roll = useCollection({
   sort: [{ id: 'name', desc: false }],
 })
 const candidates = computed(() =>
-  (members.value ?? []).filter((member) => !selected.value?.members.some((item) => item.email === member.email)).map((member) => ({ value: member.email, label: member.name, detail: member.email })),
+  (members.value ?? []).filter((member) => !selected.value?.members.some((item) => item.member === member.id)).map((member) => ({ value: member.id, label: member.name, detail: member.email })),
 )
 
-const grouped = computed(() => new Set((groups.value ?? []).flatMap((group) => group.members.map((member) => member.email))))
+const grouped = computed(() => new Set((groups.value ?? []).flatMap((group) => group.members.map((member) => member.member))))
 const parts = computed<Bar[]>(() =>
   (['manual', 'synced'] as const).map((source, index) => ({ label: t(`source.${source}`), value: (groups.value ?? []).filter((group) => group.source === source).length, color: palette[index] })),
 )
@@ -113,8 +113,8 @@ function edit(group?: Group) {
   editing.value = true
 }
 
-function add(email: string) {
-  if (selected.value && email) join({ group: selected.value.slug, email: encodeURIComponent(email) }, { onSettled: () => (joining.value = '') })
+function add(member: string) {
+  if (selected.value && member) join({ group: selected.value.slug, member }, { onSettled: () => (joining.value = '') })
 }
 
 function drop(member: Membership) {
@@ -256,7 +256,7 @@ const listing = membership.columns([
         :title="t('groups.leave.title', { name: leaving?.name, group: selected.name })"
         :description="t('groups.leave.detail')"
         :action="t('ui.remove')"
-        @confirm="leaving && leave({ group: selected.slug, email: encodeURIComponent(leaving.email) })"
+        @confirm="leaving && leave({ group: selected.slug, member: leaving.member })"
       />
     </template>
   </Page>

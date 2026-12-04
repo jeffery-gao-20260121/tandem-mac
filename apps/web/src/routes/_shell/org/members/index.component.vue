@@ -71,7 +71,7 @@ const tiles = computed(() => {
   ]
 })
 
-const open = (member: Activity) => go({ to: '/org/members/$email', params: { email: member.email }, search: { scope: search.value.scope, range: search.value.range } })
+const open = (member: Activity) => go({ to: '/org/members/$member', params: { member: member.member }, search: { scope: search.value.scope, range: search.value.range } })
 
 
 const tags = (values: string[]) => h('span', { class: 'flex max-w-52 flex-wrap gap-1' }, values.map((value) => h(Badge, { key: value, variant: 'blue' }, () => value)))
@@ -123,7 +123,7 @@ const columns = column.columns([
         h(DropdownMenuContent, { align: 'end' }, () => [
           h(DropdownMenuItem, { onSelect: () => open(row.original) }, () => [h(ChartColumn), t('usage.report')]),
           me.value?.admin && me.value.organization
-            ? h(DropdownMenuItem, { disabled: row.original.status !== 'active' || row.original.email === me.value.member?.email, onSelect: () => me.value?.organization && impersonate({ organization: me.value.organization.id, member: row.original.email }) }, () => [h(VenetianMask), t('impersonation.view')])
+            ? h(DropdownMenuItem, { disabled: row.original.status !== 'active' || row.original.member === me.value.member?.id, onSelect: () => me.value?.organization && impersonate({ organization: me.value.organization.id, member: row.original.member }) }, () => [h(VenetianMask), t('impersonation.view')])
             : null,
         ]),
       ]),

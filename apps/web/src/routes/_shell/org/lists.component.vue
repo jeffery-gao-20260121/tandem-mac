@@ -37,7 +37,7 @@ const seats = computed(() => overview.value?.funnel.seats ?? 0)
 
 const placeholder = usePlaceholder({ isPending: toRef(list, 'pending'), error: toRef(list, 'error') }, () => t('lists.empty'))
 
-const open = (member: Activity) => go({ to: '/org/members/$email', params: { email: member.email }, search: { scope: search.value.scope } })
+const open = (member: Activity) => go({ to: '/org/members/$member', params: { member: member.member }, search: { scope: search.value.scope } })
 
 
 const column = columnHelper<Activity>()

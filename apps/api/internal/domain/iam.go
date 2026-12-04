@@ -23,6 +23,11 @@ const (
 )
 
 const (
+	RoleScim  = "scim"
+	RoleLogin = "login"
+)
+
+const (
 	SourceManual   = "manual"
 	SourceExternal = "external"
 	SourceSynced   = "synced"
@@ -54,7 +59,13 @@ const (
 	LinksWrite    = "iam.links.write"
 	Scim          = "iam.scim"
 	Organizations = "system.organizations.write"
+	Erasure       = "system.organizations.delete"
 	Keys          = "system.keys.write"
+)
+
+const (
+	SystemMembersWrite = "system.members.write"
+	SystemMembersRead  = "system.members.read"
 )
 
 var (
@@ -85,8 +96,13 @@ var iam = Registry{
 		{LinksWrite, []string{ScopeOrganization}, []string{PrincipalKey}},
 		{Scim, []string{ScopeOrganization}, []string{PrincipalKey}},
 		{Organizations, []string{ScopeSystem}, []string{PrincipalKey}},
+		{Erasure, []string{ScopeSystem}, []string{PrincipalKey}},
 		{Keys, []string{ScopeSystem}, []string{PrincipalKey}},
+		{SystemMembersWrite, []string{ScopeSystem}, []string{PrincipalKey}},
+		{SystemMembersRead, []string{ScopeSystem}, []string{PrincipalKey}},
 	},
+	Roles: []Role{{Slug: RoleScim, Permissions: []string{Scim}}, {Slug: RoleLogin, Permissions: []string{LinksWrite}}},
+	Own:   []string{KeysWrite},
 	Scopes: []ScopeType{
 		{Name: ScopeOrganization, Resolve: func(Subject, Object) (Coverage, error) { return Coverage{Whole: true}, nil }},
 		{Name: ScopeUnit, Object: ScopeUnit, Relative: true, Resolve: func(s Subject, o Object) (Coverage, error) {
@@ -103,11 +119,11 @@ var iam = Registry{
 			return Coverage{Projects: []int64{o.ID}}, nil
 		}},
 		{Name: ScopeSelf, Relative: true, Resolve: func(s Subject, _ Object) (Coverage, error) {
-			return Coverage{Members: []string{s.Email()}}, nil
+			return Coverage{Members: []string{s.Member()}}, nil
 		}},
 		{Name: ScopeReports, Relative: true, Resolve: func(s Subject, _ Object) (Coverage, error) {
-			emails, err := s.Reports()
-			return Coverage{Members: emails}, err
+			members, err := s.Reports()
+			return Coverage{Members: members}, err
 		}},
 	},
 	Sources: []Source{
@@ -164,7 +180,7 @@ func (c Coverage) Unit(path string) bool {
 func (c Coverage) Covers(t Target) bool {
 	return c.Whole ||
 		slices.ContainsFunc(t.Units, c.Unit) ||
-		slices.ContainsFunc(t.Members, func(email string) bool { return slices.Contains(c.Members, email) }) ||
+		slices.ContainsFunc(t.Members, func(member string) bool { return slices.Contains(c.Members, member) }) ||
 		slices.ContainsFunc(t.Projects, func(id int64) bool { return slices.Contains(c.Projects, id) })
 }
 
@@ -175,7 +191,7 @@ func (c Coverage) Paths() []string {
 	return c.Units
 }
 
-func (c Coverage) Emails() []string {
+func (c Coverage) People() []string {
 	if c.Members == nil {
 		return []string{}
 	}
@@ -204,8 +220,8 @@ func UnitTarget(path *string) Target {
 	return Target{Units: []string{*path}}
 }
 
-func MemberTarget(email string, path *string) Target {
-	return UnitTarget(path).Join(Target{Members: []string{email}})
+func MemberTarget(member string, path *string) Target {
+	return UnitTarget(path).Join(Target{Members: []string{member}})
 }
 
 func ProjectTarget(id int64, path *string) Target {

@@ -35,7 +35,7 @@ func (s *Services) allGroups(ctx context.Context, organization string) ([]models
 		item := models.Group{ID: row.ID, Slug: row.Slug, Name: row.Name, Source: row.Source, ExternalID: row.ExternalID, Bindings: row.Bindings, Members: []models.Membership{}}
 		for _, m := range memberships {
 			if m.Group == row.ID {
-				item.Members = append(item.Members, models.Membership{Email: m.Email, Name: m.Name, Source: m.Source})
+				item.Members = append(item.Members, models.Membership{Member: m.Member, Email: m.Email, Name: m.Name, Source: m.Source})
 			}
 		}
 		list = append(list, item)
@@ -110,37 +110,37 @@ func (s *Services) drop(ctx context.Context, q schemas.Querier, actor domain.Act
 }
 
 func (s *Services) AddGroupMember(ctx context.Context, viewer domain.Viewer, in models.GroupMemberPath) (models.Group, error) {
-	group, email, err := s.enroll(ctx, viewer, in)
+	group, member, err := s.enroll(ctx, viewer, in)
 	if err != nil {
 		return models.Group{}, err
 	}
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
-		added, err := q.AddMembership(ctx, schemas.AddMembershipParams{Organization: viewer.Organization, Group: group.ID, Email: email, Source: domain.Catalog.Writes(domain.WriterWebsite).Name})
+		added, err := q.AddMembership(ctx, schemas.AddMembershipParams{Organization: viewer.Organization, Group: group.ID, Member: member, Source: domain.Catalog.Writes(domain.WriterWebsite).Name})
 		if err != nil || added == 0 {
 			return err
 		}
-		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "iam.groups.update", kind: "group", target: fmt.Sprint(group.ID), details: map[string]string{"added": email}})
+		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "iam.groups.update", kind: "group", target: fmt.Sprint(group.ID), details: map[string]string{"added": member}})
 	})
 	if err != nil {
-		return models.Group{}, fmt.Errorf("add %s to the group %s: %w", email, in.Group, err)
+		return models.Group{}, fmt.Errorf("add %s to the group %s: %w", member, in.Group, err)
 	}
 	return s.group(ctx, viewer, in.Group)
 }
 
 func (s *Services) RemoveGroupMember(ctx context.Context, viewer domain.Viewer, in models.GroupMemberPath) error {
-	group, email, err := s.enroll(ctx, viewer, in)
+	group, member, err := s.enroll(ctx, viewer, in)
 	if err != nil {
 		return err
 	}
 	return s.store.Transact(ctx, func(q schemas.Querier) error {
-		removed, err := q.RemoveMembership(ctx, schemas.RemoveMembershipParams{Organization: viewer.Organization, Group: group.ID, Email: email, Source: domain.Catalog.Writes(domain.WriterWebsite).Name})
+		removed, err := q.RemoveMembership(ctx, schemas.RemoveMembershipParams{Organization: viewer.Organization, Group: group.ID, Member: member, Source: domain.Catalog.Writes(domain.WriterWebsite).Name})
 		if err != nil {
 			return err
 		}
 		if removed == 0 {
 			return domain.Conflict("The member is not a manual member of this group; SCIM maintains synced members")
 		}
-		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "iam.groups.update", kind: "group", target: fmt.Sprint(group.ID), details: map[string]string{"removed": email}})
+		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "iam.groups.update", kind: "group", target: fmt.Sprint(group.ID), details: map[string]string{"removed": member}})
 	})
 }
 
@@ -152,7 +152,7 @@ func (s *Services) enroll(ctx context.Context, viewer domain.Viewer, in models.G
 	if err != nil {
 		return group, "", err
 	}
-	member, err := s.member(ctx, viewer.Organization, strings.ToLower(in.Email))
+	member, err := s.member(ctx, viewer.Organization, in.Member)
 	if err != nil {
 		return group, "", err
 	}
@@ -170,7 +170,7 @@ func (s *Services) enroll(ctx context.Context, viewer domain.Viewer, in models.G
 			return group, "", err
 		}
 	}
-	return group, member.Member.Email, nil
+	return group, member.Member.ID, nil
 }
 
 func (s *Services) manual(ctx context.Context, viewer domain.Viewer, slug string) (schemas.GroupRow, error) {
@@ -239,7 +239,7 @@ var groupCatalog = catalog[models.Group]{
 }
 
 var membershipCatalog = catalog[models.Membership]{
-	key: func(m models.Membership) string { return m.Email },
+	key: func(m models.Membership) string { return m.Member },
 	sorts: map[string]func(models.Membership) any{
 		"name":  func(m models.Membership) any { return m.Name },
 		"email": func(m models.Membership) any { return m.Email },

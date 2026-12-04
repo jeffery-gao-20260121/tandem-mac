@@ -39,7 +39,7 @@ func (s *Services) Finish(ctx context.Context, attempt domain.Attempt, code stri
 	case 0:
 		return viewer, domain.ErrPending
 	case 1:
-		viewer.Organization = admissions[0].ID
+		viewer.Organization, viewer.Member = admissions[0].ID, admissions[0].Member
 	}
 	return viewer, nil
 }

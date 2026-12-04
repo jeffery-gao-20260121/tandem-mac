@@ -50,13 +50,31 @@ def test_payload_is_read_as_utf8(data, upstream, monkeypatch, quiet):
     assert seen == [("stop", payload)]
 
 
+@pytest.mark.parametrize(("detached", "handled"), [(True, []), (False, ["session-end"])])
+def test_session_end_finishes_in_the_background(data, upstream, monkeypatch, quiet, detached, handled):
+    from tandem import background, flow, log
+
+    calls, seen = [], []
+    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    monkeypatch.setattr(log, "DATA", data)
+    monkeypatch.setattr(background, "detach", lambda command, payload, logger: calls.append((command, payload)) or detached)
+    monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: seen.append(command))
+    payload = {"session_id": "session-a", "transcript_path": "session-a.jsonl"}
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(payload).encode("utf-8")), encoding="utf-8"))
+    with mock.patch.dict(os.environ):
+        assert tandem_hook.main(["session-end"]) == 0
+    assert calls == [("finish", payload)]
+    assert seen == handled
+
+
 def test_prepare_points_the_upstream_hook_at_the_gateway(data):
-    settings = config.Settings(token="token-1", email="user@example.com", upload=True, debug=False, limit=5000, images=False)
+    settings = config.Settings(token="token-1", upload=True, debug=False, limit=5000, images=False)
     with mock.patch.dict(os.environ, {"CC_LANGFUSE_PARENT_TRACE_ID": "a" * 32, "CC_LANGFUSE_CAPTURE_SKILL_CONTENT": "true"}):
         tandem_hook.prepare(settings)
         assert os.environ["LANGFUSE_BASE_URL"] == config.GATEWAY + "/lf"
         assert (os.environ["LANGFUSE_PUBLIC_KEY"], os.environ["LANGFUSE_SECRET_KEY"]) == ("tandem", "token-1")
-        assert os.environ["LANGFUSE_USER_ID"] == "user@example.com"
+        assert "LANGFUSE_USER_ID" not in os.environ
         assert os.environ["CC_LANGFUSE_MAX_CHARS"] == "5000"
         assert (os.environ["CC_LANGFUSE_CAPTURE_IMAGES"], os.environ["LANGFUSE_MEDIA_UPLOAD_ENABLED"]) == ("false", "false")
         assert os.environ["CC_LANGFUSE_CAPTURE_SKILL_CONTENT"] == "false"
@@ -65,7 +83,7 @@ def test_prepare_points_the_upstream_hook_at_the_gateway(data):
 
 
 def test_prepare_lifts_the_limit_when_truncation_is_off(data):
-    settings = config.Settings(token="token-1", email="user@example.com", upload=True, debug=False, limit=0, images=True)
+    settings = config.Settings(token="token-1", upload=True, debug=False, limit=0, images=True)
     with mock.patch.dict(os.environ):
         tandem_hook.prepare(settings)
         assert os.environ["CC_LANGFUSE_MAX_CHARS"] == str(sys.maxsize)

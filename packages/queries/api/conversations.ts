@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -48,7 +49,7 @@ import type {
 
 
 
-export const getListConversationsUrl = (params: ListConversationsParams,) => {
+export const getListConversationsUrl = (params?: ListConversationsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -64,13 +65,13 @@ export const getListConversationsUrl = (params: ListConversationsParams,) => {
 }
 
 /**
- * Sortable: started, turns, tokens; prefix - for descending.
- * Filters: email, days, folder; comma-separated values match any of them.
- * Facets: folder.
- * q searches: folder, session.
- * @summary Sessions of a member in a period with at least one turn I can read (tandem.conversations.read)
+ * Sortable: started_at, duration, turns, tokens, cost; prefix - for descending.
+ * Filters: days, member, project; comma-separated values match any of them.
+ * Facets: project.
+ * q searches: session, name, email, folder.
+ * @summary Sessions with turns in the last days that tandem.conversations.read covers, from the sessions and turns of Tandem: member, projects, folder, time, turns, tokens, cost and whether the conversation was uploaded; listing is not audited
  */
-export const listConversations = async (params: ListConversationsParams, options?: RequestInit): Promise<PageConversation> => {
+export const listConversations = async (params?: ListConversationsParams, options?: RequestInit): Promise<PageConversation> => {
 
   const res = await fetch(getListConversationsUrl(params),
   {
@@ -109,7 +110,7 @@ export const getListConversationsQueryKey = (params?: MaybeRefOrGetter<ListConve
     }
 
 
-export const getListConversationsQueryOptions = <TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: Failure; status?: number }>(params: MaybeRefOrGetter<ListConversationsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
+export const getListConversationsQueryOptions = <TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: Failure; status?: number }>(params?: MaybeRefOrGetter<ListConversationsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
@@ -132,14 +133,14 @@ export type ListConversationsQueryError = globalThis.Error & { info?: Failure; s
 
 
 /**
- * Sortable: started, turns, tokens; prefix - for descending.
- * Filters: email, days, folder; comma-separated values match any of them.
- * Facets: folder.
- * q searches: folder, session.
- * @summary Sessions of a member in a period with at least one turn I can read (tandem.conversations.read)
+ * Sortable: started_at, duration, turns, tokens, cost; prefix - for descending.
+ * Filters: days, member, project; comma-separated values match any of them.
+ * Facets: project.
+ * q searches: session, name, email, folder.
+ * @summary Sessions with turns in the last days that tandem.conversations.read covers, from the sessions and turns of Tandem: member, projects, folder, time, turns, tokens, cost and whether the conversation was uploaded; listing is not audited
  */
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
- params: MaybeRefOrGetter<ListConversationsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
+ params?: MaybeRefOrGetter<ListConversationsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
@@ -273,7 +274,7 @@ export const getGetConversationUrl = (session: string,) => {
 }
 
 /**
- * @summary Prompts, answers and tool calls of the turns I can read in a session, audited (tandem.conversations.read)
+ * @summary The turns of a session I can read, from Langfuse: messages, tool calls with their input and output, tokens and times; every view is audited as tandem.conversations.read
  */
 export const getConversation = async (session: string, options?: RequestInit): Promise<Transcript> => {
 
@@ -336,7 +337,7 @@ export type GetConversationQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetConversationQueryError = globalThis.Error & { info?: Failure; status?: number }
 
 
-/** @summary Prompts, answers and tool calls of the turns I can read in a session, audited (tandem.conversations.read) */
+/** @summary The turns of a session I can read, from Langfuse: messages, tool calls with their input and output, tokens and times; every view is audited as tandem.conversations.read */
 export function useGetConversation<TData = Awaited<ReturnType<typeof getConversation>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
  session: MaybeRefOrGetter<string>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConversation>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/gorilla/securecookie"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
@@ -41,6 +42,21 @@ func derive(secret, purpose string) []byte {
 
 func (h *handlers) authenticate(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
+		if ctx.Header("Authorization") != "" {
+			request, w := humago.Unwrap(ctx)
+			key, ok := h.bearer(w, request)
+			if !ok {
+				return
+			}
+			if key.Level == domain.LevelSystem {
+				_ = huma.WriteErr(api, ctx, http.StatusForbidden, "System keys cannot call the website API")
+				return
+			}
+			v := domain.Viewer{Email: key.Email, Organization: key.Organization, Member: key.Member, Confined: true, Key: &key}
+			tag(ctx.Context(), "viewer", v.Label())
+			next(huma.WithValue(huma.WithValue(ctx, viewerKey{}, v), callerKey{}, key))
+			return
+		}
 		var v domain.Viewer
 		received, err := huma.ReadCookie(ctx, sessionCookie)
 		if err != nil || h.cookies.sessions.Decode(sessionCookie, received.Value, &v) != nil {

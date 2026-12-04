@@ -1,6 +1,7 @@
 import io
 import json
 import subprocess
+from types import SimpleNamespace
 from datetime import date, datetime
 
 import pytest
@@ -92,30 +93,99 @@ def test_share_queues_the_report(data, monkeypatch, capsys):
     assert queued == {"week_start": "2026-11-30", "content": "Shipped the plugin."}
 
 
-def test_login_reports_expired_codes(data, monkeypatch, capsys):
-    monkeypatch.setattr(login, "request", lambda *arguments, **options: (400, {"error": {"code": "code_expired"}}, "request-1"))
-    monkeypatch.setattr("sys.argv", ["login.py", "--code", "k7qx-2m9p"])
-    assert login.main() == 1
-    assert json.loads(capsys.readouterr().out) == {"ok": False, "error": login.ERRORS["code_expired"], "request": "request-1"}
+@pytest.fixture
+def cli(monkeypatch):
+    from tandem import config
 
-
-def test_login_writes_the_plugin_config(data, monkeypatch, capsys):
-    calls = []
-
-    def request(method, path, token="", body=None, timeout=5, client=""):
-        calls.append(body)
-        return 200, {"token": "token-1", "email": "user@example.com", "config": {"content_upload": True}}, "request-1"
+    monkeypatch.setattr(config, "GATEWAY", config.GATEWAY)
+    calls = SimpleNamespace(installs=[], entries=[{"id": "tandem-plugin@mspbots", "scope": "user"}], inputs={"TANDEM_URL": "http://localhost:3300"}, requests=[], replies=[], sleeps=[])
 
     def run(command, **options):
-        calls.append((command, options["env"]["TANDEM_INTERNAL"]))
-        return subprocess.CompletedProcess(command, 0)
+        assert options["env"]["TANDEM_INTERNAL"] == "1"
+        if command[1:3] == ["plugin", "list"]:
+            return subprocess.CompletedProcess(command, 0, json.dumps(calls.entries), "")
+        if command[1:3] == ["plugin", "configure"]:
+            return subprocess.CompletedProcess(command, 0, json.dumps({"inputs": calls.inputs}), "")
+        calls.installs.append(command[1:])
+        return subprocess.CompletedProcess(command, 0, "", "")
 
-    monkeypatch.setattr(login, "request", request)
+    def request(method, path, token="", body=None, form=None, timeout=5, client=""):
+        calls.requests.append((method, config.GATEWAY + path, form, token))
+        return calls.replies.pop(0)
+
     monkeypatch.setattr(login.shutil, "which", lambda name: "claude")
     monkeypatch.setattr(login.subprocess, "run", run)
-    monkeypatch.setattr("sys.argv", ["login.py", "--code", "k7qx-2m9p"])
+    monkeypatch.setattr(login.sender, "request", request)
+    monkeypatch.setattr(login.time, "sleep", calls.sleeps.append)
+    return calls
+
+
+def device(expires_in=600):
+    return 200, {"device_code": "device-1", "user_code": "WDJB-MJHT", "verification_uri": "http://localhost:3300/device", "verification_uri_complete": "http://localhost:3300/device?user_code=WDJB-MJHT", "expires_in": expires_in, "interval": 5}, "request-1"
+
+
+def refused(code):
+    return 400, {"error": code, "error_description": code}, "request-2"
+
+
+def test_login_start_saves_the_device_code(data, cli, monkeypatch, capsys):
+    cli.replies = [device()]
+    monkeypatch.setattr("sys.argv", ["login.py", "start"])
     assert login.main() == 0
-    assert json.loads(capsys.readouterr().out) == {"ok": True, "email": "user@example.com"}
-    assert calls[0] == {"code": "k7qx-2m9p"}
-    assert calls[1] == (["claude", "plugin", "install", "tandem-plugin@mspbots", "--config", "TANDEM_TOKEN=token-1", "--config", "TANDEM_EMAIL=user@example.com"], "1")
+    assert json.loads(capsys.readouterr().out) == {"verification_uri": "http://localhost:3300/device", "verification_uri_complete": "http://localhost:3300/device?user_code=WDJB-MJHT", "user_code": "WDJB-MJHT", "expires_in": 600}
+    assert cli.requests == [("POST", "http://localhost:3300/v1/device", {"client_id": "tandem-plugin"}, "")]
+    assert json.loads((data / "device.json").read_text(encoding="utf-8"))["device_code"] == "device-1"
+
+
+def test_login_wait_writes_the_config_in_the_installed_scope(data, cli, monkeypatch, capsys):
+    cli.entries = [{"id": "tandem-plugin@mspbots", "scope": "user"}, {"id": "tandem-plugin@mspbots", "scope": "local"}]
+    cli.replies = [device(), refused("authorization_pending"), refused("slow_down"), (200, {"access_token": "tdm_token", "token_type": "Bearer", "email": "user@example.com"}, "request-3"), (200, {"content_upload": True}, "request-4")]
+    monkeypatch.setattr("sys.argv", ["login.py", "start"])
+    login.main()
+    monkeypatch.setattr("sys.argv", ["login.py", "wait"])
+    assert login.main() == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": True, "email": "user@example.com"}
+    assert cli.sleeps == [5, 5, 10]
+    assert cli.requests[1][2] == {"grant_type": login.GRANT, "device_code": "device-1", "client_id": "tandem-plugin"}
+    assert cli.requests[-1] == ("GET", "http://localhost:3300/v1/config", None, "tdm_token")
+    assert cli.installs == [["plugin", "install", "tandem-plugin@mspbots", "--scope", "local", "--config", "TANDEM_TOKEN=tdm_token", "--config", "TANDEM_EMAIL=user@example.com", "--config", "TANDEM_URL=http://localhost:3300"]]
     assert json.loads((data / "config.json").read_text(encoding="utf-8"))["content_upload"] is True
+    assert not (data / "device.json").exists()
+
+
+def test_login_wait_returns_while_still_pending(data, cli, monkeypatch, capsys):
+    cli.replies = [device()] + [refused("authorization_pending")] * 17
+    monkeypatch.setattr("sys.argv", ["login.py", "start"])
+    login.main()
+    clock = iter(range(0, 1000, 5))
+    monkeypatch.setattr(login.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr("sys.argv", ["login.py", "wait"])
+    assert login.main() == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"pending": True}
+    assert len(cli.sleeps) * 5 <= login.BUDGET
+    assert (data / "device.json").exists()
+    assert cli.installs == []
+
+
+@pytest.mark.parametrize("code", ["access_denied", "expired_token", "invalid_grant"])
+def test_login_wait_stops_when_refused(data, cli, monkeypatch, capsys, code):
+    cli.replies = [device(), refused(code)]
+    monkeypatch.setattr("sys.argv", ["login.py", "start"])
+    login.main()
+    monkeypatch.setattr("sys.argv", ["login.py", "wait"])
+    assert login.main() == 1
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": False, "error": login.ERRORS[code], "request": "request-2"}
+    assert not (data / "device.json").exists()
+
+
+def test_login_asks_for_the_scope_when_it_cannot_tell(data, cli, monkeypatch, capsys):
+    cli.entries = []
+    monkeypatch.setattr("sys.argv", ["login.py", "start"])
+    assert login.main() == 1
+    assert "--scope" in json.loads(capsys.readouterr().out)["error"]
+    cli.replies = [device(), (200, {"access_token": "tdm_token", "token_type": "Bearer", "email": "user@example.com"}, "request-3"), (200, {}, "request-4")]
+    monkeypatch.setattr("sys.argv", ["login.py", "start", "--scope", "project"])
+    assert login.main() == 0
+    monkeypatch.setattr("sys.argv", ["login.py", "wait", "--scope", "project"])
+    assert login.main() == 0
+    assert cli.installs[0][:5] == ["plugin", "install", "tandem-plugin@mspbots", "--scope", "project"]

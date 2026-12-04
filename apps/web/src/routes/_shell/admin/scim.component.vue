@@ -112,7 +112,7 @@ const confirming = ref(false)
       </Card>
     </section>
 
-    <KeyDialog v-model:open="creating" level="organization" :fixed="['iam.scim']" />
+    <KeyDialog v-model:open="creating" level="organization" :fixed="['scim']" />
     <Confirm v-model:open="confirming" :title="t('scim.stop.title')" :description="t('scim.stop.detail')" :action="t('scim.stop.action')" @confirm="stop()" />
   </Page>
 </template>

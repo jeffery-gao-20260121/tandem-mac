@@ -14,11 +14,11 @@ type Querier interface {
 	AddMembership(ctx context.Context, arg AddMembershipParams) (int64, error)
 	AddRules(ctx context.Context, arg AddRulesParams) error
 	Administrators(ctx context.Context, arg AdministratorsParams) ([]string, error)
-	Admissions(ctx context.Context, email string) ([]Organization, error)
-	Admitted(ctx context.Context, arg AdmittedParams) (bool, error)
+	Admissions(ctx context.Context, email string) ([]AdmissionsRow, error)
+	Admitted(ctx context.Context, arg AdmittedParams) (string, error)
 	Attributions(ctx context.Context, arg AttributionsParams) ([]AttributionsRow, error)
 	AuditFacets(ctx context.Context, arg AuditFacetsParams) ([]AuditFacetsRow, error)
-	Audits(ctx context.Context, arg AuditsParams) ([]Audit, error)
+	Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error)
 	Bindings(ctx context.Context, arg BindingsParams) ([]BindingsRow, error)
 	Caller(ctx context.Context, hash []byte) (CallerRow, error)
 	Categories(ctx context.Context, arg CategoriesParams) ([]CategoriesRow, error)
@@ -28,12 +28,15 @@ type Querier interface {
 	ClaimReattribution(ctx context.Context, organization string) (int64, error)
 	ClearRules(ctx context.Context, arg ClearRulesParams) (int64, error)
 	ClearSilences(ctx context.Context, arg ClearSilencesParams) error
-	Code(ctx context.Context, hash []byte) (CodeRow, error)
 	Consumption(ctx context.Context, bounds []time.Time) ([]ConsumptionRow, error)
+	Conversation(ctx context.Context, arg ConversationParams) (string, error)
+	ConversationFacets(ctx context.Context, arg ConversationFacetsParams) ([]ConversationFacetsRow, error)
+	Conversations(ctx context.Context, arg ConversationsParams) ([]ConversationsRow, error)
 	CountAudits(ctx context.Context, arg CountAuditsParams) (int64, error)
+	CountConversations(ctx context.Context, arg CountConversationsParams) (int64, error)
 	CountMembers(ctx context.Context, arg CountMembersParams) (int64, error)
 	CreateBinding(ctx context.Context, arg CreateBindingParams) (int64, error)
-	CreateCode(ctx context.Context, arg CreateCodeParams) error
+	CreateDevice(ctx context.Context, arg CreateDeviceParams) error
 	CreateGroup(ctx context.Context, arg CreateGroupParams) (int64, error)
 	CreateKey(ctx context.Context, arg CreateKeyParams) (string, error)
 	CreateLink(ctx context.Context, arg CreateLinkParams) error
@@ -46,7 +49,9 @@ type Querier interface {
 	CreateTurn(ctx context.Context, arg CreateTurnParams) (int64, error)
 	CreateUnit(ctx context.Context, arg CreateUnitParams) (int64, error)
 	CreateUsage(ctx context.Context, arg CreateUsageParams) error
+	DecideDevice(ctx context.Context, arg DecideDeviceParams) (int64, error)
 	DeleteBinding(ctx context.Context, arg DeleteBindingParams) (int64, error)
+	DeleteDevice(ctx context.Context, hash []byte) error
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64, error)
 	DeleteNodeSettings(ctx context.Context, arg DeleteNodeSettingsParams) (int64, error)
 	DeletePrice(ctx context.Context, arg DeletePriceParams) (int64, error)
@@ -59,9 +64,30 @@ type Querier interface {
 	DeleteTurns(ctx context.Context, arg DeleteTurnsParams) (int64, error)
 	DeleteUnit(ctx context.Context, arg DeleteUnitParams) (int64, error)
 	Deletions(ctx context.Context, arg DeletionsParams) ([]DeletionsRow, error)
+	Device(ctx context.Context, hash []byte) (DeviceRow, error)
 	EndSession(ctx context.Context, arg EndSessionParams) error
 	Entitlements(ctx context.Context, arg EntitlementsParams) ([]EntitlementsRow, error)
+	EraseBindings(ctx context.Context, organization string) (int64, error)
+	EraseDeletions(ctx context.Context, organization string) (int64, error)
+	EraseDevices(ctx context.Context, organization string) (int64, error)
+	EraseGroups(ctx context.Context, organization string) (int64, error)
+	EraseKeys(ctx context.Context, organization string) ([][]byte, error)
+	EraseLinks(ctx context.Context, organization string) (int64, error)
+	EraseMembers(ctx context.Context, organization string) (int64, error)
+	EraseMemberships(ctx context.Context, organization string) (int64, error)
+	EraseProjects(ctx context.Context, organization string) (int64, error)
+	EraseReattributions(ctx context.Context, organization string) (int64, error)
+	EraseRoles(ctx context.Context, organization string) (int64, error)
+	EraseRules(ctx context.Context, organization string) (int64, error)
+	EraseSessionEvents(ctx context.Context, organization string) (int64, error)
+	EraseSessions(ctx context.Context, organization string) (int64, error)
+	EraseSettings(ctx context.Context, organization string) (int64, error)
+	EraseShares(ctx context.Context, organization string) (int64, error)
+	EraseSilences(ctx context.Context, organization string) (int64, error)
+	EraseTokens(ctx context.Context, organization string) ([][]byte, error)
+	EraseUnits(ctx context.Context, organization string) (int64, error)
 	Folders(ctx context.Context, arg FoldersParams) ([]FoldersRow, error)
+	Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error)
 	Group(ctx context.Context, arg GroupParams) (GroupRow, error)
 	Groups(ctx context.Context, arg GroupsParams) ([]GroupsRow, error)
 	Holder(ctx context.Context, hash []byte) (HolderRow, error)
@@ -71,6 +97,7 @@ type Querier interface {
 	Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error)
 	Lengths(ctx context.Context, arg LengthsParams) ([]int64, error)
 	Lock(ctx context.Context, key int64) (bool, error)
+	MarkContent(ctx context.Context, arg MarkContentParams) error
 	Member(ctx context.Context, arg MemberParams) (MemberRow, error)
 	MemberFacets(ctx context.Context, arg MemberFacetsParams) ([]MemberFacetsRow, error)
 	MemberPage(ctx context.Context, arg MemberPageParams) ([]MemberPageRow, error)
@@ -83,9 +110,12 @@ type Querier interface {
 	OpenShare(ctx context.Context, arg OpenShareParams) (string, error)
 	Organization(ctx context.Context, id string) (Organization, error)
 	OrganizationByExternalID(ctx context.Context, externalID *string) (Organization, error)
+	OrganizationMembers(ctx context.Context, organization string) ([]string, error)
 	Organizations(ctx context.Context) ([]OrganizationsRow, error)
 	Participants(ctx context.Context, arg ParticipantsParams) ([]string, error)
+	PendingDevice(ctx context.Context, arg PendingDeviceParams) (PendingDeviceRow, error)
 	Platform(ctx context.Context) (PlatformRow, error)
+	PollDevice(ctx context.Context, arg PollDeviceParams) error
 	Price(ctx context.Context, arg PriceParams) (Price, error)
 	Prices(ctx context.Context) ([]Price, error)
 	Project(ctx context.Context, arg ProjectParams) (ProjectRow, error)
@@ -93,8 +123,8 @@ type Querier interface {
 	Projects(ctx context.Context, arg ProjectsParams) ([]ProjectsRow, error)
 	PruneMemberships(ctx context.Context, arg PruneMembershipsParams) (int64, error)
 	PurgeAudits(ctx context.Context, before time.Time) (int64, error)
-	PurgeCodes(ctx context.Context, before time.Time) (int64, error)
-	PurgeKeys(ctx context.Context, before time.Time) (int64, error)
+	PurgeDevices(ctx context.Context, before time.Time) (int64, error)
+	PurgeKeys(ctx context.Context, arg PurgeKeysParams) (int64, error)
 	PurgeLinks(ctx context.Context, before time.Time) (int64, error)
 	PurgeSessionEvents(ctx context.Context) (int64, error)
 	PurgeSessions(ctx context.Context, before time.Time) (int64, error)
@@ -114,7 +144,9 @@ type Querier interface {
 	Reroot(ctx context.Context, arg RerootParams) (int64, error)
 	ResetSetting(ctx context.Context, arg ResetSettingParams) ([]byte, error)
 	ResolveDeletion(ctx context.Context, arg ResolveDeletionParams) (int64, error)
+	RetireOrganization(ctx context.Context, id string) error
 	RevokeKey(ctx context.Context, id string) error
+	RevokeMemberKeys(ctx context.Context, arg RevokeMemberKeysParams) ([][]byte, error)
 	RevokePermissionKeys(ctx context.Context, arg RevokePermissionKeysParams) ([][]byte, error)
 	RevokeToken(ctx context.Context, id string) (int64, error)
 	RevokeTokens(ctx context.Context, arg RevokeTokensParams) ([][]byte, error)
@@ -122,7 +154,7 @@ type Querier interface {
 	Roles(ctx context.Context, organization string) ([]RolesRow, error)
 	Roster(ctx context.Context, arg RosterParams) ([]RosterRow, error)
 	Rules(ctx context.Context, arg RulesParams) ([]RulesRow, error)
-	SaveMember(ctx context.Context, arg SaveMemberParams) error
+	SaveMember(ctx context.Context, arg SaveMemberParams) (string, error)
 	SavePrice(ctx context.Context, arg SavePriceParams) error
 	SaveSession(ctx context.Context, arg SaveSessionParams) (int64, error)
 	SaveShare(ctx context.Context, arg SaveShareParams) (string, error)
@@ -140,7 +172,6 @@ type Querier interface {
 	Totals(ctx context.Context, arg TotalsParams) ([]TotalsRow, error)
 	TouchKey(ctx context.Context, arg TouchKeyParams) error
 	TouchToken(ctx context.Context, arg TouchTokenParams) error
-	Unbind(ctx context.Context, arg UnbindParams) (int64, error)
 	UnitCounts(ctx context.Context, organization string) ([]UnitCountsRow, error)
 	Units(ctx context.Context, organization string) ([]UnitsRow, error)
 	Unlock(ctx context.Context, key int64) (bool, error)
@@ -150,7 +181,6 @@ type Querier interface {
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) (int64, error)
 	UpdateUnit(ctx context.Context, arg UpdateUnitParams) error
-	UseCode(ctx context.Context, hash []byte) error
 	Viewable(ctx context.Context, arg ViewableParams) ([]ViewableRow, error)
 	WithdrawShare(ctx context.Context, arg WithdrawShareParams) (int64, error)
 }

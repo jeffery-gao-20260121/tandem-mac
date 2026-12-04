@@ -39,9 +39,13 @@ const form = useForm({
 const values = form.useSelector((state) => state.values)
 
 const catalog = computed(() => roles.value ?? (registry.value?.roles ?? []).map((preset) => ({ ...preset, name: '', predefined: true })))
-const choices = computed(() =>
-  catalog.value.filter((item) => !item.implicit).map((item) => ({ value: item.slug, label: title(item), detail: t(item.predefined ? 'roles.predefined' : 'roles.custom') })),
-)
+const declared = computed(() => new Map((registry.value?.permissions ?? []).map((item) => [item.name, item])))
+const choices = computed(() => {
+  const kind = values.value.principal ? parse(values.value.principal).type : ''
+  return catalog.value
+    .filter((item) => !item.implicit && (!kind || item.permissions.some((name) => declared.value.get(name)?.principals.includes(kind))))
+    .map((item) => ({ value: item.slug, label: title(item), detail: t(item.predefined ? 'roles.predefined' : 'roles.custom') }))
+})
 
 const analysis = computed(() => {
   const { principal, role, scope } = values.value
@@ -49,9 +53,8 @@ const analysis = computed(() => {
   if (!principal || !definition || !scope || !registry.value) return undefined
   const kind = parse(principal).type
   const target = parse(scope)
-  const declared = new Map(registry.value.permissions.map((item) => [item.name, item]))
   const effective = definition.permissions.filter((name) => {
-    const item = declared.get(name)
+    const item = declared.value.get(name)
     return !!item && item.scopes.includes(target.type) && item.principals.includes(kind)
   })
   const relative = !target.value && !!registry.value.scopes.find((type) => type.name === target.type)?.relative

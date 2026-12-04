@@ -21,7 +21,6 @@ def prepare(settings: config.Settings) -> None:
         LANGFUSE_BASE_URL=f"{config.GATEWAY}/lf",
         LANGFUSE_PUBLIC_KEY="tandem",
         LANGFUSE_SECRET_KEY=settings.token,
-        LANGFUSE_USER_ID=settings.email,
         CC_LANGFUSE_MAX_CHARS=str(settings.limit or sys.maxsize),
         CC_LANGFUSE_CAPTURE_IMAGES="true" if settings.images else "false",
         LANGFUSE_MEDIA_UPLOAD_ENABLED="true" if settings.images else "false",
@@ -47,12 +46,16 @@ def main(arguments: list[str]) -> int:
     if not settings.token and command != "--selftest":
         return 0
     prepare(settings)
-    from tandem import flow, log
+    from tandem import background, log
+
+    payload = {} if command == "--selftest" else parse(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    logger = log.logger(command, str(payload.get("session_id") or ""), settings.debug)
+    if command == "session-end" and background.detach("finish", payload, logger):
+        return 0
+    from tandem import flow
 
     if command == "--selftest":
         return flow.selftest(settings)
-    payload = parse(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
-    logger = log.logger(command, str(payload.get("session_id") or ""), settings.debug)
     try:
         flow.handle(command, payload, settings, logger)
     except Exception:

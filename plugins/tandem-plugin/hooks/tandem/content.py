@@ -7,22 +7,37 @@ from pathlib import Path
 
 import langfuse_hook as upstream
 
-from tandem import progress
+from tandem import background, progress
 
 TIMEOUT = 60
 WAIT = 30.0
+QUEUE = 120.0
 
 
 def sync(session: str, transcript: Path, state: upstream.SessionState, log: logging.LoggerAdapter, *, upload: bool, final: bool) -> bool:
+    if upload:
+        return launch(session, transcript, log, final=final)
     with progress.locked("langfuse", WAIT) as acquired:
         if not acquired:
             log.info("content busy, skipped")
             return False
-        if upload:
-            send(session, transcript, log, final=final)
-        else:
-            skip(session, transcript, state)
+        skip(session, transcript, state)
         return True
+
+
+def launch(session: str, transcript: Path, log: logging.LoggerAdapter, *, final: bool) -> bool:
+    return background.detach("content", {"session_id": session, "transcript_path": str(transcript), "final": final}, log)
+
+
+def upload(payload: dict, log: logging.LoggerAdapter) -> None:
+    session, transcript = str(payload.get("session_id") or ""), Path(str(payload.get("transcript_path") or ""))
+    if not session:
+        return
+    with progress.locked("langfuse", QUEUE) as acquired:
+        if not acquired:
+            log.info("content busy, skipped")
+            return
+        send(session, transcript, log, final=bool(payload.get("final")))
 
 
 def send(session: str, transcript: Path, log: logging.LoggerAdapter, *, final: bool) -> None:

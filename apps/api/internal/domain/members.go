@@ -3,10 +3,13 @@ package domain
 import (
 	"fmt"
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
+
+var identifier = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 const (
 	attributeLimit  = 50
@@ -17,6 +20,10 @@ const (
 func ValidEmail(email string) bool {
 	address, err := mail.ParseAddress(email)
 	return err == nil && address.Address == email && strings.Count(email, "@") == 1
+}
+
+func ValidID(id string) bool {
+	return identifier.MatchString(id)
 }
 
 func ValidTimezone(name string) bool {

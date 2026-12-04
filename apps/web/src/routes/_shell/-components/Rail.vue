@@ -29,7 +29,7 @@ const items = computed(() =>
     })),
     ...notices.value.silent.items
       .filter((silence) => today(silence.detected_at))
-      .map((silence) => ({ id: `silence ${silence.email}`, title: t('notice.silent', { name: silence.name }), time: silence.detected_at, link: linkOptions({ to: '/admin/silence' }) })),
+      .map((silence) => ({ id: `silence ${silence.member}`, title: t('notice.silent', { name: silence.name }), time: silence.detected_at, link: linkOptions({ to: '/admin/silence' }) })),
     ...notices.value.pending.items.map((deletion) => ({
       id: `deletion ${deletion.id}`,
       title: t('notice.deletion', { name: deletion.name }),

@@ -11,13 +11,13 @@ import (
 )
 
 const activity = `-- name: Activity :many
-select s.email, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
+select s.member, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-join members m on m.organization = s.organization and m.email = s.email
+join members m on m.id = s.member
 where t.organization = $1::uuid and t.started >= $2::timestamptz and m.status = 'active'
-    and exists (select 1 from tokens k where k.organization = m.organization and k.email = m.email and k.revoked is null)
-group by s.email, m.timezone
+    and exists (select 1 from tokens k where k.member = m.id and k.revoked is null)
+group by s.member, m.timezone
 `
 
 type ActivityParams struct {
@@ -26,7 +26,7 @@ type ActivityParams struct {
 }
 
 type ActivityRow struct {
-	Email    string      `db:"email"`
+	Member   string      `db:"member"`
 	Timezone string      `db:"timezone"`
 	Days     []time.Time `db:"days"`
 }
@@ -40,7 +40,7 @@ func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]ActivityR
 	var items []ActivityRow
 	for rows.Next() {
 		var i ActivityRow
-		if err := rows.Scan(&i.Email, &i.Timezone, &i.Days); err != nil {
+		if err := rows.Scan(&i.Member, &i.Timezone, &i.Days); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -53,44 +53,44 @@ func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]ActivityR
 
 const clearSilences = `-- name: ClearSilences :exec
 delete from silences
-where organization = $1::uuid and not (email = any($2::text[]))
+where organization = $1::uuid and not (member = any($2::uuid[]))
 `
 
 type ClearSilencesParams struct {
 	Organization string   `db:"organization"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 }
 
 func (q *Queries) ClearSilences(ctx context.Context, arg ClearSilencesParams) error {
-	_, err := q.db.Exec(ctx, clearSilences, arg.Organization, arg.Emails)
+	_, err := q.db.Exec(ctx, clearSilences, arg.Organization, arg.Members)
 	return err
 }
 
 const saveSilence = `-- name: SaveSilence :exec
-insert into silences (organization, email) values ($1, $2)
-on conflict (organization, email) do nothing
+insert into silences (organization, member) values ($1, $2)
+on conflict (organization, member) do nothing
 `
 
 type SaveSilenceParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) SaveSilence(ctx context.Context, arg SaveSilenceParams) error {
-	_, err := q.db.Exec(ctx, saveSilence, arg.Organization, arg.Email)
+	_, err := q.db.Exec(ctx, saveSilence, arg.Organization, arg.Member)
 	return err
 }
 
 const silences = `-- name: Silences :many
-select x.email, m.name, m.unit, u.path, x.detected, max(t.started)::timestamptz as seen
+select x.member, m.email, m.name, m.unit, u.path, x.detected, max(t.started)::timestamptz as seen
 from silences x
-join members m on m.organization = x.organization and m.email = x.email
+join members m on m.id = x.member
 left join units u on u.id = m.unit
-join sessions s on s.organization = x.organization and s.email = x.email
+join sessions s on s.organization = x.organization and s.member = x.member
 join turns t on t.organization = s.organization and t.session = s.id
 where x.organization = $1::uuid and m.status = 'active'
-    and ($2::boolean or u.path <@ $3::text[]::ltree[] or x.email = any($4::text[]))
-group by x.email, m.name, m.unit, u.path, x.detected
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or x.member = any($4::uuid[]))
+group by x.member, m.email, m.name, m.unit, u.path, x.detected
 order by x.detected desc, m.name
 `
 
@@ -98,10 +98,11 @@ type SilencesParams struct {
 	Organization string   `db:"organization"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 }
 
 type SilencesRow struct {
+	Member   string    `db:"member"`
 	Email    string    `db:"email"`
 	Name     string    `db:"name"`
 	Unit     *int64    `db:"unit"`
@@ -115,7 +116,7 @@ func (q *Queries) Silences(ctx context.Context, arg SilencesParams) ([]SilencesR
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 	)
 	if err != nil {
 		return nil, err
@@ -125,6 +126,7 @@ func (q *Queries) Silences(ctx context.Context, arg SilencesParams) ([]SilencesR
 	for rows.Next() {
 		var i SilencesRow
 		if err := rows.Scan(
+			&i.Member,
 			&i.Email,
 			&i.Name,
 			&i.Unit,

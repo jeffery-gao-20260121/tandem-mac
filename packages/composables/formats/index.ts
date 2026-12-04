@@ -14,6 +14,10 @@ export function useFormats() {
     currency: guard((value) => n(value, 'currency')),
     dollars: guard((value) => n(value, 'dollars')),
     tokens: guard(compact),
-    duration: guard((value) => (value < 1000 ? n(value, 'millisecond') : n(value / 1000, 'second'))),
+    duration: guard((value) => {
+      if (value < 1000) return n(value, 'millisecond')
+      if (value < 60_000) return n(value / 1000, 'second')
+      return value < 3_600_000 ? n(value / 60_000, 'minute') : n(value / 3_600_000, 'hour')
+    }),
   }
 }

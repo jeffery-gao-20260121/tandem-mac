@@ -25,7 +25,7 @@ const allows = useAccess()
 const { registry, role, permission } = useRegistry()
 const { scope } = useNames()
 
-const { email } = useIdentity()
+const { me } = useIdentity()
 const grouped = computed(() => !!props.params.node)
 const { data: bindings, isPending, error } = useListBindings(() => ({ ...props.params, limit: 200 }), { query: { enabled: grouped } })
 const list = useCollection({
@@ -63,7 +63,7 @@ const writable = (binding: Binding) => allows({ permission: 'iam.bindings.write'
 
 const confirming = ref(false)
 const target = ref<Binding>()
-const own = computed(() => !!target.value && target.value.principal === `user:${email.value}` && target.value.permissions.includes('iam.bindings.write'))
+const own = computed(() => !!target.value && target.value.principal === `user:${me.value?.member?.id}` && target.value.permissions.includes('iam.bindings.write'))
 
 function ask(binding: Binding) {
   target.value = binding
@@ -75,7 +75,7 @@ const columns = (relation?: Binding['relation']) =>
   column.columns([
     column.accessor('principal', {
       header: () => t('term.principal'),
-      cell: ({ row }) => h(Principal, { principal: row.original.principal, name: row.original.name, size: row.original.size, class: relation === 'inherited' ? 'opacity-70' : undefined }),
+      cell: ({ row }) => h(Principal, { principal: row.original.principal, name: row.original.name, email: row.original.email, size: row.original.size, class: relation === 'inherited' ? 'opacity-70' : undefined }),
     }),
     column.accessor('role', { header: () => t('term.role'), cell: ({ getValue }) => h(Badge, { variant: 'blue' }, () => role(getValue())), meta: { facet: (value: string) => role(value) } }),
     column.accessor('scope', {

@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -67,7 +68,7 @@ export const getListAuditsUrl = (params?: ListAuditsParams,) => {
  * Sortable: at, actor, action; prefix - for descending.
  * Filters: actor, action, target_type, target_id, days; comma-separated values match any of them.
  * Facets: target_type.
- * q searches: actor, action, target_id.
+ * q searches: actor, action, target_id, actor_name, actor_email.
  * @summary Audit entries of the current organization (iam.audits.read), including what the administrator did while impersonating a member: actor admin, the member in details.member
  */
 export const listAudits = async (params?: ListAuditsParams, options?: RequestInit): Promise<PageAudit> => {
@@ -135,7 +136,7 @@ export type ListAuditsQueryError = globalThis.Error & { info?: Failure; status?:
  * Sortable: at, actor, action; prefix - for descending.
  * Filters: actor, action, target_type, target_id, days; comma-separated values match any of them.
  * Facets: target_type.
- * q searches: actor, action, target_id.
+ * q searches: actor, action, target_id, actor_name, actor_email.
  * @summary Audit entries of the current organization (iam.audits.read), including what the administrator did while impersonating a member: actor admin, the member in details.member
  */
 export function useListAudits<TData = Awaited<ReturnType<typeof listAudits>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
@@ -275,7 +276,7 @@ export const getListSystemAuditsUrl = (params?: ListSystemAuditsParams,) => {
  * Sortable: at, actor, action; prefix - for descending.
  * Filters: actor, action, target_type, target_id, days, organization; comma-separated values match any of them.
  * Facets: target_type.
- * q searches: actor, action, target_id.
+ * q searches: actor, action, target_id, actor_name, actor_email.
  * @summary System records (administrator): every system.* action, such as administrator sign-ins, impersonations, organizations, system keys, prices and tasks, and everything the administrator did while impersonating
  */
 export const listSystemAudits = async (params?: ListSystemAuditsParams, options?: RequestInit): Promise<PageAudit> => {
@@ -343,7 +344,7 @@ export type ListSystemAuditsQueryError = globalThis.Error & { info?: Failure; st
  * Sortable: at, actor, action; prefix - for descending.
  * Filters: actor, action, target_type, target_id, days, organization; comma-separated values match any of them.
  * Facets: target_type.
- * q searches: actor, action, target_id.
+ * q searches: actor, action, target_id, actor_name, actor_email.
  * @summary System records (administrator): every system.* action, such as administrator sign-ins, impersonations, organizations, system keys, prices and tasks, and everything the administrator did while impersonating
  */
 export function useListSystemAudits<TData = Awaited<ReturnType<typeof listSystemAudits>>, TError = globalThis.Error & { info?: Failure; status?: number }>(

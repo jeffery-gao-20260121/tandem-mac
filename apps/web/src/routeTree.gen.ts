@@ -17,13 +17,14 @@ import { Route as OrganizationsRouteImport } from './routes/organizations'
 import { Route as PendingRouteImport } from './routes/pending'
 import { Route as ShellIndexRouteImport } from './routes/_shell/index'
 import { Route as ShellAdminRouteRouteImport } from './routes/_shell/admin/route'
+import { Route as ShellDeviceRouteImport } from './routes/_shell/device'
 import { Route as ShellMeRouteRouteImport } from './routes/_shell/me/route'
 import { Route as ShellOrgRouteRouteImport } from './routes/_shell/org/route'
 import { Route as ShellSystemRouteRouteImport } from './routes/_shell/system/route'
 import { Route as ShellAdminIndexRouteImport } from './routes/_shell/admin/index'
 import { Route as ShellAdminAuditRouteImport } from './routes/_shell/admin/audit'
 import { Route as ShellAdminBindingsRouteImport } from './routes/_shell/admin/bindings'
-import { Route as ShellAdminConversationsRouteImport } from './routes/_shell/admin/conversations'
+import { Route as ShellAdminConversationsRouteRouteImport } from './routes/_shell/admin/conversations/route'
 import { Route as ShellAdminDeletionsRouteImport } from './routes/_shell/admin/deletions'
 import { Route as ShellAdminGroupsRouteImport } from './routes/_shell/admin/groups'
 import { Route as ShellAdminKeysRouteImport } from './routes/_shell/admin/keys'
@@ -49,12 +50,14 @@ import { Route as ShellSystemAuditRouteImport } from './routes/_shell/system/aud
 import { Route as ShellSystemKeysRouteImport } from './routes/_shell/system/keys'
 import { Route as ShellSystemOrganizationsRouteImport } from './routes/_shell/system/organizations'
 import { Route as ShellSystemPricesRouteImport } from './routes/_shell/system/prices'
+import { Route as ShellAdminConversationsIndexRouteImport } from './routes/_shell/admin/conversations/index'
+import { Route as ShellAdminConversationsSessionRouteImport } from './routes/_shell/admin/conversations/$session'
 import { Route as ShellAdminProjectsIndexRouteImport } from './routes/_shell/admin/projects/index'
 import { Route as ShellAdminProjectsProjectRouteImport } from './routes/_shell/admin/projects/$project'
 import { Route as ShellAdminUnitsIndexRouteImport } from './routes/_shell/admin/units/index'
 import { Route as ShellAdminUnitsSplatRouteImport } from './routes/_shell/admin/units/$'
 import { Route as ShellOrgMembersIndexRouteImport } from './routes/_shell/org/members/index'
-import { Route as ShellOrgMembersEmailRouteImport } from './routes/_shell/org/members/$email'
+import { Route as ShellOrgMembersMemberRouteImport } from './routes/_shell/org/members/$member'
 
 const ShellRoute = ShellRouteImport.update({
   id: '/_shell',
@@ -105,6 +108,16 @@ const ShellAdminRouteRoute = ShellAdminRouteRouteImport.update({
   path: '/admin',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellDeviceRoute = ShellDeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
+  getParentRoute: () => ShellRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/device.component.vue'),
+    'default',
+  ),
+})
 const ShellMeRouteRoute = ShellMeRouteRouteImport.update({
   id: '/me',
   path: '/me',
@@ -145,16 +158,12 @@ const ShellAdminBindingsRoute = ShellAdminBindingsRouteImport.update({
     'default',
   ),
 })
-const ShellAdminConversationsRoute = ShellAdminConversationsRouteImport.update({
-  id: '/conversations',
-  path: '/conversations',
-  getParentRoute: () => ShellAdminRouteRoute,
-} as any).update({
-  component: lazyRouteComponent(
-    () => import('./routes/_shell/admin/conversations.component.vue'),
-    'default',
-  ),
-})
+const ShellAdminConversationsRouteRoute =
+  ShellAdminConversationsRouteRouteImport.update({
+    id: '/conversations',
+    path: '/conversations',
+    getParentRoute: () => ShellAdminRouteRoute,
+  } as any)
 const ShellAdminDeletionsRoute = ShellAdminDeletionsRouteImport.update({
   id: '/deletions',
   path: '/deletions',
@@ -391,6 +400,29 @@ const ShellSystemPricesRoute = ShellSystemPricesRouteImport.update({
     'default',
   ),
 })
+const ShellAdminConversationsIndexRoute =
+  ShellAdminConversationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => ShellAdminConversationsRouteRoute,
+  } as any).update({
+    component: lazyRouteComponent(
+      () => import('./routes/_shell/admin/conversations/index.component.vue'),
+      'default',
+    ),
+  })
+const ShellAdminConversationsSessionRoute =
+  ShellAdminConversationsSessionRouteImport.update({
+    id: '/$session',
+    path: '/$session',
+    getParentRoute: () => ShellAdminConversationsRouteRoute,
+  } as any).update({
+    component: lazyRouteComponent(
+      () =>
+        import('./routes/_shell/admin/conversations/$session.component.vue'),
+      'default',
+    ),
+  })
 const ShellAdminProjectsIndexRoute = ShellAdminProjectsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -442,13 +474,13 @@ const ShellOrgMembersIndexRoute = ShellOrgMembersIndexRouteImport.update({
     'default',
   ),
 })
-const ShellOrgMembersEmailRoute = ShellOrgMembersEmailRouteImport.update({
-  id: '/$email',
-  path: '/$email',
+const ShellOrgMembersMemberRoute = ShellOrgMembersMemberRouteImport.update({
+  id: '/$member',
+  path: '/$member',
   getParentRoute: () => ShellOrgMembersRouteRoute,
 } as any).update({
   component: lazyRouteComponent(
-    () => import('./routes/_shell/org/members/$email.component.vue'),
+    () => import('./routes/_shell/org/members/$member.component.vue'),
     'default',
   ),
 })
@@ -462,12 +494,13 @@ export interface FileRoutesByFullPath {
   '/me': typeof ShellMeRouteRouteWithChildren
   '/org': typeof ShellOrgRouteRouteWithChildren
   '/system': typeof ShellSystemRouteRouteWithChildren
+  '/device': typeof ShellDeviceRoute
+  '/admin/conversations': typeof ShellAdminConversationsRouteRouteWithChildren
   '/admin/projects': typeof ShellAdminProjectsRouteRouteWithChildren
   '/admin/units': typeof ShellAdminUnitsRouteRouteWithChildren
   '/org/members': typeof ShellOrgMembersRouteRouteWithChildren
   '/admin/audit': typeof ShellAdminAuditRoute
   '/admin/bindings': typeof ShellAdminBindingsRoute
-  '/admin/conversations': typeof ShellAdminConversationsRoute
   '/admin/deletions': typeof ShellAdminDeletionsRoute
   '/admin/groups': typeof ShellAdminGroupsRoute
   '/admin/keys': typeof ShellAdminKeysRoute
@@ -491,9 +524,11 @@ export interface FileRoutesByFullPath {
   '/me/': typeof ShellMeIndexRoute
   '/org/': typeof ShellOrgIndexRoute
   '/system/': typeof ShellSystemIndexRoute
+  '/admin/conversations/$session': typeof ShellAdminConversationsSessionRoute
   '/admin/projects/$project': typeof ShellAdminProjectsProjectRoute
   '/admin/units/$': typeof ShellAdminUnitsSplatRoute
-  '/org/members/$email': typeof ShellOrgMembersEmailRoute
+  '/org/members/$member': typeof ShellOrgMembersMemberRoute
+  '/admin/conversations/': typeof ShellAdminConversationsIndexRoute
   '/admin/projects/': typeof ShellAdminProjectsIndexRoute
   '/admin/units/': typeof ShellAdminUnitsIndexRoute
   '/org/members/': typeof ShellOrgMembersIndexRoute
@@ -502,10 +537,10 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/organizations': typeof OrganizationsRoute
   '/pending': typeof PendingRoute
+  '/device': typeof ShellDeviceRoute
   '/': typeof ShellIndexRoute
   '/admin/audit': typeof ShellAdminAuditRoute
   '/admin/bindings': typeof ShellAdminBindingsRoute
-  '/admin/conversations': typeof ShellAdminConversationsRoute
   '/admin/deletions': typeof ShellAdminDeletionsRoute
   '/admin/groups': typeof ShellAdminGroupsRoute
   '/admin/keys': typeof ShellAdminKeysRoute
@@ -529,9 +564,11 @@ export interface FileRoutesByTo {
   '/me': typeof ShellMeIndexRoute
   '/org': typeof ShellOrgIndexRoute
   '/system': typeof ShellSystemIndexRoute
+  '/admin/conversations/$session': typeof ShellAdminConversationsSessionRoute
   '/admin/projects/$project': typeof ShellAdminProjectsProjectRoute
   '/admin/units/$': typeof ShellAdminUnitsSplatRoute
-  '/org/members/$email': typeof ShellOrgMembersEmailRoute
+  '/org/members/$member': typeof ShellOrgMembersMemberRoute
+  '/admin/conversations': typeof ShellAdminConversationsIndexRoute
   '/admin/projects': typeof ShellAdminProjectsIndexRoute
   '/admin/units': typeof ShellAdminUnitsIndexRoute
   '/org/members': typeof ShellOrgMembersIndexRoute
@@ -546,13 +583,14 @@ export interface FileRoutesById {
   '/_shell/me': typeof ShellMeRouteRouteWithChildren
   '/_shell/org': typeof ShellOrgRouteRouteWithChildren
   '/_shell/system': typeof ShellSystemRouteRouteWithChildren
+  '/_shell/device': typeof ShellDeviceRoute
   '/_shell/': typeof ShellIndexRoute
+  '/_shell/admin/conversations': typeof ShellAdminConversationsRouteRouteWithChildren
   '/_shell/admin/projects': typeof ShellAdminProjectsRouteRouteWithChildren
   '/_shell/admin/units': typeof ShellAdminUnitsRouteRouteWithChildren
   '/_shell/org/members': typeof ShellOrgMembersRouteRouteWithChildren
   '/_shell/admin/audit': typeof ShellAdminAuditRoute
   '/_shell/admin/bindings': typeof ShellAdminBindingsRoute
-  '/_shell/admin/conversations': typeof ShellAdminConversationsRoute
   '/_shell/admin/deletions': typeof ShellAdminDeletionsRoute
   '/_shell/admin/groups': typeof ShellAdminGroupsRoute
   '/_shell/admin/keys': typeof ShellAdminKeysRoute
@@ -576,9 +614,11 @@ export interface FileRoutesById {
   '/_shell/me/': typeof ShellMeIndexRoute
   '/_shell/org/': typeof ShellOrgIndexRoute
   '/_shell/system/': typeof ShellSystemIndexRoute
+  '/_shell/admin/conversations/$session': typeof ShellAdminConversationsSessionRoute
   '/_shell/admin/projects/$project': typeof ShellAdminProjectsProjectRoute
   '/_shell/admin/units/$': typeof ShellAdminUnitsSplatRoute
-  '/_shell/org/members/$email': typeof ShellOrgMembersEmailRoute
+  '/_shell/org/members/$member': typeof ShellOrgMembersMemberRoute
+  '/_shell/admin/conversations/': typeof ShellAdminConversationsIndexRoute
   '/_shell/admin/projects/': typeof ShellAdminProjectsIndexRoute
   '/_shell/admin/units/': typeof ShellAdminUnitsIndexRoute
   '/_shell/org/members/': typeof ShellOrgMembersIndexRoute
@@ -594,12 +634,13 @@ export interface FileRouteTypes {
     | '/me'
     | '/org'
     | '/system'
+    | '/device'
+    | '/admin/conversations'
     | '/admin/projects'
     | '/admin/units'
     | '/org/members'
     | '/admin/audit'
     | '/admin/bindings'
-    | '/admin/conversations'
     | '/admin/deletions'
     | '/admin/groups'
     | '/admin/keys'
@@ -623,9 +664,11 @@ export interface FileRouteTypes {
     | '/me/'
     | '/org/'
     | '/system/'
+    | '/admin/conversations/$session'
     | '/admin/projects/$project'
     | '/admin/units/$'
-    | '/org/members/$email'
+    | '/org/members/$member'
+    | '/admin/conversations/'
     | '/admin/projects/'
     | '/admin/units/'
     | '/org/members/'
@@ -634,10 +677,10 @@ export interface FileRouteTypes {
     | '/login'
     | '/organizations'
     | '/pending'
+    | '/device'
     | '/'
     | '/admin/audit'
     | '/admin/bindings'
-    | '/admin/conversations'
     | '/admin/deletions'
     | '/admin/groups'
     | '/admin/keys'
@@ -661,9 +704,11 @@ export interface FileRouteTypes {
     | '/me'
     | '/org'
     | '/system'
+    | '/admin/conversations/$session'
     | '/admin/projects/$project'
     | '/admin/units/$'
-    | '/org/members/$email'
+    | '/org/members/$member'
+    | '/admin/conversations'
     | '/admin/projects'
     | '/admin/units'
     | '/org/members'
@@ -677,13 +722,14 @@ export interface FileRouteTypes {
     | '/_shell/me'
     | '/_shell/org'
     | '/_shell/system'
+    | '/_shell/device'
     | '/_shell/'
+    | '/_shell/admin/conversations'
     | '/_shell/admin/projects'
     | '/_shell/admin/units'
     | '/_shell/org/members'
     | '/_shell/admin/audit'
     | '/_shell/admin/bindings'
-    | '/_shell/admin/conversations'
     | '/_shell/admin/deletions'
     | '/_shell/admin/groups'
     | '/_shell/admin/keys'
@@ -707,9 +753,11 @@ export interface FileRouteTypes {
     | '/_shell/me/'
     | '/_shell/org/'
     | '/_shell/system/'
+    | '/_shell/admin/conversations/$session'
     | '/_shell/admin/projects/$project'
     | '/_shell/admin/units/$'
-    | '/_shell/org/members/$email'
+    | '/_shell/org/members/$member'
+    | '/_shell/admin/conversations/'
     | '/_shell/admin/projects/'
     | '/_shell/admin/units/'
     | '/_shell/org/members/'
@@ -766,6 +814,13 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellAdminRouteRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/device': {
+      id: '/_shell/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof ShellDeviceRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/me': {
       id: '/_shell/me'
       path: '/me'
@@ -812,7 +867,7 @@ declare module '@tanstack/vue-router' {
       id: '/_shell/admin/conversations'
       path: '/conversations'
       fullPath: '/admin/conversations'
-      preLoaderRoute: typeof ShellAdminConversationsRouteImport
+      preLoaderRoute: typeof ShellAdminConversationsRouteRouteImport
       parentRoute: typeof ShellAdminRouteRoute
     }
     '/_shell/admin/deletions': {
@@ -990,6 +1045,20 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellSystemPricesRouteImport
       parentRoute: typeof ShellSystemRouteRoute
     }
+    '/_shell/admin/conversations/': {
+      id: '/_shell/admin/conversations/'
+      path: '/'
+      fullPath: '/admin/conversations/'
+      preLoaderRoute: typeof ShellAdminConversationsIndexRouteImport
+      parentRoute: typeof ShellAdminConversationsRouteRoute
+    }
+    '/_shell/admin/conversations/$session': {
+      id: '/_shell/admin/conversations/$session'
+      path: '/$session'
+      fullPath: '/admin/conversations/$session'
+      preLoaderRoute: typeof ShellAdminConversationsSessionRouteImport
+      parentRoute: typeof ShellAdminConversationsRouteRoute
+    }
     '/_shell/admin/projects/': {
       id: '/_shell/admin/projects/'
       path: '/'
@@ -1025,15 +1094,31 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellOrgMembersIndexRouteImport
       parentRoute: typeof ShellOrgMembersRouteRoute
     }
-    '/_shell/org/members/$email': {
-      id: '/_shell/org/members/$email'
-      path: '/$email'
-      fullPath: '/org/members/$email'
-      preLoaderRoute: typeof ShellOrgMembersEmailRouteImport
+    '/_shell/org/members/$member': {
+      id: '/_shell/org/members/$member'
+      path: '/$member'
+      fullPath: '/org/members/$member'
+      preLoaderRoute: typeof ShellOrgMembersMemberRouteImport
       parentRoute: typeof ShellOrgMembersRouteRoute
     }
   }
 }
+
+interface ShellAdminConversationsRouteRouteChildren {
+  ShellAdminConversationsSessionRoute: typeof ShellAdminConversationsSessionRoute
+  ShellAdminConversationsIndexRoute: typeof ShellAdminConversationsIndexRoute
+}
+
+const ShellAdminConversationsRouteRouteChildren: ShellAdminConversationsRouteRouteChildren =
+  {
+    ShellAdminConversationsSessionRoute: ShellAdminConversationsSessionRoute,
+    ShellAdminConversationsIndexRoute: ShellAdminConversationsIndexRoute,
+  }
+
+const ShellAdminConversationsRouteRouteWithChildren =
+  ShellAdminConversationsRouteRoute._addFileChildren(
+    ShellAdminConversationsRouteRouteChildren,
+  )
 
 interface ShellAdminProjectsRouteRouteChildren {
   ShellAdminProjectsProjectRoute: typeof ShellAdminProjectsProjectRoute
@@ -1065,11 +1150,11 @@ const ShellAdminUnitsRouteRouteWithChildren =
   ShellAdminUnitsRouteRoute._addFileChildren(ShellAdminUnitsRouteRouteChildren)
 
 interface ShellAdminRouteRouteChildren {
+  ShellAdminConversationsRouteRoute: typeof ShellAdminConversationsRouteRouteWithChildren
   ShellAdminProjectsRouteRoute: typeof ShellAdminProjectsRouteRouteWithChildren
   ShellAdminUnitsRouteRoute: typeof ShellAdminUnitsRouteRouteWithChildren
   ShellAdminAuditRoute: typeof ShellAdminAuditRoute
   ShellAdminBindingsRoute: typeof ShellAdminBindingsRoute
-  ShellAdminConversationsRoute: typeof ShellAdminConversationsRoute
   ShellAdminDeletionsRoute: typeof ShellAdminDeletionsRoute
   ShellAdminGroupsRoute: typeof ShellAdminGroupsRoute
   ShellAdminKeysRoute: typeof ShellAdminKeysRoute
@@ -1083,11 +1168,12 @@ interface ShellAdminRouteRouteChildren {
 }
 
 const ShellAdminRouteRouteChildren: ShellAdminRouteRouteChildren = {
+  ShellAdminConversationsRouteRoute:
+    ShellAdminConversationsRouteRouteWithChildren,
   ShellAdminProjectsRouteRoute: ShellAdminProjectsRouteRouteWithChildren,
   ShellAdminUnitsRouteRoute: ShellAdminUnitsRouteRouteWithChildren,
   ShellAdminAuditRoute: ShellAdminAuditRoute,
   ShellAdminBindingsRoute: ShellAdminBindingsRoute,
-  ShellAdminConversationsRoute: ShellAdminConversationsRoute,
   ShellAdminDeletionsRoute: ShellAdminDeletionsRoute,
   ShellAdminGroupsRoute: ShellAdminGroupsRoute,
   ShellAdminKeysRoute: ShellAdminKeysRoute,
@@ -1123,12 +1209,12 @@ const ShellMeRouteRouteWithChildren = ShellMeRouteRoute._addFileChildren(
 )
 
 interface ShellOrgMembersRouteRouteChildren {
-  ShellOrgMembersEmailRoute: typeof ShellOrgMembersEmailRoute
+  ShellOrgMembersMemberRoute: typeof ShellOrgMembersMemberRoute
   ShellOrgMembersIndexRoute: typeof ShellOrgMembersIndexRoute
 }
 
 const ShellOrgMembersRouteRouteChildren: ShellOrgMembersRouteRouteChildren = {
-  ShellOrgMembersEmailRoute: ShellOrgMembersEmailRoute,
+  ShellOrgMembersMemberRoute: ShellOrgMembersMemberRoute,
   ShellOrgMembersIndexRoute: ShellOrgMembersIndexRoute,
 }
 
@@ -1179,6 +1265,7 @@ interface ShellRouteChildren {
   ShellMeRouteRoute: typeof ShellMeRouteRouteWithChildren
   ShellOrgRouteRoute: typeof ShellOrgRouteRouteWithChildren
   ShellSystemRouteRoute: typeof ShellSystemRouteRouteWithChildren
+  ShellDeviceRoute: typeof ShellDeviceRoute
   ShellIndexRoute: typeof ShellIndexRoute
 }
 
@@ -1187,6 +1274,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellMeRouteRoute: ShellMeRouteRouteWithChildren,
   ShellOrgRouteRoute: ShellOrgRouteRouteWithChildren,
   ShellSystemRouteRoute: ShellSystemRouteRouteWithChildren,
+  ShellDeviceRoute: ShellDeviceRoute,
   ShellIndexRoute: ShellIndexRoute,
 }
 

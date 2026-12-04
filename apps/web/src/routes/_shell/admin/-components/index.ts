@@ -11,4 +11,3 @@ export const ProjectDialog = defineAsyncComponent(() => import('./ProjectDialog.
 export const ResolveDialog = defineAsyncComponent(() => import('./ResolveDialog.vue'))
 export const RoleDialog = defineAsyncComponent(() => import('./RoleDialog.vue'))
 export { default as Settings } from './Settings.vue'
-export const Thinking = defineAsyncComponent(() => import('./Thinking.vue'))

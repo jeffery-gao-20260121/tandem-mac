@@ -11,7 +11,7 @@ func (h *handlers) ListMyKeys(ctx context.Context, in *models.KeysInput) (*model
 	return listed(page, in.Format, "keys", err)
 }
 
-func (h *handlers) CreateMyKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+func (h *handlers) CreateMyKey(ctx context.Context, in *models.Request[models.UserKeyInput]) (*models.Secret[models.IssuedKey], error) {
 	return secret(h.services.CreateMyKey(ctx, viewer(ctx), in.Body))
 }
 
@@ -24,9 +24,9 @@ func (h *handlers) ListIamKeys(ctx context.Context, in *models.KeysInput) (*mode
 	return listed(page, in.Format, "keys", err)
 }
 
-func (h *handlers) CreateIamKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+func (h *handlers) CreateIamKey(ctx context.Context, in *models.Request[models.OrganizationKeyInput]) (*models.Secret[models.IssuedKey], error) {
 	v := viewer(ctx)
-	return secret(h.services.CreateOrganizationKey(ctx, v, v.Organization, in.Body))
+	return secret(h.services.CreateOrganizationKey(ctx, v, models.OrganizationKeyRequest{OrganizationPath: models.OrganizationPath{Organization: v.Organization}, Body: in.Body}))
 }
 
 func (h *handlers) RevokeIamKey(ctx context.Context, in *models.KeyPath) (*struct{}, error) {
@@ -38,7 +38,7 @@ func (h *handlers) ListSystemKeys(ctx context.Context, in *models.KeysInput) (*m
 	return listed(page, in.Format, "system-keys", err)
 }
 
-func (h *handlers) CreateSystemKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
+func (h *handlers) CreateSystemKey(ctx context.Context, in *models.Request[models.SystemKeyInput]) (*models.Secret[models.IssuedKey], error) {
 	return secret(h.services.CreateSystemKey(ctx, viewer(ctx), in.Body))
 }
 
@@ -59,7 +59,7 @@ func (h *handlers) GetCaller(ctx context.Context, _ *struct{}) (*models.Output[m
 }
 
 func (h *handlers) CreateOrganizationKey(ctx context.Context, in *models.OrganizationKeyRequest) (*models.Secret[models.IssuedKey], error) {
-	return secret(h.services.CreateOrganizationKey(ctx, caller(ctx), in.Organization, in.Body))
+	return secret(h.services.CreateOrganizationKey(ctx, caller(ctx), *in))
 }
 
 func (h *handlers) CreateMemberKey(ctx context.Context, in *models.MemberKeyRequest) (*models.Secret[models.IssuedKey], error) {

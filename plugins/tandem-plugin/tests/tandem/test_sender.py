@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tandem import sender
+from tandem import config, sender
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def gateway(data, monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("NO_PROXY", "*")
-    monkeypatch.setattr(sender, "GATEWAY", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setattr(config, "GATEWAY", f"http://127.0.0.1:{server.server_port}")
     yield state
     server.shutdown()
     server.server_close()
@@ -70,7 +70,7 @@ def test_unauthorized_token_halts_until_accepted_again(gateway):
 
 def test_unreachable_gateway(data, monkeypatch):
     monkeypatch.setenv("NO_PROXY", "*")
-    monkeypatch.setattr(sender, "GATEWAY", "http://127.0.0.1:9")
+    monkeypatch.setattr(config, "GATEWAY", "http://127.0.0.1:9")
     assert sender.request("GET", "/v1/config", token="token-1", timeout=1) == (0, {}, "")
 
 

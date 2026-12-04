@@ -128,6 +128,7 @@ type Category struct {
 }
 
 type Report struct {
+	Member     Person       `json:"member" doc:"The member of the report"`
 	Timezone   string       `json:"timezone" doc:"Time zone of the member; days, weeks and hours are counted in it"`
 	Range      Span         `json:"range" doc:"Days of the range"`
 	Weeks      []string     `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range, oldest first; every series follows them"`
@@ -200,6 +201,7 @@ type Overview struct {
 }
 
 type Activity struct {
+	Member     string     `json:"member" format:"uuid" doc:"Member ID"`
 	Email      string     `json:"email" doc:"Email"`
 	Name       string     `json:"name" doc:"Name"`
 	Unit       *string    `json:"unit" nullable:"true" doc:"Slug path of the unit, null when unassigned"`

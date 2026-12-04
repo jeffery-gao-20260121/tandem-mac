@@ -26,7 +26,10 @@ func record(ctx context.Context, q schemas.Querier, a audit) error {
 	entry := schemas.RecordParams{Organization: optional(a.organization), Actor: a.actor.Label(), Action: a.action, TargetType: optional(a.kind), TargetID: optional(a.target)}
 	details := a.details
 	if viewer, ok := a.actor.(domain.Viewer); ok && viewer.Impersonating() {
-		details = impersonated(details, viewer.Email)
+		details = merged(details, "member", viewer.Member)
+	}
+	if key, ok := unwrap(a.actor).(domain.Key); ok {
+		details = merged(details, "key", key.ID)
 	}
 	if details != nil {
 		entry.Details = pack(details)
@@ -37,16 +40,16 @@ func record(ctx context.Context, q schemas.Querier, a audit) error {
 	return nil
 }
 
-func impersonated(details any, member string) map[string]any {
-	merged := map[string]any{}
+func merged(details any, name, value string) map[string]any {
+	result := map[string]any{}
 	if details != nil {
-		_ = json.Unmarshal(pack(details), &merged)
+		_ = json.Unmarshal(pack(details), &result)
 	}
-	if merged == nil {
-		merged = map[string]any{}
+	if result == nil {
+		result = map[string]any{}
 	}
-	merged["member"] = member
-	return merged
+	result[name] = value
+	return result
 }
 
 func (s *Services) Audits(ctx context.Context, viewer domain.Viewer, in models.AuditInput) (models.Page[models.Audit], error) {
@@ -99,11 +102,11 @@ func (s *Services) audits(ctx context.Context, viewer domain.Viewer, system bool
 	}
 	items := make([]models.Audit, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, models.Audit{ID: row.ID, At: row.At, Organization: row.Organization, Actor: row.Actor, Action: row.Action,
-			TargetType: row.TargetType, TargetID: row.TargetID, Details: unpack(row.Details)})
+		items = append(items, models.Audit{ID: row.ID, At: row.At, Organization: row.Organization, Actor: row.Actor, ActorName: row.ActorName, ActorEmail: row.ActorEmail,
+			Action: row.Action, TargetType: row.TargetType, TargetID: row.TargetID, Details: unpack(row.Details), MemberName: row.MemberName, MemberEmail: row.MemberEmail})
 	}
 	facets := grouped(in, counts, func(row schemas.AuditFacetsRow) (string, string, int64) { return row.Field, row.Value, row.Count })
-	return paged(w, items, total, facets), s.exported(ctx, viewer, action, w, len(items))
+	return paged(w, items, total, facets), s.exported(ctx, audit{organization: viewer.Organization, actor: viewer, action: action}, w, len(items))
 }
 
 func (s *Services) AuditSummary(ctx context.Context, viewer domain.Viewer, in models.DaysInput) (models.AuditSummary, error) {

@@ -27,7 +27,7 @@ func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, in models.
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.store.Members(ctx, schemas.MembersParams{Organization: key.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Source: &source,
+	rows, err := s.store.Members(ctx, schemas.MembersParams{Organization: key.Organization, Whole: true, Paths: []string{}, Members: []string{}, Source: &source,
 		Email: in.Name, ExternalID: in.External, Size: new(int64(in.Count)), Skip: int64(in.Start - 1)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the synced members: %w", err)
@@ -40,7 +40,7 @@ func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, in models.
 	var total int64
 	for _, row := range rows {
 		total = row.Total
-		list = append(list, memberModel(row.Member, tree, row.Groups))
+		list = append(list, memberModel(row.Member, row.ManagerName, row.Groups, row.Bindings, tree))
 	}
 	if len(rows) == 0 && (in.Start > 1 || in.Count == 0) {
 		_, total, err = s.SyncedMembers(ctx, key, models.ScimQuery{Name: in.Name, External: in.External, Start: 1, Count: 1})
@@ -48,71 +48,87 @@ func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, in models.
 	return list, total, err
 }
 
-func (s *Services) SyncedMember(ctx context.Context, key domain.Key, email string) (models.Member, error) {
+func (s *Services) SyncedMember(ctx context.Context, key domain.Key, id string) (models.Member, error) {
 	source, err := s.scim(ctx, key)
 	if err != nil {
 		return models.Member{}, err
 	}
-	email = strings.ToLower(email)
-	members, err := s.list(ctx, key.Organization, schemas.MembersParams{Whole: true, Email: &email, Source: &source})
+	if !domain.ValidID(id) {
+		return models.Member{}, domain.Missing(fmt.Sprintf("User %s not found", id))
+	}
+	members, err := s.list(ctx, key.Organization, schemas.MembersParams{Whole: true, ID: &id, Source: &source})
 	if err != nil {
 		return models.Member{}, err
 	}
 	if len(members) == 0 {
-		return models.Member{}, domain.Missing(fmt.Sprintf("User %s not found", email))
+		return models.Member{}, domain.Missing(fmt.Sprintf("User %s not found", id))
 	}
 	return members[0], nil
 }
 
-func (s *Services) SyncMember(ctx context.Context, key domain.Key, user models.ScimUser, create bool) (models.Member, error) {
+func (s *Services) SyncMember(ctx context.Context, key domain.Key, user models.ScimUser) (models.Member, error) {
 	source, err := s.scim(ctx, key)
 	if err != nil {
 		return models.Member{}, err
 	}
 	email := strings.ToLower(strings.TrimSpace(user.Email))
-	if !domain.ValidEmail(email) {
+	if email != "" && !domain.ValidEmail(email) || email == "" && user.ID == "" {
 		return models.Member{}, domain.Invalid(fmt.Sprintf("userName %q is not an email address", user.Email))
 	}
+	id := user.ID
 	e := &effects{}
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		e.q = q
 		var previous *schemas.Member
-		entry := schemas.SaveMemberParams{Organization: key.Organization, Email: email, Name: email[:strings.Index(email, "@")], Account: schemas.AccountNone,
-			Status: schemas.StatusActive, Attributes: pack(map[string]string{})}
-		current, err := q.Member(ctx, schemas.MemberParams{Organization: key.Organization, Email: email})
-		switch {
-		case repositories.Missing(err):
-			if !create {
-				return domain.Missing(fmt.Sprintf("User %s not found", email))
+		entry := schemas.SaveMemberParams{Organization: key.Organization, Email: email, Account: schemas.AccountNone, Status: schemas.StatusActive, Attributes: pack(map[string]string{})}
+		lookup := schemas.MemberParams{Organization: key.Organization, Email: &email}
+		if id != "" {
+			if !domain.ValidID(id) {
+				return domain.Missing(fmt.Sprintf("User %s not found", id))
 			}
+			lookup = schemas.MemberParams{Organization: key.Organization, ID: &id}
+		}
+		current, err := q.Member(ctx, lookup)
+		switch {
+		case repositories.Missing(err) && id != "", err == nil && id != "" && current.Member.Source != source:
+			return domain.Missing(fmt.Sprintf("User %s not found", id))
+		case repositories.Missing(err):
+			entry.Name = email[:strings.Index(email, "@")]
 			if entry.Timezone, err = s.timezone(ctx, q, key.Organization); err != nil {
 				return err
 			}
 		case err != nil:
 			return err
-		case create && current.Member.Source == source:
+		case id == "" && current.Member.Source == source:
 			return domain.Conflict(fmt.Sprintf("%s is already a synced member", email))
-		case !create && current.Member.Source != source:
-			return domain.Missing(fmt.Sprintf("User %s not found", email))
 		default:
 			previous = &current.Member
 			entry = schemas.SaveMemberParams(current.Member)
 		}
+		if email != "" && email != entry.Email {
+			if _, err := q.Member(ctx, schemas.MemberParams{Organization: key.Organization, Email: &email}); err == nil {
+				return domain.Conflict(fmt.Sprintf("%s belongs to another member", email))
+			} else if !repositories.Missing(err) {
+				return err
+			}
+			entry.Email = email
+		}
 		entry.Source = source
 		details := map[string]any{}
-		if err := s.adopt(ctx, q, key.Organization, &entry, user, details); err != nil {
+		if err := s.adopt(ctx, q, &entry, user, details); err != nil {
 			return err
 		}
-		return s.save(ctx, q, e, change{actor: key, entry: entry, previous: previous, extra: details})
+		id, err = s.save(ctx, q, e, change{actor: key, entry: entry, previous: previous, extra: details})
+		return err
 	})
 	if err != nil {
 		return models.Member{}, err
 	}
-	s.forget(e.revoked...)
-	return s.SyncedMember(ctx, key, email)
+	s.evict(e)
+	return s.SyncedMember(ctx, key, id)
 }
 
-func (s *Services) adopt(ctx context.Context, q schemas.Querier, organization string, entry *schemas.SaveMemberParams, user models.ScimUser, details map[string]any) error {
+func (s *Services) adopt(ctx context.Context, q schemas.Querier, entry *schemas.SaveMemberParams, user models.ScimUser, details map[string]any) error {
 	if user.Name != nil && strings.TrimSpace(*user.Name) != "" {
 		entry.Name = strings.TrimSpace(*user.Name)
 	}
@@ -129,13 +145,20 @@ func (s *Services) adopt(ctx context.Context, q schemas.Querier, organization st
 		entry.Timezone = *user.Timezone
 	}
 	if user.Manager.Sent {
-		entry.Manager = lower(user.Manager.Pointer())
-		if entry.Manager != nil && !domain.ValidEmail(*entry.Manager) {
+		entry.Manager = user.Manager.Pointer()
+		if entry.Manager != nil && (!domain.ValidID(*entry.Manager) || *entry.Manager == entry.ID) {
 			entry.Manager = nil
+		}
+		if entry.Manager != nil {
+			if _, err := q.Member(ctx, schemas.MemberParams{Organization: entry.Organization, ID: entry.Manager}); repositories.Missing(err) {
+				entry.Manager = nil
+			} else if err != nil {
+				return err
+			}
 		}
 	}
 	if user.Department != nil && strings.TrimSpace(*user.Department) != "" {
-		unit, found, err := s.department(ctx, organization, strings.TrimSpace(*user.Department))
+		unit, found, err := s.department(ctx, entry.Organization, strings.TrimSpace(*user.Department))
 		if err != nil {
 			return err
 		}
@@ -183,30 +206,33 @@ func (s *Services) department(ctx context.Context, organization, department stri
 	return 0, false, nil
 }
 
-func (s *Services) UnsyncMember(ctx context.Context, key domain.Key, email string) error {
+func (s *Services) UnsyncMember(ctx context.Context, key domain.Key, id string) error {
 	source, err := s.scim(ctx, key)
 	if err != nil {
 		return err
 	}
-	email = strings.ToLower(email)
+	if !domain.ValidID(id) {
+		return domain.Missing(fmt.Sprintf("User %s not found", id))
+	}
 	e := &effects{}
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		e.q = q
-		current, err := q.Member(ctx, schemas.MemberParams{Organization: key.Organization, Email: email})
+		current, err := q.Member(ctx, schemas.MemberParams{Organization: key.Organization, ID: &id})
 		if repositories.Missing(err) || err == nil && current.Member.Source != source {
-			return domain.Missing(fmt.Sprintf("User %s not found", email))
+			return domain.Missing(fmt.Sprintf("User %s not found", id))
 		}
 		if err != nil {
 			return err
 		}
 		entry := schemas.SaveMemberParams(current.Member)
 		entry.Status, entry.Source = schemas.StatusInactive, domain.Catalog.Writes(domain.WriterWebsite).Name
-		return s.save(ctx, q, e, change{actor: key, entry: entry, previous: &current.Member})
+		_, err = s.save(ctx, q, e, change{actor: key, entry: entry, previous: &current.Member})
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	s.forget(e.revoked...)
+	s.evict(e)
 	return nil
 }
 
@@ -231,7 +257,7 @@ func (s *Services) SyncedGroups(ctx context.Context, key domain.Key, in models.S
 		item := models.Group{ID: row.ID, Slug: row.Slug, Name: row.Name, Source: row.Source, ExternalID: row.ExternalID, Bindings: row.Bindings, Members: []models.Membership{}}
 		for _, m := range memberships {
 			if m.Group == row.ID {
-				item.Members = append(item.Members, models.Membership{Email: m.Email, Name: m.Name, Source: m.Source})
+				item.Members = append(item.Members, models.Membership{Member: m.Member, Email: m.Email, Name: m.Name, Source: m.Source})
 			}
 		}
 		list = append(list, item)
@@ -339,41 +365,43 @@ func (s *Services) regroup(ctx context.Context, q schemas.Querier, organization 
 	source, id := group.Source, group.ID
 	add, remove := in.Add, in.Remove
 	if in.Members != nil {
-		emails := make([]string, 0, len(*in.Members))
-		for _, email := range *in.Members {
-			emails = append(emails, strings.ToLower(email))
-		}
-		removed, err := q.PruneMemberships(ctx, schemas.PruneMembershipsParams{Organization: organization, ID: id, Source: source, Emails: emails})
+		members := slices.DeleteFunc(slices.Clone(*in.Members), func(member string) bool { return !domain.ValidID(member) })
+		removed, err := q.PruneMemberships(ctx, schemas.PruneMembershipsParams{Organization: organization, ID: id, Source: source, Members: members})
 		if err != nil {
 			return err
 		}
 		if removed > 0 {
 			details["removed"] = removed
 		}
-		add = append(add, emails...)
+		add = append(add, *in.Members...)
 	}
-	for _, email := range add {
-		email = strings.ToLower(email)
-		if _, err := q.Member(ctx, schemas.MemberParams{Organization: organization, Email: email}); repositories.Missing(err) {
-			return domain.Invalid(fmt.Sprintf("%s is not a member of this organization", email))
+	for _, member := range add {
+		if !domain.ValidID(member) {
+			return domain.Invalid(fmt.Sprintf("%s is not a member of this organization", member))
+		}
+		if _, err := q.Member(ctx, schemas.MemberParams{Organization: organization, ID: &member}); repositories.Missing(err) {
+			return domain.Invalid(fmt.Sprintf("%s is not a member of this organization", member))
 		} else if err != nil {
 			return err
 		}
-		added, err := q.AddMembership(ctx, schemas.AddMembershipParams{Organization: organization, Group: id, Email: email, Source: source})
+		added, err := q.AddMembership(ctx, schemas.AddMembershipParams{Organization: organization, Group: id, Member: member, Source: source})
 		if err != nil {
 			return err
 		}
 		if added > 0 {
-			details["added"] = append(asStrings(details["added"]), email)
+			details["added"] = append(asStrings(details["added"]), member)
 		}
 	}
-	for _, email := range remove {
-		removed, err := q.RemoveMembership(ctx, schemas.RemoveMembershipParams{Organization: organization, Group: id, Email: strings.ToLower(email), Source: source})
+	for _, member := range remove {
+		if !domain.ValidID(member) {
+			continue
+		}
+		removed, err := q.RemoveMembership(ctx, schemas.RemoveMembershipParams{Organization: organization, Group: id, Member: member, Source: source})
 		if err != nil {
 			return err
 		}
 		if removed > 0 {
-			details["removed"] = append(asStrings(details["removed"]), strings.ToLower(email))
+			details["removed"] = append(asStrings(details["removed"]), member)
 		}
 	}
 	return nil
@@ -437,7 +465,7 @@ func (s *Services) Sync(ctx context.Context, viewer domain.Viewer) (models.Sync,
 	if err != nil {
 		return models.Sync{}, err
 	}
-	members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Source: &source, Size: new(int64(1))})
+	members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Members: []string{}, Source: &source, Size: new(int64(1))})
 	if err != nil {
 		return models.Sync{}, fmt.Errorf("count the synced members: %w", err)
 	}

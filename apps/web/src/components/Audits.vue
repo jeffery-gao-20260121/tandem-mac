@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Audit } from '@tandem/models/api'
 import { CalendarDays } from '@lucide/vue'
-import { Choice, columnHelper, DataTable, Panel } from '@tandem/components'
+import { Choice, columnHelper, DataTable, Panel, Person } from '@tandem/components'
 import { useCollection, usePlaceholder } from '@tandem/composables'
 import { getListAuditsQueryKey, getListAuditsUrl, getListSystemAuditsQueryKey, getListSystemAuditsUrl, listAudits, listSystemAudits } from '@tandem/queries/api'
 import { Badge } from '@tandem/shadcn/components/badge'
@@ -92,11 +92,13 @@ const columns = column.columns([
   column.accessor('actor', {
     header: () => t('audit.actor'),
     cell: ({ row }) => {
-      const member = (row.original.details as { member?: unknown } | null)?.member
-      if (row.original.actor !== 'admin') return h('span', { class: 'font-medium' }, row.original.actor)
+      const item = row.original
+      const member = item.member_name ?? (item.details as { member?: unknown } | null)?.member
+      if (item.actor.startsWith('user:')) return h(Person, { name: item.actor_name ?? item.actor, detail: item.actor_email ?? undefined })
+      if (item.actor !== 'admin') return h('span', { class: 'font-medium' }, item.actor)
       return h('span', { class: 'flex flex-wrap items-center gap-1.5' }, [
         h('span', { class: 'font-medium', title: 'admin' }, t('audit.admin')),
-        typeof member === 'string' ? h(Badge, { variant: 'orange' }, () => t('audit.impersonating', { member })) : null,
+        typeof member === 'string' ? h(Badge, { variant: 'orange', title: item.member_email ?? undefined }, () => t('audit.impersonating', { member })) : null,
       ])
     },
   }),

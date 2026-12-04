@@ -79,9 +79,8 @@ export const SettingsSearch = z.object({
 })
 
 export const ConversationsSearch = z.object({
-  email: ListConversationsParams.shape.email.or(z.literal('')).default('').catch(''),
+  member: z.uuid().or(z.literal('')).default('').catch(''),
   days: ListConversationsParams.shape.days.catch(listConversationsParamsDaysDefault),
-  session: text,
 })
 
 export const AuditSearch = z.object({
@@ -98,4 +97,8 @@ export const OrganizationsSearch = PlatformSearch.extend({
 
 export const SystemAuditSearch = AuditSearch.extend({
   organization: text,
+})
+
+export const DeviceSearch = z.object({
+  user_code: z.string().max(32).default('').catch(''),
 })

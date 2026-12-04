@@ -15,12 +15,13 @@ var release = regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]{0,31}$`)
 type Holder struct {
 	ID           string
 	Organization string
+	Member       string
 	Email        string
 	Path         string
 }
 
 func (h Holder) Label() string {
-	return h.Email
+	return PrincipalUser + ":" + h.Member
 }
 
 type Credential struct {

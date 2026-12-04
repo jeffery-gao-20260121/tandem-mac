@@ -11,16 +11,18 @@ import (
 )
 
 const auditFacets = `-- name: AuditFacets :many
-select 'target_type'::text as field, coalesce(target_type, '')::text as value, count(*) as count
-from audits
-where (not $1::boolean or action like 'system.%' or actor = $2::text)
-    and ($3::uuid[] is null or organization = any($3::uuid[]))
-    and ($4::text[] is null or actor = any($4::text[]))
-    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where action = wanted or action like wanted || '.%'))
-    and ($6::text[] is null or target_id = any($6::text[]))
-    and ($7::text is null or actor ilike $7::text or action ilike $7::text or target_id ilike $7::text)
-    and at >= $8::timestamptz
-group by target_type
+select 'target_type'::text as field, coalesce(x.target_type, '')::text as value, count(*) as count
+from audits x
+left join members a on x.actor like 'user:%' and a.id::text = substr(x.actor, 6)
+where (not $1::boolean or x.action like 'system.%' or x.actor = $2::text)
+    and ($3::uuid[] is null or x.organization = any($3::uuid[]))
+    and ($4::text[] is null or x.actor = any($4::text[]))
+    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where x.action = wanted or x.action like wanted || '.%'))
+    and ($6::text[] is null or x.target_id = any($6::text[]))
+    and ($7::text is null or x.actor ilike $7::text or x.action ilike $7::text or x.target_id ilike $7::text
+        or a.name ilike $7::text or a.email ilike $7::text)
+    and x.at >= $8::timestamptz
+group by x.target_type
 `
 
 type AuditFacetsParams struct {
@@ -70,24 +72,28 @@ func (q *Queries) AuditFacets(ctx context.Context, arg AuditFacetsParams) ([]Aud
 }
 
 const audits = `-- name: Audits :many
-select id, at, organization, actor, action, target_type, target_id, details
-from audits
-where (not $1::boolean or action like 'system.%' or actor = $2::text)
-    and ($3::uuid[] is null or organization = any($3::uuid[]))
-    and ($4::text[] is null or actor = any($4::text[]))
-    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where action = wanted or action like wanted || '.%'))
-    and ($6::text[] is null or target_type = any($6::text[]))
-    and ($7::text[] is null or target_id = any($7::text[]))
-    and ($8::text is null or actor ilike $8::text or action ilike $8::text or target_id ilike $8::text)
-    and at >= $9::timestamptz
+select x.id, x.at, x.organization, x.actor, x.action, x.target_type, x.target_id, x.details,
+    a.name as actor_name, a.email as actor_email, p.name as member_name, p.email as member_email
+from audits x
+left join members a on x.actor like 'user:%' and a.id::text = substr(x.actor, 6)
+left join members p on p.id::text = x.details ->> 'member'
+where (not $1::boolean or x.action like 'system.%' or x.actor = $2::text)
+    and ($3::uuid[] is null or x.organization = any($3::uuid[]))
+    and ($4::text[] is null or x.actor = any($4::text[]))
+    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where x.action = wanted or x.action like wanted || '.%'))
+    and ($6::text[] is null or x.target_type = any($6::text[]))
+    and ($7::text[] is null or x.target_id = any($7::text[]))
+    and ($8::text is null or x.actor ilike $8::text or x.action ilike $8::text or x.target_id ilike $8::text
+        or a.name ilike $8::text or a.email ilike $8::text)
+    and x.at >= $9::timestamptz
 order by
-    case when $10::text = 'at' then at end asc,
-    case when $10::text = '-at' then at end desc,
-    case when $10::text = 'actor' then actor end asc,
-    case when $10::text = '-actor' then actor end desc,
-    case when $10::text = 'action' then action end asc,
-    case when $10::text = '-action' then action end desc,
-    id desc
+    case when $10::text = 'at' then x.at end asc,
+    case when $10::text = '-at' then x.at end desc,
+    case when $10::text = 'actor' then x.actor end asc,
+    case when $10::text = '-actor' then x.actor end desc,
+    case when $10::text = 'action' then x.action end asc,
+    case when $10::text = '-action' then x.action end desc,
+    x.id desc
 limit $12::bigint offset $11::bigint
 `
 
@@ -106,7 +112,22 @@ type AuditsParams struct {
 	Size          int64     `db:"size"`
 }
 
-func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]Audit, error) {
+type AuditsRow struct {
+	ID           int64     `db:"id"`
+	At           time.Time `db:"at"`
+	Organization *string   `db:"organization"`
+	Actor        string    `db:"actor"`
+	Action       string    `db:"action"`
+	TargetType   *string   `db:"target_type"`
+	TargetID     *string   `db:"target_id"`
+	Details      []byte    `db:"details"`
+	ActorName    *string   `db:"actor_name"`
+	ActorEmail   *string   `db:"actor_email"`
+	MemberName   *string   `db:"member_name"`
+	MemberEmail  *string   `db:"member_email"`
+}
+
+func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error) {
 	rows, err := q.db.Query(ctx, audits,
 		arg.System,
 		arg.Administrator,
@@ -125,9 +146,9 @@ func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]Audit, error)
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Audit
+	var items []AuditsRow
 	for rows.Next() {
-		var i Audit
+		var i AuditsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.At,
@@ -137,6 +158,10 @@ func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]Audit, error)
 			&i.TargetType,
 			&i.TargetID,
 			&i.Details,
+			&i.ActorName,
+			&i.ActorEmail,
+			&i.MemberName,
+			&i.MemberEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -150,15 +175,17 @@ func (q *Queries) Audits(ctx context.Context, arg AuditsParams) ([]Audit, error)
 
 const countAudits = `-- name: CountAudits :one
 select count(*)
-from audits
-where (not $1::boolean or action like 'system.%' or actor = $2::text)
-    and ($3::uuid[] is null or organization = any($3::uuid[]))
-    and ($4::text[] is null or actor = any($4::text[]))
-    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where action = wanted or action like wanted || '.%'))
-    and ($6::text[] is null or target_type = any($6::text[]))
-    and ($7::text[] is null or target_id = any($7::text[]))
-    and ($8::text is null or actor ilike $8::text or action ilike $8::text or target_id ilike $8::text)
-    and at >= $9::timestamptz
+from audits x
+left join members a on x.actor like 'user:%' and a.id::text = substr(x.actor, 6)
+where (not $1::boolean or x.action like 'system.%' or x.actor = $2::text)
+    and ($3::uuid[] is null or x.organization = any($3::uuid[]))
+    and ($4::text[] is null or x.actor = any($4::text[]))
+    and ($5::text[] is null or exists (select 1 from unnest($5::text[]) as wanted where x.action = wanted or x.action like wanted || '.%'))
+    and ($6::text[] is null or x.target_type = any($6::text[]))
+    and ($7::text[] is null or x.target_id = any($7::text[]))
+    and ($8::text is null or x.actor ilike $8::text or x.action ilike $8::text or x.target_id ilike $8::text
+        or a.name ilike $8::text or a.email ilike $8::text)
+    and x.at >= $9::timestamptz
 `
 
 type CountAuditsParams struct {

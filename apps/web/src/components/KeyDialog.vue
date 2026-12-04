@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Key } from '@tandem/models/api'
 import { Copy, TriangleAlert } from '@lucide/vue'
-import { holds, scopes } from '@tandem/common'
+import { scopes } from '@tandem/common'
 import { useCopy } from '@tandem/composables'
-import { KeyInput } from '@tandem/models/api'
+import { OrganizationKeyInput, SystemKeyInput } from '@tandem/models/api'
 import { useCreateIamKey, useCreateMyKey, useCreateSystemKey, useGetMe } from '@tandem/queries/api'
 import { Alert, AlertDescription } from '@tandem/shadcn/components/alert'
 import { Button } from '@tandem/shadcn/components/button'
@@ -22,36 +22,43 @@ const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
 const copy = useCopy()
-const { registry, permission } = useRegistry()
+const { registry, roles: defined, permission, title } = useRegistry()
 const { data: me } = useGetMe()
 
-const creators = { system: useCreateSystemKey, organization: useCreateIamKey, user: useCreateMyKey }
-const { mutate, isPending, data: issued, reset } = creators[props.level]()
+const created = { system: useCreateSystemKey(), organization: useCreateIamKey(), user: useCreateMyKey() }
+const { isPending, data: issued, reset } = created[props.level]
 
-const expiry = props.level === 'system' ? KeyInput.shape.expires_in_days : KeyInput.shape.expires_in_days.unwrap()
+const rules = computed(() => new Map((registry.value?.permissions ?? []).map((item) => [item.name, item])))
+const carried = (name: string) => !!rules.value.get(name)?.principals.includes('key') && !!rules.value.get(name)?.scopes.includes('organization')
+const gated = (name: string) => !!rules.value.get(name)?.issuer
 
 const options = computed(() => {
   const held = props.level === 'system' ? [] : (me.value?.permissions ?? [])
   return (registry.value?.permissions ?? [])
-    .filter((item) => {
-      if (props.level === 'system') return item.scopes.includes('system')
-      if (!item.principals.includes('key') || item.scopes.includes('system')) return false
-      if (props.level === 'user') return scopes(held, item.name).length > 0
-      const exclusive = item.principals.every((principal) => principal === 'key')
-      return item.scopes.includes('organization') && (exclusive || holds(held, { permission: item.name, anchors: ['organization'] }))
-    })
+    .filter((item) => (props.level === 'system' ? item.scopes.includes('system') : item.principals.includes('key') && !item.scopes.includes('system') && !item.issuer && scopes(held, item.name).length > 0))
     .map((item) => item.name)
 })
 
-const draft = (): KeyInput => ({
+const roles = computed(() =>
+  (defined.value ?? (registry.value?.roles ?? []).map((preset) => ({ ...preset, name: '', predefined: true }))).filter((item) => !item.implicit && item.permissions.some(carried) && !item.permissions.some(gated)),
+)
+
+const draft = () => ({
   name: '',
-  permissions: props.fixed ?? (props.level === 'user' && options.value.includes('tandem.reports.read') ? ['tandem.reports.read'] : []),
-  expires_in_days: props.level === 'system' ? undefined : 90,
+  permissions: props.level === 'user' && options.value.includes('tandem.reports.read') ? ['tandem.reports.read'] : [],
+  roles: props.fixed ?? [],
+  days: props.level === 'system' ? undefined : (90 as number | undefined),
 })
+
+const lasting = (value: number | undefined) => (value === undefined ? props.level === 'system' : Number.isInteger(value) && value >= 1 && value <= 365)
 
 const form = useForm({
   defaultValues: draft(),
-  onSubmit: ({ value }) => mutate({ data: value }),
+  onSubmit: ({ value }) => {
+    const body = { name: value.name, expires_at: value.days === undefined ? undefined : new Date(Date.now() + value.days * 86_400_000).toISOString() }
+    if (props.level === 'organization') created.organization.mutate({ data: { ...body, roles: value.roles } })
+    else created[props.level].mutate({ data: { ...body, permissions: value.permissions } })
+  },
 })
 
 function toggle(list: string[], name: string, checked: boolean) {
@@ -95,7 +102,7 @@ watch(open, (value) => {
           <DialogDescription>{{ t('keys.once') }}</DialogDescription>
         </DialogHeader>
         <FieldGroup class="gap-5">
-          <form.Field v-slot="{ field }" name="name" :validators="{ onChange: KeyInput.shape.name }">
+          <form.Field v-slot="{ field }" name="name" :validators="{ onChange: SystemKeyInput.shape.name }">
             <Field :data-invalid="!field.state.meta.isValid">
               <FieldLabel :for="field.name">
                 {{ t('term.name') }}
@@ -113,7 +120,7 @@ watch(open, (value) => {
               </FieldError>
             </Field>
           </form.Field>
-          <form.Field v-slot="{ field }" name="expires_in_days" :validators="{ onChange: ({ value }) => expiry.safeParse(value).error }">
+          <form.Field v-slot="{ field }" name="days" :validators="{ onChange: ({ value }) => (lasting(value) ? undefined : t('keys.invalid.days')) }">
             <Field :data-invalid="!field.state.meta.isValid">
               <FieldLabel :for="field.name">
                 {{ t('keys.days') }}
@@ -136,7 +143,31 @@ watch(open, (value) => {
               </FieldDescription>
             </Field>
           </form.Field>
-          <form.Field v-if="!fixed" v-slot="{ field }" name="permissions" :validators="{ onChange: KeyInput.shape.permissions }">
+          <form.Field v-if="level === 'organization' && !fixed" v-slot="{ field }" name="roles" :validators="{ onChange: OrganizationKeyInput.shape.roles }">
+            <FieldSet :data-invalid="!field.state.meta.isValid">
+              <FieldLegend variant="label">
+                {{ t('term.role') }}
+              </FieldLegend>
+              <FieldDescription>{{ t('keys.narrow.organization') }}</FieldDescription>
+              <FieldGroup class="gap-3">
+                <Field v-for="item in roles" :key="item.slug" orientation="horizontal">
+                  <Checkbox :id="item.slug" :model-value="field.state.value.includes(item.slug)" @update:model-value="(checked) => field.handleChange(toggle(field.state.value, item.slug, checked === true))" />
+                  <FieldContent>
+                    <FieldLabel :for="item.slug">
+                      {{ title(item) }}
+                    </FieldLabel>
+                    <FieldDescription class="text-xs">
+                      {{ item.permissions.filter(carried).map(permission).join(' · ') }}
+                    </FieldDescription>
+                  </FieldContent>
+                </Field>
+              </FieldGroup>
+              <FieldError v-if="!field.state.meta.isValid">
+                {{ t('keys.invalid.roles') }}
+              </FieldError>
+            </FieldSet>
+          </form.Field>
+          <form.Field v-if="level !== 'organization'" v-slot="{ field }" name="permissions" :validators="{ onChange: SystemKeyInput.shape.permissions }">
             <FieldSet :data-invalid="!field.state.meta.isValid">
               <FieldLegend variant="label">
                 {{ t('term.permissions') }}

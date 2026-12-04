@@ -28,7 +28,7 @@ func (s *Services) Verify(ctx context.Context, credential domain.Credential) (do
 		if err != nil {
 			return domain.Holder{}, fmt.Errorf("verify the token: %w", err)
 		}
-		holder = domain.Holder{ID: row.ID, Organization: row.Organization, Email: row.Email, Path: plain(row.Path)}
+		holder = domain.Holder{ID: row.ID, Organization: row.Organization, Member: row.Member, Email: row.Email, Path: plain(row.Path)}
 		s.holders.Add(index, holder)
 	}
 	versions := domain.ParseAgent(credential.Agent)
@@ -43,7 +43,7 @@ func (s *Services) MyTokens(ctx context.Context, viewer domain.Viewer, in models
 		if err := s.self(ctx, viewer, domain.TokensRead); err != nil {
 			return nil, err
 		}
-		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
+		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Member: &viewer.Member, Whole: true})
 	})
 }
 
@@ -53,7 +53,7 @@ func (s *Services) Tokens(ctx context.Context, viewer domain.Viewer, in models.T
 		if err != nil {
 			return nil, err
 		}
-		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()})
 	})
 }
 
@@ -61,7 +61,7 @@ func (s *Services) RevokeMyToken(ctx context.Context, viewer domain.Viewer, in m
 	if err := s.own(ctx, viewer, domain.TokensRevoke); err != nil {
 		return err
 	}
-	return s.invalidate(ctx, viewer, schemas.TokensParams{Organization: viewer.Organization, ID: &in.ID, Email: &viewer.Email, Whole: true})
+	return s.invalidate(ctx, viewer, schemas.TokensParams{Organization: viewer.Organization, ID: &in.ID, Member: &viewer.Member, Whole: true})
 }
 
 func (s *Services) RevokeToken(ctx context.Context, viewer domain.Viewer, in models.TokenPath) error {
@@ -69,7 +69,7 @@ func (s *Services) RevokeToken(ctx context.Context, viewer domain.Viewer, in mod
 	if err != nil {
 		return err
 	}
-	return s.invalidate(ctx, viewer, schemas.TokensParams{Organization: viewer.Organization, ID: &in.ID, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+	return s.invalidate(ctx, viewer, schemas.TokensParams{Organization: viewer.Organization, ID: &in.ID, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()})
 }
 
 func (s *Services) invalidate(ctx context.Context, viewer domain.Viewer, filter schemas.TokensParams) error {
@@ -88,7 +88,7 @@ func (s *Services) invalidate(ctx context.Context, viewer domain.Viewer, filter 
 			return err
 		}
 		revoked = token.Hash
-		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "tandem.tokens.revoke", kind: "token", target: token.ID, details: map[string]string{"email": token.Email}})
+		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "tandem.tokens.revoke", kind: "token", target: token.ID, details: map[string]string{"member": token.Member}})
 	})
 	if err != nil {
 		return fmt.Errorf("revoke the token: %w", err)
@@ -109,8 +109,8 @@ func fill(filter schemas.TokensParams) schemas.TokensParams {
 	if filter.Paths == nil {
 		filter.Paths = []string{}
 	}
-	if filter.Emails == nil {
-		filter.Emails = []string{}
+	if filter.Members == nil {
+		filter.Members = []string{}
 	}
 	return filter
 }
@@ -128,6 +128,7 @@ func (s *Services) tokens(ctx context.Context, filter schemas.TokensParams) ([]m
 	for _, row := range rows {
 		token := models.Token{
 			ID:      row.ID,
+			Member:  row.Member,
 			Email:   row.Email,
 			Name:    row.Name,
 			Unit:    slugs(tree, row.Unit),
@@ -159,7 +160,7 @@ func (s *Services) Reporting(ctx context.Context, viewer domain.Viewer, in model
 	if err != nil {
 		return models.Reporting{}, err
 	}
-	rows, err := s.store.Reporting(ctx, schemas.ReportingParams{Bounds: w.period.Bounds(w.location, 1), Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+	rows, err := s.store.Reporting(ctx, schemas.ReportingParams{Bounds: w.period.Bounds(w.location, 1), Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()})
 	if err != nil {
 		return models.Reporting{}, fmt.Errorf("count the reporting tokens: %w", err)
 	}

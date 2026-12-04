@@ -1,4 +1,18 @@
-from tandem import config
+import importlib
+
+from tandem import config, transcripts
+
+
+def test_claude_config_dir_holds_the_data_and_the_transcripts(monkeypatch, tmp_path):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_PLUGIN_DATA", raising=False)
+    try:
+        assert importlib.reload(config).DATA == tmp_path / "plugins" / "data" / "tandem-plugin-mspbots"
+        assert importlib.reload(transcripts).PROJECTS == tmp_path / "projects"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+        importlib.reload(transcripts)
 
 
 def test_server_switches_win(data, monkeypatch):

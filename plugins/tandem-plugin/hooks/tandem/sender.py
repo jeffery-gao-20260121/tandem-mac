@@ -2,10 +2,12 @@ import hashlib
 import json
 import logging
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
-from tandem.config import DATA, GATEWAY, VERSION
+from tandem import config
+from tandem.config import DATA, VERSION
 
 HALT = DATA / "halt"
 OUTBOX = DATA / "outbox"
@@ -24,7 +26,7 @@ def halted(token: str) -> bool:
         return False
 
 
-def request(method: str, path: str, *, token: str = "", body: Any = None, timeout: float = 5, client: str = "") -> tuple[int, dict, str]:
+def request(method: str, path: str, *, token: str = "", body: Any = None, form: dict | None = None, timeout: float = 5, client: str = "") -> tuple[int, dict, str]:
     agent = f"tandem-plugin/{VERSION} claude-code/{client}" if client else f"tandem-plugin/{VERSION}"
     headers = {"Accept": "application/json", "User-Agent": agent}
     if token:
@@ -33,8 +35,11 @@ def request(method: str, path: str, *, token: str = "", body: Any = None, timeou
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
+    if form is not None:
+        data = urllib.parse.urlencode(form).encode("utf-8")
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
     try:
-        with urllib.request.urlopen(urllib.request.Request(GATEWAY + path, data=data, headers=headers, method=method), timeout=timeout) as response:
+        with urllib.request.urlopen(urllib.request.Request(config.GATEWAY + path, data=data, headers=headers, method=method), timeout=timeout) as response:
             text = response.read()
             if token:
                 HALT.unlink(missing_ok=True)

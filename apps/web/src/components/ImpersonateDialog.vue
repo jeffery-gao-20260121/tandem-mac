@@ -33,7 +33,7 @@ const { data: candidates, isPending } = useListSystemOrganizationMembers(organiz
 const list = computed(() => candidates.value?.items ?? [])
 
 const name = computed(() => me.value?.organizations.find((item) => item.id === organization.value)?.name ?? '')
-const current = computed(() => (me.value?.organization?.id === organization.value ? me.value.member?.email : undefined))
+const current = computed(() => (me.value?.organization?.id === organization.value ? me.value.member?.id : undefined))
 
 const picked = ref<string>()
 watch(target, () => {
@@ -43,7 +43,7 @@ watch(target, () => {
 
 const selected = computed(() => {
   const wanted = picked.value ?? target.value?.member ?? current.value
-  return list.value.find((item) => item.email === wanted)?.email ?? (list.value.find((item) => item.admin) ?? list.value[0])?.email
+  return list.value.find((item) => item.id === wanted)?.id ?? (list.value.find((item) => item.admin) ?? list.value[0])?.id
 })
 const label = (item: Candidate) => `${item.name} ${item.email}`
 
@@ -80,16 +80,16 @@ function start() {
             {{ t('impersonation.none') }}
           </p>
           <ListboxVirtualizer v-else v-slot="{ option }" :options="list" :estimate-size="52" :text-content="label">
-            <ListboxItem :value="option.email" class="flex h-[52px] w-full cursor-default items-center gap-3 rounded-sm px-2.5 text-sm outline-hidden select-none data-[highlighted]:bg-accent">
+            <ListboxItem :value="option.id" class="flex h-[52px] w-full cursor-default items-center gap-3 rounded-sm px-2.5 text-sm outline-hidden select-none data-[highlighted]:bg-accent">
               <Person :name="option.name" :detail="option.email" class="flex-1" />
               <span v-if="option.unit" class="truncate font-mono text-xs text-muted-foreground">{{ option.unit }}</span>
-              <Badge v-if="option.email === current" variant="orange">
+              <Badge v-if="option.id === current" variant="orange">
                 {{ t('impersonation.current') }}
               </Badge>
               <Badge v-else-if="option.admin" variant="blue">
                 {{ t('impersonation.admin') }}
               </Badge>
-              <Check class="size-4 shrink-0 text-primary" :class="{ invisible: option.email !== selected }" />
+              <Check class="size-4 shrink-0 text-primary" :class="{ invisible: option.id !== selected }" />
             </ListboxItem>
           </ListboxVirtualizer>
         </ListboxContent>

@@ -51,11 +51,12 @@ func paged[T any](w pager, items []T, total int64, facets map[string]map[string]
 	return page
 }
 
-func (s *Services) exported(ctx context.Context, viewer domain.Viewer, action string, w pager, rows int) error {
+func (s *Services) exported(ctx context.Context, entry audit, w pager, rows int) error {
 	if !w.export {
 		return nil
 	}
-	return record(ctx, s.store, audit{organization: viewer.Organization, actor: viewer, action: action, kind: "export", details: map[string]any{"query": w.query, "rows": rows}})
+	entry.kind, entry.details = "export", map[string]any{"query": w.query, "rows": rows}
+	return record(ctx, s.store, entry)
 }
 
 func canonical(in any) string {
@@ -298,7 +299,7 @@ func (c catalog[T]) browse(ctx context.Context, s *Services, b browsing, load fu
 		return models.Page[T]{}, err
 	}
 	page := c.apply(items, b.input, w)
-	return page, s.exported(ctx, b.viewer, b.action, w, len(page.Items))
+	return page, s.exported(ctx, audit{organization: b.viewer.Organization, actor: b.viewer, action: b.action}, w, len(page.Items))
 }
 
 func ancestry(unit *string) []string {

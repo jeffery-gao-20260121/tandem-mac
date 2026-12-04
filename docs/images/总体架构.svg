@@ -34,7 +34,7 @@
   <text x="302" y="168" text-anchor="middle" class="s">会话 · 轮数 · token · 估算费用</text>
   <rect x="418" y="124" width="204" height="56" rx="8" class="box"/>
   <text x="520" y="148" text-anchor="middle" class="t">我的插件</text>
-  <text x="520" y="168" text-anchor="middle" class="s">安装码 · 令牌 · 删除申请</text>
+  <text x="520" y="168" text-anchor="middle" class="s">确认插件登录 · 令牌 · 删除申请</text>
   <rect x="636" y="124" width="204" height="56" rx="8" class="box"/>
   <text x="738" y="148" text-anchor="middle" class="t">周报</text>
   <text x="738" y="168" text-anchor="middle" class="s">员工确认后分享给经理</text>
@@ -67,7 +67,7 @@
   <text x="573" y="294" text-anchor="middle" class="s">登录 · API key · SCIM</text>
   <rect x="654.5" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="724.5" y="252" text-anchor="middle" class="t">令牌 · 分享 · 删除</text>
-  <text x="724.5" y="274" text-anchor="middle" class="s">安装码 · 吊销令牌</text>
+  <text x="724.5" y="274" text-anchor="middle" class="s">设备授权 · 吊销令牌</text>
   <text x="724.5" y="294" text-anchor="middle" class="s">周报分享 · 删除申请</text>
   <rect x="806" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="876" y="252" text-anchor="middle" class="t">定时任务</text>
@@ -96,7 +96,7 @@
   <rect x="584.5" y="416" width="92" height="24" rx="12" class="chip"/>
   <text x="630.5" y="433" text-anchor="middle" class="ct">/v1/config</text>
   <rect x="686.5" y="416" width="163" height="24" rx="12" class="chip"/>
-  <text x="768" y="433" text-anchor="middle" class="ct">/v1/install/exchange</text>
+  <text x="768" y="433" text-anchor="middle" class="ct">/v1/device · /v1/token</text>
   <rect x="479" y="450" width="92" height="24" rx="12" class="chip"/>
   <text x="525" y="467" text-anchor="middle" class="ct">/v1/shares</text>
   <rect x="581" y="450" width="92" height="24" rx="12" class="chip"/>

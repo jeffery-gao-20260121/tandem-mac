@@ -11,27 +11,36 @@ import (
 )
 
 const admissions = `-- name: Admissions :many
-select o.id, o.name, o.external_id, o.active
+select o.id, o.name, o.external_id, o.active, m.id as member
 from members m
 join organizations o on o.id = m.organization
 where m.email = $1 and m.status = 'active' and o.active
 order by o.name, o.id
 `
 
-func (q *Queries) Admissions(ctx context.Context, email string) ([]Organization, error) {
+type AdmissionsRow struct {
+	ID         string  `db:"id"`
+	Name       string  `db:"name"`
+	ExternalID *string `db:"external_id"`
+	Active     bool    `db:"active"`
+	Member     string  `db:"member"`
+}
+
+func (q *Queries) Admissions(ctx context.Context, email string) ([]AdmissionsRow, error) {
 	rows, err := q.db.Query(ctx, admissions, email)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Organization
+	var items []AdmissionsRow
 	for rows.Next() {
-		var i Organization
+		var i AdmissionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
 			&i.ExternalID,
 			&i.Active,
+			&i.Member,
 		); err != nil {
 			return nil, err
 		}
@@ -66,6 +75,258 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 	return i, err
 }
 
+const eraseBindings = `-- name: EraseBindings :execrows
+delete from bindings where organization = $1
+`
+
+func (q *Queries) EraseBindings(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseBindings, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseDeletions = `-- name: EraseDeletions :execrows
+delete from deletions where organization = $1
+`
+
+func (q *Queries) EraseDeletions(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseDeletions, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseDevices = `-- name: EraseDevices :execrows
+delete from devices where organization = $1::uuid
+`
+
+func (q *Queries) EraseDevices(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseDevices, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseGroups = `-- name: EraseGroups :execrows
+delete from groups where organization = $1
+`
+
+func (q *Queries) EraseGroups(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseGroups, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseKeys = `-- name: EraseKeys :many
+delete from keys where organization = $1::uuid returning hash
+`
+
+func (q *Queries) EraseKeys(ctx context.Context, organization string) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, eraseKeys, organization)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var hash []byte
+		if err := rows.Scan(&hash); err != nil {
+			return nil, err
+		}
+		items = append(items, hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eraseLinks = `-- name: EraseLinks :execrows
+delete from links where organization = $1
+`
+
+func (q *Queries) EraseLinks(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseLinks, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseMembers = `-- name: EraseMembers :execrows
+delete from members where organization = $1
+`
+
+func (q *Queries) EraseMembers(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseMembers, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseMemberships = `-- name: EraseMemberships :execrows
+delete from memberships where organization = $1
+`
+
+func (q *Queries) EraseMemberships(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseMemberships, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseProjects = `-- name: EraseProjects :execrows
+delete from projects where organization = $1
+`
+
+func (q *Queries) EraseProjects(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseProjects, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseReattributions = `-- name: EraseReattributions :execrows
+delete from reattributions where organization = $1
+`
+
+func (q *Queries) EraseReattributions(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseReattributions, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseRoles = `-- name: EraseRoles :execrows
+delete from roles where organization = $1
+`
+
+func (q *Queries) EraseRoles(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseRoles, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseRules = `-- name: EraseRules :execrows
+delete from rules where organization = $1
+`
+
+func (q *Queries) EraseRules(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseRules, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseSessionEvents = `-- name: EraseSessionEvents :execrows
+delete from session_events where organization = $1
+`
+
+func (q *Queries) EraseSessionEvents(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseSessionEvents, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseSessions = `-- name: EraseSessions :execrows
+delete from sessions where organization = $1
+`
+
+func (q *Queries) EraseSessions(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseSessions, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseSettings = `-- name: EraseSettings :execrows
+delete from settings where organization = $1
+`
+
+func (q *Queries) EraseSettings(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseSettings, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseShares = `-- name: EraseShares :execrows
+delete from shares where organization = $1
+`
+
+func (q *Queries) EraseShares(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseShares, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseSilences = `-- name: EraseSilences :execrows
+delete from silences where organization = $1
+`
+
+func (q *Queries) EraseSilences(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseSilences, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const eraseTokens = `-- name: EraseTokens :many
+delete from tokens where organization = $1 returning hash
+`
+
+func (q *Queries) EraseTokens(ctx context.Context, organization string) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, eraseTokens, organization)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var hash []byte
+		if err := rows.Scan(&hash); err != nil {
+			return nil, err
+		}
+		items = append(items, hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eraseUnits = `-- name: EraseUnits :execrows
+delete from units where organization = $1
+`
+
+func (q *Queries) EraseUnits(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseUnits, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const organization = `-- name: Organization :one
 select id, name, external_id, active from organizations where id = $1
 `
@@ -96,6 +357,30 @@ func (q *Queries) OrganizationByExternalID(ctx context.Context, externalID *stri
 		&i.Active,
 	)
 	return i, err
+}
+
+const organizationMembers = `-- name: OrganizationMembers :many
+select id from members where organization = $1
+`
+
+func (q *Queries) OrganizationMembers(ctx context.Context, organization string) ([]string, error) {
+	rows, err := q.db.Query(ctx, organizationMembers, organization)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const organizations = `-- name: Organizations :many
@@ -143,6 +428,15 @@ func (q *Queries) Organizations(ctx context.Context) ([]OrganizationsRow, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const retireOrganization = `-- name: RetireOrganization :exec
+update organizations set active = false, external_id = null where id = $1
+`
+
+func (q *Queries) RetireOrganization(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, retireOrganization, id)
+	return err
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one

@@ -34,22 +34,22 @@ func (s *Services) detect(ctx context.Context, organization string) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	emails := []string{}
+	members := []string{}
 	for _, row := range rows {
 		location, err := time.LoadLocation(row.Timezone)
 		if err != nil {
-			return 0, fmt.Errorf("time zone of %s: %w", row.Email, err)
+			return 0, fmt.Errorf("time zone of %s: %w", row.Member, err)
 		}
 		if domain.Silent(row.Days, domain.Day(now, location)) {
-			emails = append(emails, row.Email)
+			members = append(members, row.Member)
 		}
 	}
-	return len(emails), s.store.Transact(ctx, func(q schemas.Querier) error {
-		if err := q.ClearSilences(ctx, schemas.ClearSilencesParams{Organization: organization, Emails: emails}); err != nil {
+	return len(members), s.store.Transact(ctx, func(q schemas.Querier) error {
+		if err := q.ClearSilences(ctx, schemas.ClearSilencesParams{Organization: organization, Members: members}); err != nil {
 			return err
 		}
-		for _, email := range emails {
-			if err := q.SaveSilence(ctx, schemas.SaveSilenceParams{Organization: organization, Email: email}); err != nil {
+		for _, member := range members {
+			if err := q.SaveSilence(ctx, schemas.SaveSilenceParams{Organization: organization, Member: member}); err != nil {
 				return err
 			}
 		}
@@ -63,7 +63,7 @@ func (s *Services) Silences(ctx context.Context, viewer domain.Viewer, in models
 		if err != nil {
 			return nil, err
 		}
-		rows, err := s.store.Silences(ctx, schemas.SilencesParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+		rows, err := s.store.Silences(ctx, schemas.SilencesParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People()})
 		if err != nil {
 			return nil, fmt.Errorf("list silent members: %w", err)
 		}
@@ -73,14 +73,14 @@ func (s *Services) Silences(ctx context.Context, viewer domain.Viewer, in models
 		}
 		list := make([]models.Silence, 0, len(rows))
 		for _, row := range rows {
-			list = append(list, models.Silence{Email: row.Email, Name: row.Name, Unit: slugs(tree, row.Unit), Detected: row.Detected, Seen: row.Seen})
+			list = append(list, models.Silence{Member: row.Member, Email: row.Email, Name: row.Name, Unit: slugs(tree, row.Unit), Detected: row.Detected, Seen: row.Seen})
 		}
 		return list, nil
 	})
 }
 
 var silenceCatalog = catalog[models.Silence]{
-	key: func(s models.Silence) string { return s.Email },
+	key: func(s models.Silence) string { return s.Member },
 	sorts: map[string]func(models.Silence) any{
 		"name":        func(s models.Silence) any { return s.Name },
 		"seen_at":     func(s models.Silence) any { return s.Seen },

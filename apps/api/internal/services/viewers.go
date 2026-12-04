@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/models"
+	"github.com/mspbots/tandem/apps/api/internal/repositories"
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
@@ -21,18 +21,18 @@ func (s *Services) Validate(ctx context.Context, viewer domain.Viewer) error {
 	switch {
 	case s.now().Sub(viewer.Started) > domain.SessionLifetime,
 		!viewer.Admin && viewer.Email == "",
-		viewer.Admin && (viewer.Organization == "") != (viewer.Email == ""),
+		(viewer.Organization == "") != (viewer.Member == ""),
 		viewer.Confined && viewer.Organization == "":
 		return domain.ErrInvalid
 	case viewer.Admin || viewer.Organization == "":
 		return nil
 	}
-	admitted, err := s.store.Admitted(ctx, schemas.AdmittedParams{Organization: viewer.Organization, Email: viewer.Email})
+	email, err := s.store.Admitted(ctx, schemas.AdmittedParams{Organization: viewer.Organization, ID: viewer.Member})
+	if repositories.Missing(err) || err == nil && email != viewer.Email {
+		return domain.ErrInvalid
+	}
 	if err != nil {
 		return fmt.Errorf("check the session: %w", err)
-	}
-	if !admitted {
-		return domain.ErrInvalid
 	}
 	return nil
 }
@@ -41,6 +41,9 @@ func (s *Services) Me(ctx context.Context, viewer domain.Viewer) (models.Me, err
 	me := models.Me{Admin: viewer.Admin, Confined: viewer.Confined, Permissions: []models.Access{}}
 	if !viewer.Admin {
 		me.Email = optional(viewer.Email)
+	}
+	if viewer.Key != nil {
+		me.Key = new(s.Describe(*viewer.Key))
 	}
 	organizations, err := s.enterable(ctx, viewer)
 	if err != nil {
@@ -55,12 +58,14 @@ func (s *Services) Me(ctx context.Context, viewer domain.Viewer) (models.Me, err
 	if viewer.Organization == "" {
 		return me, nil
 	}
-	members, err := s.list(ctx, viewer.Organization, schemas.MembersParams{Whole: true, Email: &viewer.Email})
-	if err != nil {
-		return me, err
-	}
-	if len(members) > 0 {
-		me.Member = &members[0]
+	if viewer.Member != "" {
+		members, err := s.list(ctx, viewer.Organization, schemas.MembersParams{Whole: true, ID: &viewer.Member})
+		if err != nil {
+			return me, err
+		}
+		if len(members) > 0 {
+			me.Member = &members[0]
+		}
 	}
 	me.Permissions, err = s.held(ctx, viewer)
 	return me, err
@@ -75,18 +80,24 @@ func (s *Services) Switch(ctx context.Context, viewer domain.Viewer, in models.S
 	case viewer.Admin && in.Member == "":
 		return viewer, domain.Invalid("The administrator enters an organization by impersonating one of its active members: give member")
 	}
-	organizations, err := s.enterable(ctx, viewer)
-	if err != nil {
-		return viewer, err
-	}
-	if !slices.ContainsFunc(organizations, func(item models.Organization) bool { return item.ID == in.Organization }) {
-		return viewer, domain.Forbidden("You cannot enter this organization")
-	}
 	if !viewer.Admin {
-		viewer.Organization = in.Organization
+		rows, err := s.store.Admissions(ctx, viewer.Email)
+		if err != nil {
+			return viewer, fmt.Errorf("list the organizations of %s: %w", viewer.Email, err)
+		}
+		index := slices.IndexFunc(rows, func(row schemas.AdmissionsRow) bool { return row.ID == in.Organization })
+		if index < 0 {
+			return viewer, domain.Forbidden("You cannot enter this organization")
+		}
+		viewer.Organization, viewer.Member = in.Organization, rows[index].Member
 		return viewer, nil
 	}
-	member, err := s.member(ctx, in.Organization, strings.ToLower(strings.TrimSpace(in.Member)))
+	if _, err := s.store.Organization(ctx, in.Organization); repositories.Missing(err) {
+		return viewer, domain.Forbidden("You cannot enter this organization")
+	} else if err != nil {
+		return viewer, fmt.Errorf("find the organization: %w", err)
+	}
+	member, err := s.member(ctx, in.Organization, in.Member)
 	if err != nil {
 		return viewer, err
 	}
@@ -94,11 +105,11 @@ func (s *Services) Switch(ctx context.Context, viewer domain.Viewer, in models.S
 		return viewer, domain.Reason{Kind: domain.ErrInactive, Message: "Only active members can be impersonated"}
 	}
 	previous := viewer
-	viewer.Organization, viewer.Email = in.Organization, member.Member.Email
-	entries := []audit{{organization: viewer.Organization, actor: viewer, action: started, kind: "member", target: viewer.Email}}
+	viewer.Organization, viewer.Member = in.Organization, member.Member.ID
+	entries := []audit{{organization: viewer.Organization, actor: viewer, action: started, kind: "member", target: viewer.Member}}
 	switch {
 	case previous.Impersonating() && previous.Organization == viewer.Organization:
-		entries[0].action, entries[0].details = switched, map[string]string{"previous": previous.Email}
+		entries[0].action, entries[0].details = switched, map[string]string{"previous": previous.Member}
 	case previous.Impersonating():
 		entries = append([]audit{stopping(previous)}, entries...)
 	}
@@ -117,11 +128,7 @@ func (s *Services) Leave(ctx context.Context, viewer domain.Viewer) (domain.View
 		return viewer, domain.Forbidden("This session is confined to its organization")
 	}
 	left := viewer
-	viewer.Organization = ""
-	if !viewer.Admin {
-		return viewer, nil
-	}
-	viewer.Email = ""
+	viewer.Organization, viewer.Member = "", ""
 	if !left.Impersonating() {
 		return viewer, nil
 	}
@@ -129,7 +136,7 @@ func (s *Services) Leave(ctx context.Context, viewer domain.Viewer) (domain.View
 }
 
 func stopping(viewer domain.Viewer) audit {
-	return audit{organization: viewer.Organization, actor: viewer, action: stopped, kind: "member", target: viewer.Email}
+	return audit{organization: viewer.Organization, actor: viewer, action: stopped, kind: "member", target: viewer.Member}
 }
 
 func (s *Services) enterable(ctx context.Context, viewer domain.Viewer) ([]models.Organization, error) {
@@ -144,13 +151,20 @@ func (s *Services) enterable(ctx context.Context, viewer domain.Viewer) ([]model
 		}
 		return organizations, nil
 	}
+	if viewer.Key != nil {
+		row, err := s.store.Organization(ctx, viewer.Organization)
+		if err != nil {
+			return nil, fmt.Errorf("find the organization of the key: %w", err)
+		}
+		return append(organizations, company(row)), nil
+	}
 	rows, err := s.store.Admissions(ctx, viewer.Email)
 	if err != nil {
 		return nil, fmt.Errorf("list the organizations of %s: %w", viewer.Email, err)
 	}
 	for _, row := range rows {
 		if !viewer.Confined || row.ID == viewer.Organization {
-			organizations = append(organizations, company(row))
+			organizations = append(organizations, models.Organization{ID: row.ID, Name: row.Name, ExternalID: row.ExternalID, Active: row.Active})
 		}
 	}
 	return organizations, nil
@@ -158,6 +172,9 @@ func (s *Services) enterable(ctx context.Context, viewer domain.Viewer) ([]model
 
 func (s *Services) held(ctx context.Context, viewer domain.Viewer) ([]models.Access, error) {
 	entitlements, err := s.entitlements(ctx, viewer)
+	if viewer.Key != nil && viewer.Member != "" {
+		entitlements, err = s.entitle(ctx, viewer.Organization, viewer.Member)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +186,7 @@ func (s *Services) held(ctx context.Context, viewer domain.Viewer) ([]models.Acc
 	for _, permission := range domain.Catalog.Permissions {
 		scopes := []string{}
 		for _, g := range entitlements {
-			if !slices.Contains(g.Permissions, permission.Name) {
+			if !slices.Contains(g.Permissions, permission.Name) || viewer.Key != nil && !viewer.Key.Uses(permission.Name, g.Scope) {
 				continue
 			}
 			if g.Coverage.Whole {

@@ -1,6 +1,7 @@
 package models
 
 type ScimUser struct {
+	ID         string
 	Email      string
 	Name       *string
 	ExternalID Nullable[string]

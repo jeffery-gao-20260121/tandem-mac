@@ -3,7 +3,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-PROJECTS = Path.home() / ".claude" / "projects"
+from tandem import config
+
+PROJECTS = config.CLAUDE / "projects"
 
 
 def files() -> list[Path]:

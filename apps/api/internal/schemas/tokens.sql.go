@@ -12,12 +12,12 @@ import (
 )
 
 const createToken = `-- name: CreateToken :one
-insert into tokens (organization, email, hash, hint) values ($1, $2, $3, $4) returning id
+insert into tokens (organization, member, hash, hint) values ($1, $2, $3, $4) returning id
 `
 
 type CreateTokenParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 	Hash         []byte `db:"hash"`
 	Hint         string `db:"hint"`
 }
@@ -25,7 +25,7 @@ type CreateTokenParams struct {
 func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (string, error) {
 	row := q.db.QueryRow(ctx, createToken,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Hash,
 		arg.Hint,
 	)
@@ -35,9 +35,9 @@ func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (strin
 }
 
 const holder = `-- name: Holder :one
-select t.id, t.organization, t.email, u.path
+select t.id, t.organization, t.member, m.email, u.path
 from tokens t
-join members m on m.organization = t.organization and m.email = t.email
+join members m on m.id = t.member
 join organizations o on o.id = t.organization
 left join units u on u.id = m.unit
 where t.hash = $1 and t.revoked is null and m.status = 'active' and o.active
@@ -46,6 +46,7 @@ where t.hash = $1 and t.revoked is null and m.status = 'active' and o.active
 type HolderRow struct {
 	ID           string  `db:"id"`
 	Organization string  `db:"organization"`
+	Member       string  `db:"member"`
 	Email        string  `db:"email"`
 	Path         *string `db:"path"`
 }
@@ -56,6 +57,7 @@ func (q *Queries) Holder(ctx context.Context, hash []byte) (HolderRow, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Organization,
+		&i.Member,
 		&i.Email,
 		&i.Path,
 	)
@@ -77,15 +79,15 @@ func (q *Queries) PurgeTokens(ctx context.Context, before time.Time) (int64, err
 const reporting = `-- name: Reporting :many
 select width_bucket(t.started, $1::timestamptz[])::integer as bin,
     count(distinct t.token) as tokens,
-    count(distinct s.email) as users
+    count(distinct s.member) as users
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
-join members m on m.organization = s.organization and m.email = s.email
+join members m on m.id = s.member
 left join units u on u.id = m.unit
 where t.organization = $2::uuid and t.token is not null
     and t.started >= ($1::timestamptz[])[1]
     and t.started < ($1::timestamptz[])[cardinality($1::timestamptz[])]
-    and ($3::boolean or u.path <@ $4::text[]::ltree[] or s.email = any($5::text[]))
+    and ($3::boolean or u.path <@ $4::text[]::ltree[] or s.member = any($5::uuid[]))
 group by bin
 order by bin
 `
@@ -95,7 +97,7 @@ type ReportingParams struct {
 	Organization string      `db:"organization"`
 	Whole        bool        `db:"whole"`
 	Paths        []string    `db:"paths"`
-	Emails       []string    `db:"emails"`
+	Members      []string    `db:"members"`
 }
 
 type ReportingRow struct {
@@ -110,7 +112,7 @@ func (q *Queries) Reporting(ctx context.Context, arg ReportingParams) ([]Reporti
 		arg.Organization,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 	)
 	if err != nil {
 		return nil, err
@@ -144,17 +146,17 @@ func (q *Queries) RevokeToken(ctx context.Context, id string) (int64, error) {
 
 const revokeTokens = `-- name: RevokeTokens :many
 update tokens set revoked = now()
-where organization = $1 and email = $2 and revoked is null
+where organization = $1 and member = $2 and revoked is null
 returning hash
 `
 
 type RevokeTokensParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) RevokeTokens(ctx context.Context, arg RevokeTokensParams) ([][]byte, error) {
-	rows, err := q.db.Query(ctx, revokeTokens, arg.Organization, arg.Email)
+	rows, err := q.db.Query(ctx, revokeTokens, arg.Organization, arg.Member)
 	if err != nil {
 		return nil, err
 	}
@@ -174,28 +176,29 @@ func (q *Queries) RevokeTokens(ctx context.Context, arg RevokeTokensParams) ([][
 }
 
 const tokens = `-- name: Tokens :many
-select t.id, t.email, m.name, m.unit, u.path, t.hint, t.created, t.seen, t.ip, t.plugin, t.client, t.revoked, t.hash
+select t.id, t.member, m.email, m.name, m.unit, u.path, t.hint, t.created, t.seen, t.ip, t.plugin, t.client, t.revoked, t.hash
 from tokens t
-join members m on m.organization = t.organization and m.email = t.email
+join members m on m.id = t.member
 left join units u on u.id = m.unit
 where t.organization = $1::uuid
     and ($2::uuid is null or t.id = $2::uuid)
-    and ($3::text is null or t.email = $3::text)
-    and ($4::boolean or u.path <@ $5::text[]::ltree[] or t.email = any($6::text[]))
+    and ($3::uuid is null or t.member = $3::uuid)
+    and ($4::boolean or u.path <@ $5::text[]::ltree[] or t.member = any($6::uuid[]))
 order by t.revoked is not null, m.name, t.created desc
 `
 
 type TokensParams struct {
 	Organization string   `db:"organization"`
 	ID           *string  `db:"id"`
-	Email        *string  `db:"email"`
+	Member       *string  `db:"member"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 }
 
 type TokensRow struct {
 	ID      string      `db:"id"`
+	Member  string      `db:"member"`
 	Email   string      `db:"email"`
 	Name    string      `db:"name"`
 	Unit    *int64      `db:"unit"`
@@ -214,10 +217,10 @@ func (q *Queries) Tokens(ctx context.Context, arg TokensParams) ([]TokensRow, er
 	rows, err := q.db.Query(ctx, tokens,
 		arg.Organization,
 		arg.ID,
-		arg.Email,
+		arg.Member,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 	)
 	if err != nil {
 		return nil, err
@@ -228,6 +231,7 @@ func (q *Queries) Tokens(ctx context.Context, arg TokensParams) ([]TokensRow, er
 		var i TokensRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Member,
 			&i.Email,
 			&i.Name,
 			&i.Unit,

@@ -43,14 +43,14 @@ from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
 left join projects p on p.organization = t.organization and p.id = t.project
 left join units u on u.id = p.unit
-where t.organization = sqlc.arg(organization)::uuid and s.email = sqlc.arg(email)::text
+where t.organization = sqlc.arg(organization)::uuid and s.member = sqlc.arg(member)::uuid
     and (sqlc.narg(session)::text is null or t.session = sqlc.narg(session)::text)
     and t.started >= sqlc.arg(since)::timestamptz;
 
 -- name: DeleteTurns :execrows
 delete from turns t
 using sessions s
-where s.organization = $1 and s.email = $2 and t.organization = s.organization and t.session = s.id;
+where s.organization = $1 and s.member = $2 and t.organization = s.organization and t.session = s.id;
 
 -- name: PurgeTurns :execrows
 delete from turns where started < sqlc.arg(before)::timestamptz;

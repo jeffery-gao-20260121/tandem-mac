@@ -4,7 +4,8 @@ import "time"
 
 type Token struct {
 	ID      string     `json:"id" format:"uuid" doc:"Token ID"`
-	Email   string     `json:"email" doc:"Email of the member the token belongs to"`
+	Member  string     `json:"member" format:"uuid" doc:"Member ID the token belongs to"`
+	Email   string     `json:"email" doc:"Email of the member"`
 	Name    string     `json:"name" doc:"Name of the member"`
 	Unit    *string    `json:"unit" nullable:"true" doc:"Slug path of the member's unit, null when unassigned"`
 	Hint    string     `json:"hint" doc:"Last 4 characters of the token"`

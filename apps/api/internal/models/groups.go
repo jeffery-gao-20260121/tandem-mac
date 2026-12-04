@@ -11,6 +11,7 @@ type Group struct {
 }
 
 type Membership struct {
+	Member string `json:"member" format:"uuid" doc:"Member ID"`
 	Email  string `json:"email" doc:"Email of the member"`
 	Name   string `json:"name" doc:"Name of the member"`
 	Source string `json:"source" enum:"manual,synced" doc:"Who added the member: the website or SCIM"`

@@ -2,6 +2,8 @@ package domain
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -13,7 +15,11 @@ type Registry struct {
 	Labels      []Label
 	Sources     []Source
 	Members     Members
+	Issuers     map[string]string
+	Own         []string
 }
+
+type Roles map[string][]string
 
 type Permission struct {
 	Name       string
@@ -53,11 +59,11 @@ type Members struct {
 }
 
 type Effects interface {
-	RevokeTokens(ctx context.Context, organization, email string) error
+	RevokeTokens(ctx context.Context, organization, member string) error
 }
 
 type Subject interface {
-	Email() string
+	Member() string
 	Unit() (string, error)
 	Reports() ([]string, error)
 }
@@ -70,8 +76,10 @@ type Object struct {
 var Catalog = merge(iam, tandem)
 
 func merge(registries ...Registry) Registry {
-	var all Registry
+	all := Registry{Issuers: map[string]string{}}
 	for _, r := range registries {
+		maps.Copy(all.Issuers, r.Issuers)
+		all.Own = append(all.Own, r.Own...)
 		all.Permissions = append(all.Permissions, r.Permissions...)
 		all.Roles = append(all.Roles, r.Roles...)
 		all.Scopes = append(all.Scopes, r.Scopes...)
@@ -164,6 +172,18 @@ func (r Registry) Effective(permissions []string, scope, principal string) []str
 		}
 	}
 	return effective
+}
+
+func (r Roles) Expand(role, scope, principal string) ([]string, error) {
+	permissions, known := r[role]
+	if !known {
+		return nil, Invalid(fmt.Sprintf("Role %s does not exist or cannot be bound", role))
+	}
+	effective := Catalog.Effective(permissions, scope, principal)
+	if len(effective) == 0 {
+		return nil, Invalid(fmt.Sprintf("No permission of %s can be bound on %s to a %s", role, scope, principal))
+	}
+	return effective, nil
 }
 
 func (s Source) Owned(field string) bool {

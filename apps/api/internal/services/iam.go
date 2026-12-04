@@ -14,7 +14,7 @@ type subject struct {
 	ctx          context.Context
 	store        Store
 	organization string
-	email        string
+	id           string
 	unit         *string
 	reports      []string
 	traced       bool
@@ -25,15 +25,15 @@ type entitlement struct {
 	project string
 }
 
-func (x *subject) Email() string {
-	return x.email
+func (x *subject) Member() string {
+	return x.id
 }
 
 func (x *subject) Unit() (string, error) {
 	if x.unit == nil {
-		row, err := x.store.Member(x.ctx, schemas.MemberParams{Organization: x.organization, Email: x.email})
+		row, err := x.store.Member(x.ctx, schemas.MemberParams{Organization: x.organization, ID: &x.id})
 		if err != nil {
-			return "", fmt.Errorf("find the unit of %s: %w", x.email, err)
+			return "", fmt.Errorf("find the unit of %s: %w", x.id, err)
 		}
 		x.unit = new(plain(row.Path))
 	}
@@ -42,11 +42,11 @@ func (x *subject) Unit() (string, error) {
 
 func (x *subject) Reports() ([]string, error) {
 	if !x.traced {
-		emails, err := x.store.Reports(x.ctx, schemas.ReportsParams{Organization: x.organization, Email: x.email})
+		members, err := x.store.Reports(x.ctx, schemas.ReportsParams{Organization: x.organization, Member: x.id})
 		if err != nil {
-			return nil, fmt.Errorf("trace the reporting line of %s: %w", x.email, err)
+			return nil, fmt.Errorf("trace the reporting line of %s: %w", x.id, err)
 		}
-		x.reports, x.traced = emails, true
+		x.reports, x.traced = members, true
 	}
 	return x.reports, nil
 }
@@ -92,7 +92,7 @@ func cover(entitlements []entitlement, permission string) domain.Coverage {
 }
 
 func system(actor domain.Actor, permission string) error {
-	switch actor := actor.(type) {
+	switch actor := unwrap(actor).(type) {
 	case domain.System:
 		return nil
 	case domain.Viewer:
@@ -107,22 +107,29 @@ func system(actor domain.Actor, permission string) error {
 	return domain.Denial{Permission: permission}
 }
 
+func unwrap(actor domain.Actor) domain.Actor {
+	if viewer, ok := actor.(domain.Viewer); ok && viewer.Key != nil {
+		return *viewer.Key
+	}
+	return actor
+}
+
 func (s *Services) entitlements(ctx context.Context, actor domain.Actor) ([]entitlement, error) {
-	switch actor := actor.(type) {
+	switch actor := unwrap(actor).(type) {
 	case domain.Viewer:
 		if err := admitted(actor); err != nil {
 			return nil, err
 		}
-		return s.entitle(ctx, actor.Organization, actor.Email)
+		return s.entitle(ctx, actor.Organization, actor.Member)
 	case domain.Key:
 		switch actor.Level {
 		case domain.LevelOrganization:
 			whole := domain.Entitlement{Permissions: actor.Permissions, Scope: domain.Scope{Type: domain.ScopeOrganization}, Coverage: domain.Coverage{Whole: true}}
 			return []entitlement{{Entitlement: whole}}, nil
 		case domain.LevelUser:
-			entitlements, err := s.entitle(ctx, actor.Organization, actor.Email)
+			entitlements, err := s.entitle(ctx, actor.Organization, actor.Member)
 			for i := range entitlements {
-				entitlements[i].Permissions = slices.DeleteFunc(entitlements[i].Permissions, func(p string) bool { return !actor.Holds(p) })
+				entitlements[i].Permissions = actor.Narrow(entitlements[i].Permissions)
 			}
 			return entitlements, err
 		}
@@ -130,19 +137,19 @@ func (s *Services) entitlements(ctx context.Context, actor domain.Actor) ([]enti
 	return nil, nil
 }
 
-func (s *Services) entitle(ctx context.Context, organization, email string) ([]entitlement, error) {
-	rows, err := s.store.Entitlements(ctx, schemas.EntitlementsParams{Organization: organization, Email: email})
+func (s *Services) entitle(ctx context.Context, organization, member string) ([]entitlement, error) {
+	rows, err := s.store.Entitlements(ctx, schemas.EntitlementsParams{Organization: organization, Member: member})
 	if err != nil {
-		return nil, fmt.Errorf("list the bindings of %s: %w", email, err)
+		return nil, fmt.Errorf("list the bindings of %s: %w", member, err)
 	}
-	who := &subject{ctx: ctx, store: s.store, organization: organization, email: email}
+	who := &subject{ctx: ctx, store: s.store, organization: organization, id: member}
 	var entitlements []entitlement
 	for _, role := range domain.Catalog.Roles {
 		if role.Implicit {
 			self := domain.Entitlement{
 				Permissions: domain.Catalog.Effective(role.Permissions, domain.ScopeSelf, domain.PrincipalUser),
 				Scope:       domain.Scope{Type: domain.ScopeSelf},
-				Coverage:    domain.Coverage{Members: []string{email}},
+				Coverage:    domain.Coverage{Members: []string{member}},
 			}
 			entitlements = append(entitlements, entitlement{Entitlement: self})
 		}
@@ -186,13 +193,13 @@ func (s *Services) tree(ctx context.Context, organization string) (domain.Tree, 
 	return domain.NewTree(units), nil
 }
 
-func (s *Services) member(ctx context.Context, organization, email string) (schemas.MemberRow, error) {
-	row, err := s.store.Member(ctx, schemas.MemberParams{Organization: organization, Email: email})
+func (s *Services) member(ctx context.Context, organization, id string) (schemas.MemberRow, error) {
+	row, err := s.store.Member(ctx, schemas.MemberParams{Organization: organization, ID: &id})
 	if repositories.Missing(err) {
 		return row, domain.Missing("The member is not in this organization")
 	}
 	if err != nil {
-		return row, fmt.Errorf("find %s: %w", email, err)
+		return row, fmt.Errorf("find the member %s: %w", id, err)
 	}
 	return row, nil
 }
@@ -209,7 +216,7 @@ func (s *Services) project(ctx context.Context, organization, slug string) (sche
 }
 
 func memberTarget(row schemas.MemberRow) domain.Target {
-	return domain.MemberTarget(row.Member.Email, row.Path)
+	return domain.MemberTarget(row.Member.ID, row.Path)
 }
 
 func projectTarget(row schemas.ProjectRow) domain.Target {

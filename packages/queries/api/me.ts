@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -74,7 +75,7 @@ export const getGetMeUrl = () => {
 }
 
 /**
- * @summary The signed-in person (admin is true for the administrator), the organizations the session can enter, the member the session acts as in the current organization (the member themselves, or the member the administrator impersonates) and that member's permissions there
+ * @summary The signed-in person (admin is true for the administrator), the organizations the session can enter, the member the session acts as in the current organization (the member themselves, the member the administrator impersonates, or the member of a user key) and the permissions in effect there; key describes the API key of the request
  */
 export const getMe = async ( options?: RequestInit): Promise<Me> => {
 
@@ -137,7 +138,7 @@ export type GetMeQueryResult = NonNullable<Awaited<ReturnType<typeof getMe>>>
 export type GetMeQueryError = globalThis.Error & { info?: Failure; status?: number }
 
 
-/** @summary The signed-in person (admin is true for the administrator), the organizations the session can enter, the member the session acts as in the current organization (the member themselves, or the member the administrator impersonates) and that member's permissions there */
+/** @summary The signed-in person (admin is true for the administrator), the organizations the session can enter, the member the session acts as in the current organization (the member themselves, the member the administrator impersonates, or the member of a user key) and the permissions in effect there; key describes the API key of the request */
 export function useGetMe<TData = Awaited<ReturnType<typeof getMe>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMe>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient

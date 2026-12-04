@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -14,8 +15,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  Code,
+  Decision,
+  Device,
   Failure,
+  GetDeviceParams,
   GetTokenReportingParams,
   ListAdminTokensParams,
   ListMyTokensParams,
@@ -50,6 +53,26 @@ import type {
 
 
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 export const getListAdminTokensUrl = (params?: ListAdminTokensParams,) => {
@@ -348,23 +371,30 @@ export const useRevokeAdminToken = <TError = globalThis.Error & { info?: Failure
       > => {
       return useMutation(getRevokeAdminTokenMutationOptions(options), queryClient);
     }
-    export const getCreateInstallCodeUrl = () => {
+    export const getGetDeviceUrl = (params: GetDeviceParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/me/install-code`
+  return stringifiedParams.length > 0 ? `/api/me/device?${stringifiedParams}` : `/api/me/device`
 }
 
 /**
- * @summary Create an install code for /tandem-login (tandem.tokens.write on self): single use, valid for 10 minutes; the token it gives belongs to the current organization
+ * @summary The pending device authorization of a user code: the client asking for a personal token and when (tandem.tokens.write on self)
  */
-export const createInstallCode = async ( options?: RequestInit): Promise<Code> => {
+export const getDevice = async (params: GetDeviceParams, options?: RequestInit): Promise<Device> => {
 
-  const res = await fetch(getCreateInstallCodeUrl(),
+  const res = await fetch(getGetDeviceUrl(params),
   {
     ...options,
-    method: 'POST'
+    method: 'GET'
 
 
   }
@@ -374,7 +404,7 @@ export const createInstallCode = async ( options?: RequestInit): Promise<Code> =
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
-    const err: globalThis.Error & {info?: Code, status?: number} = new globalThis.Error();
+    const err: globalThis.Error & {info?: Device, status?: number} = new globalThis.Error();
     err.status = res.status;
     try {
       err.info = body ? JSON.parse(body) : {};
@@ -383,7 +413,7 @@ export const createInstallCode = async ( options?: RequestInit): Promise<Code> =
     }
     throw err;
   }
-  const data: Code = body ? JSON.parse(body) : {}
+  const data: Device = body ? JSON.parse(body) : {}
   return data
 }
 
@@ -391,13 +421,105 @@ export const createInstallCode = async ( options?: RequestInit): Promise<Code> =
 
 
 
-export const getCreateInstallCodeMutationKey = () => ['createInstallCode'] as const;
+export const getGetDeviceQueryKey = (params?: MaybeRefOrGetter<GetDeviceParams>,) => {
+    return [
+    'api','me','device', ...(params ? [params] : [])
+    ] as const;
+    }
 
-export const getCreateInstallCodeMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInstallCode>>, TError,void, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof createInstallCode>>, TError,void, TContext> => {
 
-const mutationKey = getCreateInstallCodeMutationKey();
+export const getGetDeviceQueryOptions = <TData = Awaited<ReturnType<typeof getDevice>>, TError = globalThis.Error & { info?: Failure; status?: number }>(params: MaybeRefOrGetter<GetDeviceParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevice>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  getGetDeviceQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDevice>>> = ({ signal }) => getDevice(toValue(params), { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDevice>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDeviceQueryResult = NonNullable<Awaited<ReturnType<typeof getDevice>>>
+export type GetDeviceQueryError = globalThis.Error & { info?: Failure; status?: number }
+
+
+/** @summary The pending device authorization of a user code: the client asking for a personal token and when (tandem.tokens.write on self) */
+export function useGetDevice<TData = Awaited<ReturnType<typeof getDevice>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
+ params: MaybeRefOrGetter<GetDeviceParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDevice>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDeviceQueryOptions(params,options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof getDevice>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+export const getDecideDeviceUrl = () => {
+
+
+
+
+  return `/api/me/device`
+}
+
+/**
+ * @summary Approve or deny the device authorization of a user code (tandem.tokens.write on self); approving issues the client a personal token of my current organization and member, audited as tandem.tokens.create
+ */
+export const decideDevice = async (decision: Decision, options?: RequestInit): Promise<void> => {
+
+  const res = await fetch(getDecideDeviceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(decision)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: void = body ? JSON.parse(body) : undefined
+  return data
+}
+
+
+
+
+
+export const getDecideDeviceMutationKey = () => ['decideDevice'] as const;
+
+export const getDecideDeviceMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideDevice>>, TError,DecideDeviceMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof decideDevice>>, TError,DecideDeviceMutationVariables, TContext> => {
+
+const mutationKey = getDecideDeviceMutationKey();
 const {mutation: mutationOptions, fetch: fetchOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -407,10 +529,10 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createInstallCode>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideDevice>>, DecideDeviceMutationVariables> = (props) => {
+          const {data} = props ?? {};
 
-
-          return  createInstallCode(fetchOptions)
+          return  decideDevice(data,fetchOptions)
         }
 
 
@@ -420,21 +542,21 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type CreateInstallCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createInstallCode>>>
+    export type DecideDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof decideDevice>>>
+    export type DecideDeviceMutationBody = Decision
+    export type DecideDeviceMutationError = globalThis.Error & { info?: Failure; status?: number }
+    export type DecideDeviceMutationVariables = {data: Decision}
 
-    export type CreateInstallCodeMutationError = globalThis.Error & { info?: Failure; status?: number }
-
-
-    /** @summary Create an install code for /tandem-login (tandem.tokens.write on self): single use, valid for 10 minutes; the token it gives belongs to the current organization */
-export const useCreateInstallCode = <TError = globalThis.Error & { info?: Failure; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInstallCode>>, TError,void, TContext>, fetch?: RequestInit}
+    /** @summary Approve or deny the device authorization of a user code (tandem.tokens.write on self); approving issues the client a personal token of my current organization and member, audited as tandem.tokens.create */
+export const useDecideDevice = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideDevice>>, TError,DecideDeviceMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationReturnType<
-        Awaited<ReturnType<typeof createInstallCode>>,
+        Awaited<ReturnType<typeof decideDevice>>,
         TError,
-        void,
+        DecideDeviceMutationVariables,
         TContext
       > => {
-      return useMutation(getCreateInstallCodeMutationOptions(options), queryClient);
+      return useMutation(getDecideDeviceMutationOptions(options), queryClient);
     }
     export const getListMyTokensUrl = (params?: ListMyTokensParams,) => {
   const normalizedParams = new URLSearchParams();

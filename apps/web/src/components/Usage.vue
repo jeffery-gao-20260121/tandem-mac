@@ -16,15 +16,15 @@ import { useI18n } from 'vue-i18n'
 import { useFigures, useHours, useModels } from '../composables'
 import Sessions from './Sessions.vue'
 
-const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; email?: string; scope?: string }>(), { email: undefined, scope: undefined })
+const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; member?: string; scope?: string }>(), { member: undefined, scope: undefined })
 
 const { t, d } = useI18n()
 const formats = useFormats()
 
 const options = { query: { placeholderData: keepPreviousData } }
-const { data: report, error, isPlaceholderData } = props.email === undefined
+const { data: report, error, isPlaceholderData } = props.member === undefined
   ? useGetMyReport(() => ({ range: props.range }), options)
-  : useGetOrgMemberReport(() => encodeURIComponent(props.email ?? ''), () => ({ scope: props.scope, range: props.range }), options)
+  : useGetOrgMemberReport(() => props.member ?? '', () => ({ scope: props.scope, range: props.range }), options)
 
 const { tiles, figure, labels, titles, partial, label, change, trend, alternate } = useFigures(report)
 const { mix, costs } = useModels(() => report.value?.models)
@@ -172,9 +172,9 @@ const columns = column.columns([
         <ChartNoAxesColumn />
       </EmptyMedia>
       <EmptyTitle>{{ t('report.empty') }}</EmptyTitle>
-      <EmptyDescription>{{ t(email === undefined ? 'report.start' : 'report.absent') }}</EmptyDescription>
+      <EmptyDescription>{{ t(member === undefined ? 'report.start' : 'report.absent') }}</EmptyDescription>
     </EmptyHeader>
-    <EmptyContent v-if="email === undefined">
+    <EmptyContent v-if="member === undefined">
       <Button size="sm" as-child>
         <Link to="/me/plugin">
           <Plug />
@@ -281,6 +281,6 @@ const columns = column.columns([
       </template>
     </Panel>
 
-    <Sessions :range="range" :email="email" :scope="scope" />
+    <Sessions :range="range" :member="member" :scope="scope" />
   </div>
 </template>

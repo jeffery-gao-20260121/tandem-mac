@@ -3,8 +3,8 @@ import type { Member } from '@tandem/models/api'
 import { Plus, X } from '@lucide/vue'
 import { Picker } from '@tandem/components'
 import { useAccess, useOptions } from '@tandem/composables'
-import { MemberInput } from '@tandem/models/api'
-import { useListMembers, useListUnits, useSaveMember } from '@tandem/queries/api'
+import { MemberInput, NewMember } from '@tandem/models/api'
+import { useCreateMember, useListMembers, useListUnits, useUpdateMember } from '@tandem/queries/api'
 import { Button } from '@tandem/shadcn/components/button'
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '@tandem/shadcn/components/dialog'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@tandem/shadcn/components/field'
@@ -25,14 +25,16 @@ const allows = useAccess()
 
 const { data: units } = useListUnits({ query: { enabled: computed(() => allows({ permission: 'iam.units.read' })) } })
 const { data: members } = useListMembers(() => ({ status: ['active' as const], limit: 200 }), { query: { enabled: computed(() => allows({ permission: 'iam.members.read' })) } })
-const { mutate, isPending } = useSaveMember()
+const { mutate: create, isPending: creating } = useCreateMember()
+const { mutate: update, isPending: updating } = useUpdateMember()
+const isPending = computed(() => creating.value || updating.value)
 
-const address = MemberInput.shape.manager.unwrap()
+const address = NewMember.shape.email
 const accounts = useOptions('account', MemberInput.shape.account.unwrap().options)
 const places = computed(() => [{ value: '', label: t('ui.unassigned') }, ...(units.value ? branches(units.value) : props.member?.unit ? [{ value: props.member.unit, label: props.member.unit }] : [])])
 const managers = computed(() => [
   { value: '', label: t('members.nobody') },
-  ...(members.value?.items ?? []).filter((item) => item.email !== props.member?.email).map((item) => ({ value: item.email, label: item.name, detail: item.email })),
+  ...(members.value?.items ?? []).filter((item) => item.id !== props.member?.id).map((item) => ({ value: item.id, label: item.name, detail: item.email })),
 ])
 const timezones = computed(() => [{ value: '', label: t('members.zone') }, ...zones()])
 const synced = computed(() => props.member?.source === 'synced')
@@ -60,7 +62,9 @@ const form = useForm({
       status: value.active ? 'active' : 'inactive',
       attributes: Object.fromEntries(value.attributes.filter((item) => item.key.trim()).map((item) => [item.key.trim(), item.value])),
     }
-    mutate({ email: encodeURIComponent(value.email), data }, { onSuccess: () => (open.value = false) })
+    const done = { onSuccess: () => (open.value = false) }
+    if (props.member) update({ member: props.member.id, data }, done)
+    else create({ data: { ...data, email: value.email } }, done)
   },
 })
 

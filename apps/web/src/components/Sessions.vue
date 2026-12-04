@@ -16,13 +16,13 @@ import { Button } from '@tandem/shadcn/components/button'
 import { computed, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; email?: string; scope?: string }>(), { email: undefined, scope: undefined })
+const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; member?: string; scope?: string }>(), { member: undefined, scope: undefined })
 
 const { t, d } = useI18n()
 const formats = useFormats()
 
-const member = () => encodeURIComponent(props.email ?? '')
-const list = props.email === undefined
+const member = () => props.member ?? ''
+const list = props.member === undefined
   ? useCollection({ fetch: listMySessions, key: getListMySessionsQueryKey, url: getListMySessionsUrl, params: () => ({ range: props.range }) })
   : useCollection({
       fetch: (params: ListOrgMemberSessionsParams | undefined, init?: RequestInit) => listOrgMemberSessions(member(), params, init),

@@ -1,7 +1,7 @@
 ---
 name: tandem-weekly
 description: Write this week's AI work report from the local Claude Code transcripts and, if the user agrees, share it with their manager. Use when the user says "weekly report", "what did I do with AI this week" or "tandem weekly".
-allowed-tools: Bash(uv run:*)
+allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 ---
 
 # Weekly AI report

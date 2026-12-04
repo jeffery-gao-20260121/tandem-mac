@@ -12,7 +12,7 @@ import { useCrumb } from '../../-components'
 import { Range, Usage } from '../../../../components'
 import { useIdentity, useImpersonation, useNames } from '../../../../composables'
 
-const route = getRouteApi('/_shell/org/members/$email')
+const route = getRouteApi('/_shell/org/members/$member')
 const search = route.useSearch()
 const params = route.useParams()
 const navigate = route.useNavigate()
@@ -22,18 +22,18 @@ const { trail, scope } = useNames()
 const { me } = useIdentity()
 const { impersonate } = useImpersonation()
 
-const { data } = useListOrgMembers(() => ({ scope: search.value.scope || undefined, range: search.value.range, q: params.value.email, limit: 10 }))
-const { data: report } = useGetOrgMemberReport(() => encodeURIComponent(params.value.email), () => ({ scope: search.value.scope || undefined, range: search.value.range }))
+const { data } = useListOrgMembers(() => ({ scope: search.value.scope || undefined, range: search.value.range, limit: 1 }))
+const { data: report } = useGetOrgMemberReport(() => params.value.member, () => ({ scope: search.value.scope || undefined, range: search.value.range }))
 
-const member = computed(() => data.value?.items.find((item) => item.email === params.value.email))
-const title = computed(() => member.value?.name ?? params.value.email)
+const member = computed(() => report.value?.member)
+const title = computed(() => member.value?.name ?? '')
 const current = computed(() => search.value.scope || data.value?.scope)
 
 useCrumb(title)
 </script>
 
 <template>
-  <Page :title="title" :description="member ? `${trail(member.unit)} · ${member.email}` : params.email">
+  <Page :title="title" :description="member ? `${trail(member.unit)} · ${member.email}` : ''">
     <template #actions>
       <Badge variant="gray" v-if="current">
         {{ t('person.within', { scope: scope(current) }) }}
@@ -52,7 +52,7 @@ useCrumb(title)
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem :disabled="params.email === me.member?.email" @select="impersonate({ organization: me.organization.id, member: params.email })">
+          <DropdownMenuItem :disabled="params.member === me.member?.id" @select="impersonate({ organization: me.organization.id, member: params.member })">
             <VenetianMask />
             {{ t('impersonation.view') }}
           </DropdownMenuItem>
@@ -64,6 +64,6 @@ useCrumb(title)
       <Range :model-value="search.range" :span="report?.range" @update:model-value="(range) => navigate({ search: (previous) => ({ ...previous, range }), replace: true })" />
     </template>
 
-    <Usage :key="params.email" :range="search.range" :email="params.email" :scope="search.scope || undefined" />
+    <Usage :key="params.member" :range="search.range" :member="params.member" :scope="search.scope || undefined" />
   </Page>
 </template>

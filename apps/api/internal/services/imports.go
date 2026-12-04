@@ -22,6 +22,8 @@ var columns = []string{"email", "name", "unit", "manager", "timezone", "account"
 type planned struct {
 	entry    schemas.SaveMemberParams
 	unit     string
+	manager  string
+	line     int
 	previous *schemas.Member
 }
 
@@ -38,6 +40,7 @@ type sheet struct {
 	units    index
 	timezone string
 	allowed  map[string]bool
+	emails   map[string]string
 }
 
 func (s *Services) PreviewImport(ctx context.Context, viewer domain.Viewer, in models.ImportInput) (models.Import, error) {
@@ -72,7 +75,9 @@ func (s *Services) Import(ctx context.Context, viewer domain.Viewer, in models.I
 		}
 		units := newIndex(tree)
 		counts := map[string]int{"unchanged": proposal.result.Unchanged, "units": len(proposal.result.Units)}
-		for _, row := range proposal.rows {
+		saved := map[string]string{}
+		for i := range proposal.rows {
+			row := &proposal.rows[i]
 			if row.unit != "" {
 				unit, err := s.ensure(ctx, q, viewer, units, row.unit)
 				if err != nil {
@@ -80,7 +85,17 @@ func (s *Services) Import(ctx context.Context, viewer domain.Viewer, in models.I
 				}
 				row.entry.Unit = &unit.ID
 			}
-			if err := s.save(ctx, q, e, change{actor: viewer, entry: row.entry, previous: row.previous, quiet: true}); err != nil {
+			if row.entry.ID, err = s.save(ctx, q, e, change{actor: viewer, entry: row.entry, previous: row.previous, quiet: true}); err != nil {
+				return err
+			}
+			saved[row.entry.Email] = row.entry.ID
+		}
+		for _, row := range proposal.rows {
+			if row.manager == "" || row.entry.Manager != nil {
+				continue
+			}
+			row.entry.Manager = new(saved[row.manager])
+			if _, err := q.SaveMember(ctx, row.entry); err != nil {
 				return err
 			}
 		}
@@ -93,7 +108,7 @@ func (s *Services) Import(ctx context.Context, viewer domain.Viewer, in models.I
 	if err != nil {
 		return models.Import{}, fmt.Errorf("import members: %w", err)
 	}
-	s.forget(e.revoked...)
+	s.evict(e)
 	return proposal.result, nil
 }
 
@@ -111,13 +126,14 @@ func (s *Services) draft(ctx context.Context, q schemas.Querier, viewer domain.V
 		proposal.result.Issues = append(proposal.result.Issues, models.Issue{Line: 1, Message: issue})
 		return proposal, nil
 	}
-	rows, err := q.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Emails: []string{}})
+	rows, err := q.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Members: []string{}})
 	if err != nil {
 		return proposal, err
 	}
 	current := make(map[string]schemas.MembersRow, len(rows))
+	emails := make(map[string]string, len(rows))
 	for _, row := range rows {
-		current[row.Member.Email] = row
+		current[row.Member.Email], emails[row.Member.ID] = row, row.Member.Email
 	}
 	tree, err := s.tree(ctx, viewer.Organization)
 	if err != nil {
@@ -127,7 +143,7 @@ func (s *Services) draft(ctx context.Context, q schemas.Querier, viewer domain.V
 	if err != nil {
 		return proposal, err
 	}
-	book := sheet{ctx: ctx, s: s, viewer: viewer, coverage: coverage, units: newIndex(tree), timezone: timezone, allowed: map[string]bool{}}
+	book := sheet{ctx: ctx, s: s, viewer: viewer, coverage: coverage, units: newIndex(tree), timezone: timezone, allowed: map[string]bool{}, emails: emails}
 	listed := map[string]bool{}
 	for {
 		values, err := reader.Read()
@@ -157,7 +173,7 @@ func (s *Services) draft(ctx context.Context, q schemas.Querier, viewer domain.V
 			proposal.result.Issues = append(proposal.result.Issues, models.Issue{Line: line, Message: message})
 			continue
 		}
-		listed[row.entry.Email] = true
+		listed[row.entry.Email], row.line = true, line
 		if row.unit != "" {
 			if _, absent := book.units.missing(row.unit); len(absent) > 0 {
 				segments := strings.Split(row.unit, "/")
@@ -171,31 +187,40 @@ func (s *Services) draft(ctx context.Context, q schemas.Querier, viewer domain.V
 				row.entry.Unit, row.unit = &unit.ID, ""
 			}
 		}
-		after := entryModel(row.entry, tree, row.unit)
+		after := book.entry(row.entry, tree, row.unit)
+		after.Manager = optional(row.manager)
 		switch {
 		case row.previous == nil:
 			proposal.result.Changes = append(proposal.result.Changes, models.Change{Action: "create", Line: line, After: after})
-		case row.unit == "" && unchanged(*row.previous, row.entry):
+		case row.unit == "" && (row.manager == "" || row.entry.Manager != nil) && unchanged(*row.previous, row.entry):
 			proposal.result.Unchanged++
 			continue
 		default:
-			before := entryModel(schemas.SaveMemberParams(*row.previous), tree, "")
+			before := book.entry(schemas.SaveMemberParams(*row.previous), tree, "")
 			proposal.result.Changes = append(proposal.result.Changes, models.Change{Action: "update", Line: line, Before: &before, After: after})
 		}
 		proposal.rows = append(proposal.rows, row)
+	}
+	for _, row := range proposal.rows {
+		switch {
+		case row.manager == row.entry.Email:
+			proposal.result.Issues = append(proposal.result.Issues, models.Issue{Line: row.line, Message: "A member cannot be their own manager"})
+		case row.manager != "" && row.entry.Manager == nil && !listed[row.manager]:
+			proposal.result.Issues = append(proposal.result.Issues, models.Issue{Line: row.line, Message: fmt.Sprintf("The manager %s is neither a member nor in the file", row.manager)})
+		}
 	}
 	if in.Mode != replaceMode {
 		return proposal, nil
 	}
 	for _, row := range rows {
 		member := row.Member
-		if listed[member.Email] || member.Status != schemas.StatusActive || member.Source != domain.SourceManual || !coverage.Covers(domain.MemberTarget(member.Email, row.Path)) {
+		if listed[member.Email] || member.Status != schemas.StatusActive || member.Source != domain.SourceManual || !coverage.Covers(domain.MemberTarget(member.ID, row.Path)) {
 			continue
 		}
 		entry := schemas.SaveMemberParams(member)
-		before := entryModel(entry, tree, "")
+		before := book.entry(entry, tree, "")
 		entry.Status = schemas.StatusInactive
-		proposal.result.Changes = append(proposal.result.Changes, models.Change{Action: "deactivate", Before: &before, After: entryModel(entry, tree, "")})
+		proposal.result.Changes = append(proposal.result.Changes, models.Change{Action: "deactivate", Before: &before, After: book.entry(entry, tree, "")})
 		proposal.rows = append(proposal.rows, planned{entry: entry, previous: &member})
 	}
 	return proposal, nil
@@ -209,7 +234,7 @@ func (b sheet) row(cell func(string) string, current map[string]schemas.MembersR
 	row := planned{entry: schemas.SaveMemberParams{Organization: b.viewer.Organization, Email: email, Source: domain.Catalog.Writes(domain.WriterWebsite).Name, Attributes: pack(map[string]string{})}}
 	var owner domain.Source
 	if existing, found := current[email]; found {
-		if !b.coverage.Covers(domain.MemberTarget(email, existing.Path)) {
+		if !b.coverage.Covers(domain.MemberTarget(existing.Member.ID, existing.Path)) {
 			return row, "The member is outside your iam.members.write scope"
 		}
 		member := existing.Member
@@ -239,9 +264,12 @@ func (b sheet) row(cell func(string) string, current map[string]schemas.MembersR
 	if message := b.place(row, tree); message != "" {
 		return row, message
 	}
-	row.entry.Manager = lower(new(cell("manager")))
-	if row.entry.Manager != nil && !domain.ValidEmail(*row.entry.Manager) {
+	row.manager, row.entry.Manager = strings.ToLower(cell("manager")), nil
+	if row.manager != "" && !domain.ValidEmail(row.manager) {
 		return row, fmt.Sprintf("%q is not an email address", cell("manager"))
+	}
+	if manager, found := current[row.manager]; found {
+		row.entry.Manager = &manager.Member.ID
 	}
 	row.entry.Timezone = cmp.Or(cell("timezone"), b.timezone)
 	if !domain.ValidTimezone(row.entry.Timezone) {
@@ -315,10 +343,14 @@ func unchanged(previous schemas.Member, entry schemas.SaveMemberParams) bool {
 		previous.Timezone == entry.Timezone && previous.Account == entry.Account && previous.Status == entry.Status
 }
 
-func entryModel(entry schemas.SaveMemberParams, tree domain.Tree, pending string) models.Entry {
+func (b sheet) entry(entry schemas.SaveMemberParams, tree domain.Tree, pending string) models.Entry {
 	unit := slugs(tree, entry.Unit)
 	if pending != "" {
 		unit = &pending
 	}
-	return models.Entry{Email: entry.Email, Name: entry.Name, Unit: unit, Manager: entry.Manager, Timezone: entry.Timezone, Account: string(entry.Account), Status: string(entry.Status)}
+	var manager *string
+	if entry.Manager != nil {
+		manager = optional(b.emails[*entry.Manager])
+	}
+	return models.Entry{Email: entry.Email, Name: entry.Name, Unit: unit, Manager: manager, Timezone: entry.Timezone, Account: string(entry.Account), Status: string(entry.Status)}
 }

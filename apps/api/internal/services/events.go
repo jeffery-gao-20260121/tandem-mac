@@ -31,7 +31,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				receipt.Rejected = append(receipt.Rejected, models.Reject(event.Event, field))
 				continue
 			}
-			session := schemas.SaveSessionParams{Organization: holder.Organization, ID: event.Session, Email: holder.Email, Labels: pack(domain.Keep(event.Labels))}
+			session := schemas.SaveSessionParams{Organization: holder.Organization, ID: event.Session, Member: holder.Member, Labels: pack(domain.Keep(event.Labels))}
 			if event.Phase == phaseStart {
 				session.Started = &event.At
 			}
@@ -67,7 +67,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 			owned, err := q.SaveSession(ctx, schemas.SaveSessionParams{
 				Organization: holder.Organization,
 				ID:           event.Session,
-				Email:        holder.Email,
+				Member:       holder.Member,
 				Labels:       labels,
 				Started:      &event.Started,
 			})

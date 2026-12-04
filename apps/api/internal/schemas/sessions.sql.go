@@ -31,17 +31,17 @@ func (q *Queries) CreateSessionEvent(ctx context.Context, arg CreateSessionEvent
 const deleteSessionEvents = `-- name: DeleteSessionEvents :execrows
 delete from session_events e
 using sessions s
-where s.organization = $1 and s.email = $2
+where s.organization = $1 and s.member = $2
     and e.organization = s.organization and regexp_replace(e.id, ':(start|end):[0-9]+$', '') = s.id
 `
 
 type DeleteSessionEventsParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) DeleteSessionEvents(ctx context.Context, arg DeleteSessionEventsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSessionEvents, arg.Organization, arg.Email)
+	result, err := q.db.Exec(ctx, deleteSessionEvents, arg.Organization, arg.Member)
 	if err != nil {
 		return 0, err
 	}
@@ -49,16 +49,16 @@ func (q *Queries) DeleteSessionEvents(ctx context.Context, arg DeleteSessionEven
 }
 
 const deleteSessions = `-- name: DeleteSessions :execrows
-delete from sessions where organization = $1 and email = $2
+delete from sessions where organization = $1 and member = $2
 `
 
 type DeleteSessionsParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) DeleteSessions(ctx context.Context, arg DeleteSessionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSessions, arg.Organization, arg.Email)
+	result, err := q.db.Exec(ctx, deleteSessions, arg.Organization, arg.Member)
 	if err != nil {
 		return 0, err
 	}
@@ -113,18 +113,18 @@ func (q *Queries) PurgeSessions(ctx context.Context, before time.Time) (int64, e
 }
 
 const saveSession = `-- name: SaveSession :execrows
-insert into sessions (organization, id, email, labels, started)
+insert into sessions (organization, id, member, labels, started)
 values ($1, $2, $3, $4, $5)
 on conflict (organization, id) do update
 set labels = case when sessions.labels = '{}'::jsonb then excluded.labels else sessions.labels end,
     started = least(sessions.started, excluded.started)
-where sessions.email = excluded.email
+where sessions.member = excluded.member
 `
 
 type SaveSessionParams struct {
 	Organization string     `db:"organization"`
 	ID           string     `db:"id"`
-	Email        string     `db:"email"`
+	Member       string     `db:"member"`
 	Labels       []byte     `db:"labels"`
 	Started      *time.Time `db:"started"`
 }
@@ -133,7 +133,7 @@ func (q *Queries) SaveSession(ctx context.Context, arg SaveSessionParams) (int64
 	result, err := q.db.Exec(ctx, saveSession,
 		arg.Organization,
 		arg.ID,
-		arg.Email,
+		arg.Member,
 		arg.Labels,
 		arg.Started,
 	)

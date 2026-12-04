@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Key } from '@tandem/models/api'
 import { KeyRound } from '@lucide/vue'
-import { columnHelper, Confirm, DataTable } from '@tandem/components'
+import { Badges, columnHelper, Confirm, DataTable } from '@tandem/components'
 import { useCollection, usePlaceholder } from '@tandem/composables'
 import {
   getListIamKeysQueryKey,
@@ -37,9 +37,10 @@ const list =
     : props.level === 'organization'
       ? useCollection({ fetch: listIamKeys, key: getListIamKeysQueryKey, url: getListIamKeysUrl, params, sort })
       : useCollection({ fetch: listMyKeys, key: getListMyKeysQueryKey, url: getListMyKeysUrl, params, sort })
+if (props.level !== 'user') list.filters = [{ id: 'issued', value: ['false'] }]
 const empty = usePlaceholder({ isPending: toRef(list, 'pending'), error: toRef(list, 'error') }, () => props.placeholder)
 
-const { me, email } = useIdentity()
+const { me } = useIdentity()
 const { data: directory } = useListSystemOrganizations({ limit: 200 }, { query: { enabled: props.level === 'system' } })
 
 const names = computed(() => new Map([...(me.value?.organizations ?? []), ...(directory.value?.items ?? [])].map((item) => [item.id, item.name])))
@@ -56,9 +57,10 @@ function ask(key: Key) {
 const owner = (key: Key) => key.email ?? (key.organization ? names.value.get(key.organization) : undefined)
 
 function creator(key: Key) {
-  if (key.creator === null) return t('keys.application')
+  if (key.creator === null) return key.issuer?.name ?? t('keys.application')
   if (key.creator === 'system') return t('keys.cli')
-  return key.creator === email.value ? t('keys.self') : key.creator
+  if (key.creator === 'admin') return t('audit.admin')
+  return key.creator === `user:${me.value?.member?.id}` ? t('keys.self') : (key.creator_name ?? key.creator)
 }
 
 function expiry(key: Key) {
@@ -93,11 +95,17 @@ const columns = column.columns([
       ]),
   column.accessor('permissions', {
     header: () => t('term.permissions'),
-    cell: ({ getValue }) => h('span', { class: 'flex max-w-80 flex-wrap gap-1' }, getValue().map((name) => h(Badge, { variant: 'gray', key: name, title: name }, () => permission(name)))),
+    cell: ({ getValue }) => h(Badges, { items: getValue().map((name) => ({ key: name, label: permission(name), title: name })) }),
     enableSorting: false,
     meta: { from: '4xl' },
   }),
-  column.accessor('creator', { header: () => t('keys.creator'), cell: ({ row }) => creator(row.original), enableSorting: false, meta: { muted: true, from: '5xl' } }),
+  column.accessor((key) => String(key.creator === null), {
+    id: 'issued',
+    header: () => t('keys.creator'),
+    cell: ({ row }) => creator(row.original),
+    enableSorting: false,
+    meta: { muted: true, from: '5xl', ...(props.level === 'user' ? {} : { facet: (value: string) => t(`keys.origin.${value}`) }) },
+  }),
   column.accessor('created_at', { header: () => t('term.created'), cell: ({ getValue }) => d(new Date(getValue()), 'date'), meta: { muted: true, from: '5xl' } }),
   column.accessor('expires_at', { header: () => t('keys.expires'), cell: ({ row }) => expiry(row.original) }),
   column.accessor('used_at', { header: () => t('term.last'), cell: ({ row }) => (row.original.used_at ? d(new Date(row.original.used_at), 'time') : t('ago.never')), meta: { muted: true, from: '3xl' } }),

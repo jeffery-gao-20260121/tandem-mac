@@ -20,8 +20,8 @@ const (
 
 var scopes = []string{domain.ScopeOrganization, domain.ScopeUnit, domain.ScopeProject, domain.ScopeSelf, domain.ScopeReports}
 
-func (s *Services) permissions(ctx context.Context, organization string) (map[string][]string, error) {
-	roles := map[string][]string{}
+func (s *Services) permissions(ctx context.Context, organization string) (domain.Roles, error) {
+	roles := domain.Roles{}
 	for _, role := range domain.Catalog.Roles {
 		if !role.Implicit {
 			roles[role.Slug] = role.Permissions
@@ -152,7 +152,9 @@ func binding(row schemas.BindingsRow, tree domain.Tree, roles map[string][]strin
 		ID:          row.ID,
 		Principal:   row.PrincipalType + ":" + row.PrincipalID,
 		Name:        row.Name,
+		Email:       row.Email,
 		Role:        row.Role,
+		Source:      row.Source,
 		Scope:       refer(tree, domain.Scope{Type: row.ScopeType, ID: row.ScopeID}, plain(row.Project)),
 		Permissions: domain.Catalog.Effective(roles[row.Role], row.ScopeType, row.PrincipalType),
 	}
@@ -166,8 +168,11 @@ func (s *Services) principal(ctx context.Context, organization, text string) (st
 	kind, value, _ := strings.Cut(text, ":")
 	switch kind {
 	case domain.PrincipalUser:
-		member, err := s.member(ctx, organization, strings.ToLower(value))
-		return kind, member.Member.Email, err
+		if !domain.ValidID(value) {
+			return "", "", domain.Missing(fmt.Sprintf("Member %s not found", value))
+		}
+		member, err := s.member(ctx, organization, value)
+		return kind, member.Member.ID, err
 	case domain.PrincipalGroup:
 		group, err := s.store.Group(ctx, schemas.GroupParams{Organization: organization, Slug: &value})
 		if repositories.Missing(err) {
@@ -178,7 +183,7 @@ func (s *Services) principal(ctx context.Context, organization, text string) (st
 		}
 		return kind, strconv.FormatInt(group.ID, 10), nil
 	}
-	return "", "", domain.Invalid("The principal must be user:<email> or group:<slug>")
+	return "", "", domain.Invalid("The principal must be user:<member ID> or group:<slug>")
 }
 
 func (s *Services) CreateBinding(ctx context.Context, viewer domain.Viewer, in models.BindingInput) (models.Binding, error) {
@@ -193,10 +198,6 @@ func (s *Services) CreateBinding(ctx context.Context, viewer domain.Viewer, in m
 	if err != nil {
 		return models.Binding{}, err
 	}
-	permissions, known := roles[in.Role]
-	if !known {
-		return models.Binding{}, domain.Invalid(fmt.Sprintf("Role %s does not exist or cannot be bound", in.Role))
-	}
 	reference, err := domain.ParseReference(in.Scope, scopes...)
 	if err != nil {
 		return models.Binding{}, err
@@ -209,9 +210,9 @@ func (s *Services) CreateBinding(ctx context.Context, viewer domain.Viewer, in m
 	if err != nil {
 		return models.Binding{}, err
 	}
-	effective := domain.Catalog.Effective(permissions, at.scope.Type, kind)
-	if len(effective) == 0 {
-		return models.Binding{}, domain.Invalid(fmt.Sprintf("No permission of %s can be bound on %s to a %s", in.Role, at.scope.Type, kind))
+	effective, err := roles.Expand(in.Role, at.scope.Type, kind)
+	if err != nil {
+		return models.Binding{}, err
 	}
 	if at.scope.Relative() {
 		at.target = domain.Target{}
@@ -281,7 +282,7 @@ func (s *Services) Principals(ctx context.Context, viewer domain.Viewer, in mode
 		if _, err := s.scope(ctx, viewer, domain.BindingsWrite); err != nil {
 			return nil, err
 		}
-		members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Status: new(schemas.StatusActive)})
+		members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Members: []string{}, Status: new(schemas.StatusActive)})
 		if err != nil {
 			return nil, fmt.Errorf("search the members: %w", err)
 		}
@@ -291,7 +292,7 @@ func (s *Services) Principals(ctx context.Context, viewer domain.Viewer, in mode
 		}
 		list := []models.Principal{}
 		for _, row := range members {
-			list = append(list, models.Principal{Principal: domain.PrincipalUser + ":" + row.Member.Email, Name: row.Member.Name, Unit: slugs(tree, row.Member.Unit)})
+			list = append(list, models.Principal{Principal: domain.PrincipalUser + ":" + row.Member.ID, Name: row.Member.Name, Email: &row.Member.Email, Unit: slugs(tree, row.Member.Unit)})
 		}
 		groups, err := s.store.Groups(ctx, schemas.GroupsParams{Organization: viewer.Organization})
 		if err != nil {

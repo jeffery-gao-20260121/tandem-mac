@@ -11,6 +11,7 @@ from tandem.config import Settings
 
 QUOTA = 500
 WAIT = 3.0
+LINGER = 60.0
 IDLE = 3600
 
 
@@ -115,15 +116,19 @@ def report(payload: dict, settings: Settings, log: logging.LoggerAdapter, *, fin
     if not session or not payload.get("transcript_path"):
         return
     extra = [stats.boundary(session, "end", payload)] if final else []
-    track(session, Path(str(payload["transcript_path"])), settings, log, extra=extra, final=final)
+    track(session, Path(str(payload["transcript_path"])), settings, log, extra=extra, final=final, wait=LINGER if final else WAIT)
     sender.share(settings.token, log)
 
 
 def handle(command: str, payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None:
     if command == "session-start":
         start(payload, settings, log)
-    elif command in ("stop", "session-end"):
-        report(payload, settings, log, final=command == "session-end")
+    elif command == "stop":
+        report(payload, settings, log, final=False)
+    elif command in ("session-end", "finish"):
+        report(payload, settings, log, final=True)
+    elif command == "content":
+        content.upload(payload, log)
 
 
 def selftest(settings: Settings) -> int:

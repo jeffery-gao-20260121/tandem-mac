@@ -18,7 +18,8 @@ type OrganizationSummary struct {
 }
 
 type Candidate struct {
-	Email string  `json:"email" doc:"Email of the active member"`
+	ID    string  `json:"id" format:"uuid" doc:"Member ID of the active member"`
+	Email string  `json:"email" doc:"Email"`
 	Name  string  `json:"name" doc:"Name"`
 	Unit  *string `json:"unit" nullable:"true" doc:"Slug path of the unit, null when unassigned"`
 	Admin bool    `json:"admin" doc:"Whether the member holds the admin role on the organization, directly or through a group"`
@@ -28,6 +29,15 @@ type OrganizationInput struct {
 	Name       string `json:"name" minLength:"1" maxLength:"200" doc:"Name"`
 	ExternalID string `json:"external_id,omitempty" minLength:"1" maxLength:"200" doc:"ID of the organization in the external application, unique when given"`
 	Admin      string `json:"admin,omitempty" maxLength:"320" doc:"Email of the first organization admin: an active member with the admin role on the organization, created with the organization"`
+}
+
+type OrganizationRegistration struct {
+	ExternalID string `json:"external_id" minLength:"1" maxLength:"200" doc:"ID of the organization in the external application; registering the same ID again renames the organization and leaves it enabled or disabled"`
+	Name       string `json:"name" minLength:"1" maxLength:"200" doc:"Name"`
+}
+
+type OrganizationRegistrationRequest struct {
+	Body OrganizationRegistration
 }
 
 type OrganizationPatch struct {

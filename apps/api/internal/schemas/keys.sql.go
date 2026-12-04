@@ -12,23 +12,27 @@ import (
 )
 
 const caller = `-- name: Caller :one
-select k.id, k.level, k.organization, k.email, k.permissions, k.expires
+select k.id, k.name, k.level, k.organization, k.member, m.email, k.permissions, k.expires, coalesce(i.level::text, '')::text as issuer
 from keys k
+left join keys i on i.id = k.issuer
 left join organizations o on o.id = k.organization
-left join members m on m.organization = k.organization and m.email = k.email
+left join members m on m.id = k.member
 where k.hash = $1 and k.revoked is null
     and (k.expires is null or k.expires > now())
     and (k.organization is null or o.active)
-    and (k.email is null or m.status = 'active')
+    and (k.member is null or m.status = 'active')
 `
 
 type CallerRow struct {
 	ID           string     `db:"id"`
+	Name         string     `db:"name"`
 	Level        Level      `db:"level"`
 	Organization *string    `db:"organization"`
+	Member       *string    `db:"member"`
 	Email        *string    `db:"email"`
 	Permissions  []string   `db:"permissions"`
 	Expires      *time.Time `db:"expires"`
+	Issuer       string     `db:"issuer"`
 }
 
 func (q *Queries) Caller(ctx context.Context, hash []byte) (CallerRow, error) {
@@ -36,17 +40,20 @@ func (q *Queries) Caller(ctx context.Context, hash []byte) (CallerRow, error) {
 	var i CallerRow
 	err := row.Scan(
 		&i.ID,
+		&i.Name,
 		&i.Level,
 		&i.Organization,
+		&i.Member,
 		&i.Email,
 		&i.Permissions,
 		&i.Expires,
+		&i.Issuer,
 	)
 	return i, err
 }
 
 const createKey = `-- name: CreateKey :one
-insert into keys (level, organization, email, name, hash, hint, permissions, expires, parent, creator)
+insert into keys (level, organization, member, name, hash, hint, permissions, expires, issuer, creator)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 returning id
 `
@@ -54,13 +61,13 @@ returning id
 type CreateKeyParams struct {
 	Level        Level      `db:"level"`
 	Organization *string    `db:"organization"`
-	Email        *string    `db:"email"`
+	Member       *string    `db:"member"`
 	Name         string     `db:"name"`
 	Hash         []byte     `db:"hash"`
 	Hint         string     `db:"hint"`
 	Permissions  []string   `db:"permissions"`
 	Expires      *time.Time `db:"expires"`
-	Parent       *string    `db:"parent"`
+	Issuer       *string    `db:"issuer"`
 	Creator      *string    `db:"creator"`
 }
 
@@ -68,13 +75,13 @@ func (q *Queries) CreateKey(ctx context.Context, arg CreateKeyParams) (string, e
 	row := q.db.QueryRow(ctx, createKey,
 		arg.Level,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Name,
 		arg.Hash,
 		arg.Hint,
 		arg.Permissions,
 		arg.Expires,
-		arg.Parent,
+		arg.Issuer,
 		arg.Creator,
 	)
 	var id string
@@ -83,17 +90,16 @@ func (q *Queries) CreateKey(ctx context.Context, arg CreateKeyParams) (string, e
 }
 
 const key = `-- name: Key :one
-select id, level, organization, email, hash, parent, permissions, revoked from keys where id = $1
+select id, level, organization, member, hash, creator, revoked from keys where id = $1
 `
 
 type KeyRow struct {
 	ID           string     `db:"id"`
 	Level        Level      `db:"level"`
 	Organization *string    `db:"organization"`
-	Email        *string    `db:"email"`
+	Member       *string    `db:"member"`
 	Hash         []byte     `db:"hash"`
-	Parent       *string    `db:"parent"`
-	Permissions  []string   `db:"permissions"`
+	Creator      *string    `db:"creator"`
 	Revoked      *time.Time `db:"revoked"`
 }
 
@@ -104,30 +110,32 @@ func (q *Queries) Key(ctx context.Context, id string) (KeyRow, error) {
 		&i.ID,
 		&i.Level,
 		&i.Organization,
-		&i.Email,
+		&i.Member,
 		&i.Hash,
-		&i.Parent,
-		&i.Permissions,
+		&i.Creator,
 		&i.Revoked,
 	)
 	return i, err
 }
 
 const keys = `-- name: Keys :many
-select id, level, organization, email, name, hint, permissions, expires, parent, creator, created, seen
-from keys
-where revoked is null
-    and level::text = any($1::text[])
-    and ($2::uuid is null or organization = $2::uuid)
-    and ($3::text is null or email = $3::text)
-    and ($4::text is null or $4::text = any(permissions))
-order by created desc, id
+select k.id, k.level, k.organization, k.member, m.email, k.name, k.hint, k.permissions, k.expires, k.issuer, i.name as issuer_name, k.creator, c.name as creator_name, k.created, k.seen
+from keys k
+left join members m on m.id = k.member
+left join keys i on i.id = k.issuer
+left join members c on 'user:' || c.id::text = k.creator
+where k.revoked is null
+    and k.level::text = any($1::text[])
+    and ($2::uuid is null or k.organization = $2::uuid)
+    and ($3::uuid is null or k.member = $3::uuid)
+    and ($4::text is null or $4::text = any(k.permissions))
+order by k.created desc, k.id
 `
 
 type KeysParams struct {
 	Levels       []string `db:"levels"`
 	Organization *string  `db:"organization"`
-	Email        *string  `db:"email"`
+	Member       *string  `db:"member"`
 	Permission   *string  `db:"permission"`
 }
 
@@ -135,13 +143,16 @@ type KeysRow struct {
 	ID           string     `db:"id"`
 	Level        Level      `db:"level"`
 	Organization *string    `db:"organization"`
+	Member       *string    `db:"member"`
 	Email        *string    `db:"email"`
 	Name         string     `db:"name"`
 	Hint         string     `db:"hint"`
 	Permissions  []string   `db:"permissions"`
 	Expires      *time.Time `db:"expires"`
-	Parent       *string    `db:"parent"`
+	Issuer       *string    `db:"issuer"`
+	IssuerName   *string    `db:"issuer_name"`
 	Creator      *string    `db:"creator"`
+	CreatorName  *string    `db:"creator_name"`
 	Created      time.Time  `db:"created"`
 	Seen         *time.Time `db:"seen"`
 }
@@ -150,7 +161,7 @@ func (q *Queries) Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error) {
 	rows, err := q.db.Query(ctx, keys,
 		arg.Levels,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Permission,
 	)
 	if err != nil {
@@ -164,13 +175,16 @@ func (q *Queries) Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error) {
 			&i.ID,
 			&i.Level,
 			&i.Organization,
+			&i.Member,
 			&i.Email,
 			&i.Name,
 			&i.Hint,
 			&i.Permissions,
 			&i.Expires,
-			&i.Parent,
+			&i.Issuer,
+			&i.IssuerName,
 			&i.Creator,
+			&i.CreatorName,
 			&i.Created,
 			&i.Seen,
 		); err != nil {
@@ -185,11 +199,18 @@ func (q *Queries) Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error) {
 }
 
 const purgeKeys = `-- name: PurgeKeys :execrows
-delete from keys where revoked < $1::timestamptz or expires < $1::timestamptz
+delete from keys
+where revoked < $1::timestamptz or expires < $1::timestamptz
+    or creator is null and (revoked is not null or expires < $2::timestamptz)
 `
 
-func (q *Queries) PurgeKeys(ctx context.Context, before time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeKeys, before)
+type PurgeKeysParams struct {
+	Before time.Time `db:"before"`
+	Now    time.Time `db:"now"`
+}
+
+func (q *Queries) PurgeKeys(ctx context.Context, arg PurgeKeysParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeKeys, arg.Before, arg.Now)
 	if err != nil {
 		return 0, err
 	}
@@ -203,6 +224,36 @@ update keys set revoked = now() where id = $1 and revoked is null
 func (q *Queries) RevokeKey(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, revokeKey, id)
 	return err
+}
+
+const revokeMemberKeys = `-- name: RevokeMemberKeys :many
+update keys set revoked = now() where organization = $1 and member = $2 and revoked is null
+returning hash
+`
+
+type RevokeMemberKeysParams struct {
+	Organization *string `db:"organization"`
+	Member       *string `db:"member"`
+}
+
+func (q *Queries) RevokeMemberKeys(ctx context.Context, arg RevokeMemberKeysParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, revokeMemberKeys, arg.Organization, arg.Member)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var hash []byte
+		if err := rows.Scan(&hash); err != nil {
+			return nil, err
+		}
+		items = append(items, hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokePermissionKeys = `-- name: RevokePermissionKeys :many

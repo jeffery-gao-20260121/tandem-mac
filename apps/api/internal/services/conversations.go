@@ -13,6 +13,7 @@ import (
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/models"
+	"github.com/mspbots/tandem/apps/api/internal/repositories"
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
@@ -35,20 +36,24 @@ func (v sight) sees(session string, turn int) bool {
 	return v.whole || v.turns[domain.TurnID(session, turn)]
 }
 
-func (s *Services) look(ctx context.Context, viewer domain.Viewer, email, session string, since time.Time) (sight, error) {
+func (s *Services) look(ctx context.Context, viewer domain.Viewer, who schemas.MemberParams, session string, since time.Time) (sight, error) {
 	coverage, err := s.scope(ctx, viewer, domain.ConversationsRead)
 	if err != nil {
 		return sight{}, err
 	}
-	member, err := s.member(ctx, viewer.Organization, strings.ToLower(email))
+	who.Organization = viewer.Organization
+	member, err := s.store.Member(ctx, who)
+	if repositories.Missing(err) {
+		return sight{}, domain.Missing("The member is not in this organization")
+	}
 	if err != nil {
-		return sight{}, err
+		return sight{}, fmt.Errorf("find the member: %w", err)
 	}
 	view := sight{member: member, whole: coverage.Covers(memberTarget(member)), turns: map[string]bool{}}
 	if view.whole {
 		return view, nil
 	}
-	rows, err := s.store.Attributions(ctx, schemas.AttributionsParams{Organization: viewer.Organization, Email: member.Member.Email, Session: optional(session), Since: since})
+	rows, err := s.store.Attributions(ctx, schemas.AttributionsParams{Organization: viewer.Organization, Member: member.Member.ID, Session: optional(session), Since: since})
 	if err != nil {
 		return view, fmt.Errorf("find the projects of the turns of %s: %w", member.Member.Email, err)
 	}
@@ -66,7 +71,7 @@ func (s *Services) ConversationMembers(ctx context.Context, viewer domain.Viewer
 		if err != nil {
 			return nil, err
 		}
-		rows, err := s.store.Viewable(ctx, schemas.ViewableParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails(), Projects: coverage.Identifiers()})
+		rows, err := s.store.Viewable(ctx, schemas.ViewableParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Members: coverage.People(), Projects: coverage.Identifiers()})
 		if err != nil {
 			return nil, fmt.Errorf("list the members whose conversations you can read: %w", err)
 		}
@@ -76,141 +81,164 @@ func (s *Services) ConversationMembers(ctx context.Context, viewer domain.Viewer
 		}
 		list := make([]models.Person, 0, len(rows))
 		for _, row := range rows {
-			list = append(list, models.Person{Email: row.Email, Name: row.Name, Unit: slugs(tree, row.Unit)})
+			list = append(list, models.Person{ID: row.ID, Email: row.Email, Name: row.Name, Unit: slugs(tree, row.Unit)})
 		}
 		return list, nil
 	})
 }
 
 func (s *Services) Conversations(ctx context.Context, viewer domain.Viewer, in models.ConversationsInput) (models.Page[models.Conversation], error) {
-	return conversationCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.conversations.export"}, func() ([]models.Conversation, error) {
-		to := s.now()
-		from := to.Add(-time.Duration(in.Days) * 24 * time.Hour)
-		view, err := s.look(ctx, viewer, in.Email, "", from)
-		if err != nil {
-			return nil, err
+	coverage, err := s.scope(ctx, viewer, domain.ConversationsRead)
+	if err != nil {
+		return models.Page[models.Conversation]{}, err
+	}
+	w, err := paging(in)
+	if err != nil {
+		return models.Page[models.Conversation]{}, err
+	}
+	for _, member := range in.Member {
+		if !domain.ValidID(member) {
+			return models.Page[models.Conversation]{}, domain.Invalid(fmt.Sprintf("%q is not a member ID", member))
 		}
-		email := view.member.Member.Email
-		roots, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, User: email, Root: true, Fields: []string{"core", "basic", "metadata"}, Expand: []string{"project", "turn_number"}})
-		if err != nil {
-			return nil, err
-		}
-		roots = slices.DeleteFunc(roots, func(root domain.Observation) bool {
-			return !view.sees(root.Session, number(root.Metadata["turn_number"]))
-		})
-		if !view.whole && len(view.turns) == 0 {
-			return nil, domain.Denial{Permission: domain.ConversationsRead}
-		}
-		generations, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, User: email, Type: "GENERATION", Fields: []string{"core", "basic", "usage"}})
-		if err != nil {
-			return nil, err
-		}
-		return summarize(roots, generations), nil
+	}
+	filter := schemas.CountConversationsParams{
+		Organization: viewer.Organization,
+		Since:        s.now().Add(-time.Duration(in.Days) * 24 * time.Hour),
+		Whole:        coverage.Whole,
+		Paths:        coverage.Paths(),
+		Members:      coverage.People(),
+		Projects:     coverage.Identifiers(),
+		People:       some(in.Member),
+		Slugs:        some(in.Project),
+		Pattern:      like(in.Q),
+	}
+	rows, err := s.store.Conversations(ctx, schemas.ConversationsParams{
+		Organization: filter.Organization, Since: filter.Since, Whole: filter.Whole, Paths: filter.Paths, Members: filter.Members, Projects: filter.Projects,
+		People: filter.People, Slugs: filter.Slugs, Pattern: filter.Pattern, Sort: in.Sort, Skip: w.offset, Size: w.limit,
 	})
+	if err != nil {
+		return models.Page[models.Conversation]{}, fmt.Errorf("list the conversations: %w", err)
+	}
+	total, err := s.store.CountConversations(ctx, filter)
+	if err != nil {
+		return models.Page[models.Conversation]{}, fmt.Errorf("count the conversations: %w", err)
+	}
+	counts, err := s.store.ConversationFacets(ctx, schemas.ConversationFacetsParams{
+		Organization: filter.Organization, Since: filter.Since, Whole: filter.Whole, Paths: filter.Paths, Members: filter.Members, Projects: filter.Projects,
+		People: filter.People, Pattern: filter.Pattern,
+	})
+	if err != nil {
+		return models.Page[models.Conversation]{}, fmt.Errorf("count the conversations by project: %w", err)
+	}
+	items := make([]models.Conversation, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, models.Conversation{
+			Session: row.ID, Member: row.Member, Name: row.Name, Email: row.Email, Folder: optional(row.Folder), Projects: row.Projects, Started: row.Started,
+			Duration: int64(row.Ended.Sub(row.Started).Seconds()), Turns: row.Turns, Tokens: row.Tokens, Cost: row.Cost, Content: row.Content,
+		})
+	}
+	facets := grouped(in, counts, func(row schemas.ConversationFacetsRow) (string, string, int64) {
+		return row.Field, row.Value, row.Count
+	})
+	return paged(w, items, total, facets), s.exported(ctx, audit{organization: viewer.Organization, actor: viewer, action: "tandem.conversations.export"}, w, len(items))
+}
+
+func (s *Services) Captured(ctx context.Context, holder domain.Holder, sessions []string) error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	return s.store.MarkContent(ctx, schemas.MarkContentParams{Organization: holder.Organization, Member: holder.Member, Sessions: sessions})
+}
+
+func (s *Services) owner(ctx context.Context, viewer domain.Viewer, session string, since time.Time) (sight, error) {
+	if err := admitted(viewer); err != nil {
+		return sight{}, err
+	}
+	member, err := s.store.Conversation(ctx, schemas.ConversationParams{Organization: viewer.Organization, ID: session})
+	if repositories.Missing(err) {
+		return sight{}, domain.Missing("Conversation not found")
+	}
+	if err != nil {
+		return sight{}, fmt.Errorf("find the session: %w", err)
+	}
+	return s.look(ctx, viewer, schemas.MemberParams{ID: &member}, session, since)
 }
 
 func (s *Services) Transcript(ctx context.Context, viewer domain.Viewer, in models.SessionPath) (models.Transcript, error) {
 	to := s.now()
 	from := to.Add(-retention)
-	roots, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, Session: in.Session, Root: true, Fields: []string{"core", "basic", "io", "metadata"}, Expand: []string{"project", "turn_number"}})
+	view, err := s.owner(ctx, viewer, in.Session, from)
 	if err != nil {
 		return models.Transcript{}, err
 	}
-	if len(roots) == 0 || roots[0].User == "" {
-		return models.Transcript{}, domain.Missing("Conversation not found")
+	if !view.whole && len(view.turns) == 0 {
+		return models.Transcript{}, domain.Denial{Permission: domain.ConversationsRead}
 	}
-	view, err := s.look(ctx, viewer, roots[0].User, in.Session, from)
+	roots, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, Session: in.Session, Root: true, Fields: []string{"core", "basic", "io", "metadata"}, Expand: []string{"project", "turn_number"}})
 	if err != nil {
 		return models.Transcript{}, err
 	}
 	roots = slices.DeleteFunc(roots, func(root domain.Observation) bool {
 		return !view.sees(root.Session, number(root.Metadata["turn_number"]))
 	})
-	if len(roots) == 0 {
-		return models.Transcript{}, domain.Denial{Permission: domain.ConversationsRead}
-	}
-	start, end := extent(roots, to)
-	tools, err := s.archive.Observations(ctx, domain.Query{From: start, To: end, Session: in.Session, Type: "TOOL", Fields: []string{"core", "basic", "io"}})
-	if err != nil {
-		return models.Transcript{}, err
+	var tools, generations []domain.Observation
+	if len(roots) > 0 {
+		start, end := extent(roots, to)
+		if tools, err = s.archive.Observations(ctx, domain.Query{From: start, To: end, Session: in.Session, Type: "TOOL", Fields: []string{"core", "basic", "io"}}); err != nil {
+			return models.Transcript{}, err
+		}
+		if generations, err = s.archive.Observations(ctx, domain.Query{From: start, To: end, Session: in.Session, Type: "GENERATION", Fields: []string{"core", "basic", "usage"}}); err != nil {
+			return models.Transcript{}, err
+		}
 	}
 	turns := make([]int, 0, len(roots))
 	for _, root := range roots {
 		turns = append(turns, number(root.Metadata["turn_number"]))
 	}
 	email := view.member.Member.Email
-	if err := s.view(ctx, viewer, email, map[string]any{"session": in.Session, "turns": turns}); err != nil {
+	if err := s.view(ctx, viewer, view.member.Member.ID, map[string]any{"session": in.Session, "turns": turns}); err != nil {
 		return models.Transcript{}, err
 	}
-	return models.Transcript{Email: email, Name: view.member.Member.Name, Session: in.Session, Folder: folder(roots), Turns: transcript(roots, tools)}, nil
+	return models.Transcript{Member: view.member.Member.ID, Email: email, Name: view.member.Member.Name, Session: in.Session, Folder: folder(roots), Turns: transcript(roots, tools, generations)}, nil
 }
 
 func (s *Services) Thinking(ctx context.Context, viewer domain.Viewer, in models.TurnPath) ([]string, error) {
 	trace := domain.Trace(in.Session, in.Turn)
 	to := s.now()
 	from := to.Add(-retention)
-	roots, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, Trace: trace, Root: true, Fields: []string{"core", "basic"}})
-	if err != nil {
-		return nil, err
-	}
-	if len(roots) == 0 || roots[0].User == "" {
-		return nil, domain.Missing("Turn not found")
-	}
-	view, err := s.look(ctx, viewer, roots[0].User, in.Session, from)
+	view, err := s.owner(ctx, viewer, in.Session, from)
 	if err != nil {
 		return nil, err
 	}
 	if !view.sees(in.Session, in.Turn) {
 		return nil, domain.Denial{Permission: domain.ConversationsRead}
 	}
+	roots, err := s.archive.Observations(ctx, domain.Query{From: from, To: to, Trace: trace, Root: true, Fields: []string{"core", "basic"}})
+	if err != nil {
+		return nil, err
+	}
+	if len(roots) == 0 {
+		return nil, domain.Missing("Turn not found")
+	}
 	start, end := extent(roots[:1], to)
 	generations, err := s.archive.Observations(ctx, domain.Query{From: start, To: end, Trace: trace, Type: "GENERATION", Fields: []string{"core", "basic", "io"}})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.view(ctx, viewer, view.member.Member.Email, map[string]any{"session": in.Session, "turn": in.Turn}); err != nil {
+	if err := s.view(ctx, viewer, view.member.Member.ID, map[string]any{"session": in.Session, "turn": in.Turn}); err != nil {
 		return nil, err
 	}
 	return reasoning(roots[0].ID, generations), nil
 }
 
-func summarize(roots, generations []domain.Observation) []models.Conversation {
-	index := map[string]*models.Conversation{}
-	traces := map[string]bool{}
-	for _, root := range roots {
-		if root.Session == "" {
-			continue
-		}
-		traces[root.Trace] = true
-		conversation, ok := index[root.Session]
-		if !ok {
-			conversation = &models.Conversation{Session: root.Session, Started: root.Start, Ended: finish(root)}
-			index[root.Session] = conversation
-		}
-		conversation.Turns++
-		conversation.Started = earliest(conversation.Started, root.Start)
-		conversation.Ended = latest(conversation.Ended, finish(root))
-		if conversation.Folder == nil {
-			conversation.Folder = text(root.Metadata["project"])
-		}
-	}
-	for _, generation := range generations {
-		if conversation, ok := index[generation.Session]; ok && traces[generation.Trace] {
-			conversation.Tokens += usage(generation.Usage)
-		}
-	}
-	list := make([]models.Conversation, 0, len(index))
-	for _, conversation := range index {
-		list = append(list, *conversation)
-	}
-	slices.SortFunc(list, func(a, b models.Conversation) int { return b.Started.Compare(a.Started) })
-	return list
-}
-
-func transcript(roots, tools []domain.Observation) []models.Turn {
+func transcript(roots, tools, generations []domain.Observation) []models.Turn {
 	calls := map[string][]domain.Observation{}
 	for _, tool := range tools {
 		calls[tool.Trace] = append(calls[tool.Trace], tool)
+	}
+	spent := map[string]int64{}
+	for _, generation := range generations {
+		spent[generation.Trace] += usage(generation.Usage)
 	}
 	turns := make([]models.Turn, 0, len(roots))
 	for _, root := range roots {
@@ -223,10 +251,12 @@ func transcript(roots, tools []domain.Observation) []models.Turn {
 			State:   state(root.Level),
 			Prompt:  content(root.Input),
 			Answer:  content(root.Output),
+			Tokens:  spent[root.Trace],
 			Calls:   make([]models.Call, 0, len(group)),
 		}
 		for _, tool := range group {
-			turn.Calls = append(turn.Calls, models.Call{Tool: strings.TrimPrefix(tool.Name, "Tool: "), Input: summary(tool.Input), OK: tool.Level != "ERROR"})
+			turn.Calls = append(turn.Calls, models.Call{Tool: strings.TrimPrefix(tool.Name, "Tool: "), Summary: summary(tool.Input), Input: display(tool.Input), Output: display(tool.Output),
+				OK: tool.Level != "ERROR", Started: tool.Start})
 		}
 		turns = append(turns, turn)
 	}
@@ -333,6 +363,18 @@ func summary(raw json.RawMessage) string {
 	}
 }
 
+func display(raw json.RawMessage) string {
+	switch value := parse(raw).(type) {
+	case nil:
+		return ""
+	case string:
+		return value
+	default:
+		encoded, _ := json.MarshalIndent(value, "", "  ")
+		return string(encoded)
+	}
+}
+
 func clip(value string) string {
 	if utf8.RuneCountInString(value) <= clipped {
 		return value
@@ -386,26 +428,12 @@ func finish(observation domain.Observation) time.Time {
 	return observation.Start
 }
 
-func earliest(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
-}
-
-func latest(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
-}
-
 func chronological(a, b domain.Observation) int {
 	return a.Start.Compare(b.Start)
 }
 
-func (s *Services) view(ctx context.Context, viewer domain.Viewer, email string, details map[string]any) error {
-	return record(ctx, s.store, audit{organization: viewer.Organization, actor: viewer, action: domain.ConversationsRead, kind: "member", target: email, details: details})
+func (s *Services) view(ctx context.Context, viewer domain.Viewer, member string, details map[string]any) error {
+	return record(ctx, s.store, audit{organization: viewer.Organization, actor: viewer, action: domain.ConversationsRead, kind: "member", target: member, details: details})
 }
 
 func extent(roots []domain.Observation, now time.Time) (time.Time, time.Time) {
@@ -426,7 +454,7 @@ func extent(roots []domain.Observation, now time.Time) (time.Time, time.Time) {
 }
 
 var personCatalog = catalog[models.Person]{
-	key: func(p models.Person) string { return p.Email },
+	key: func(p models.Person) string { return p.ID },
 	sorts: map[string]func(models.Person) any{
 		"name":  func(p models.Person) any { return p.Name },
 		"email": func(p models.Person) any { return p.Email },
@@ -437,21 +465,5 @@ var personCatalog = catalog[models.Person]{
 	search: []func(models.Person) string{
 		func(p models.Person) string { return p.Name },
 		func(p models.Person) string { return p.Email },
-	},
-}
-
-var conversationCatalog = catalog[models.Conversation]{
-	key: func(c models.Conversation) string { return c.Session },
-	sorts: map[string]func(models.Conversation) any{
-		"started": func(c models.Conversation) any { return c.Started },
-		"turns":   func(c models.Conversation) any { return c.Turns },
-		"tokens":  func(c models.Conversation) any { return c.Tokens },
-	},
-	filters: map[string]func(models.Conversation) []string{
-		"folder": func(c models.Conversation) []string { return present(c.Folder) },
-	},
-	search: []func(models.Conversation) string{
-		func(c models.Conversation) string { return plain(c.Folder) },
-		func(c models.Conversation) string { return c.Session },
 	},
 }

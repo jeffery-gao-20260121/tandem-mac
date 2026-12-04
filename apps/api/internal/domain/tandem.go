@@ -18,6 +18,7 @@ const (
 	DeletionsHandle   = "tandem.deletions.handle"
 	SharesWrite       = "tandem.shares.write"
 	SilencesRead      = "tandem.silences.read"
+	Conversations     = "system.conversations.read"
 )
 
 const (
@@ -50,7 +51,7 @@ var tandem = Registry{
 	Permissions: []Permission{
 		{ReportsRead, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeSelf, ScopeReports}, everyone},
 		{ReportsExport, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeReports}, everyone},
-		{ConversationsRead, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeReports}, humans},
+		{ConversationsRead, []string{ScopeOrganization, ScopeUnit, ScopeProject, ScopeReports}, everyone},
 		{TokensRead, []string{ScopeOrganization, ScopeUnit, ScopeSelf, ScopeReports}, everyone},
 		{TokensWrite, []string{ScopeSelf}, humans},
 		{TokensRevoke, []string{ScopeOrganization, ScopeUnit, ScopeSelf, ScopeReports}, everyone},
@@ -59,7 +60,10 @@ var tandem = Registry{
 		{DeletionsHandle, []string{ScopeOrganization, ScopeUnit}, humans},
 		{SharesWrite, []string{ScopeSelf}, humans},
 		{SilencesRead, []string{ScopeOrganization, ScopeUnit, ScopeReports}, everyone},
+		{Conversations, []string{ScopeSystem}, []string{PrincipalKey}},
 	},
+	Issuers: map[string]string{ConversationsRead: Conversations},
+	Own:     []string{TokensWrite, TokensRevoke, DeletionsWrite, SharesWrite},
 	Roles: []Role{
 		{Slug: RoleMember, Implicit: true, Permissions: []string{ReportsRead, TokensRead, TokensWrite, TokensRevoke, DeletionsRead, DeletionsWrite, SharesWrite, KeysWrite}},
 		{Slug: RoleViewer, Permissions: viewer},
@@ -71,7 +75,7 @@ var tandem = Registry{
 		{Key: ContentUpload, Category: CategoryPlugin, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: CaptureImages, Category: CategoryPlugin, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: MaxChars, Category: CategoryPlugin, Type: TypeInteger, Default: 20000, Minimum: new(float64(0)), Maximum: new(float64(200000)), Nodes: []string{ScopeOrganization, ScopeUnit}},
-		{Key: MinPluginVersion, Category: CategoryPlugin, Type: TypeVersion, Default: "0.1.0", Pattern: version, Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: MinPluginVersion, Category: CategoryPlugin, Type: TypeVersion, Default: "0.2.0", Pattern: version, Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: ReportTimezone, Category: CategoryReports, Type: TypeTimezone, Default: "Asia/Shanghai", Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
 		{Key: HeavyUserRatio, Category: CategoryReports, Type: TypeNumber, Default: 0.2, Minimum: new(float64(0)), Exclusive: true, Maximum: new(0.5), Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
 		{Key: LowUsageTurns, Category: CategoryReports, Type: TypeInteger, Default: 5, Minimum: new(float64(1)), Maximum: new(float64(100)), Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
@@ -83,8 +87,8 @@ var tandem = Registry{
 	},
 	Members: Members{
 		Timezone: ReportTimezone,
-		Deactivate: func(ctx context.Context, effects Effects, organization, email string) error {
-			return effects.RevokeTokens(ctx, organization, email)
+		Deactivate: func(ctx context.Context, effects Effects, organization, member string) error {
+			return effects.RevokeTokens(ctx, organization, member)
 		},
 	},
 }

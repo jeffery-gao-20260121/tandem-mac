@@ -23,10 +23,10 @@ Tandem 的接入层和服务层：插件和外部应用的接口、SCIM 接口�
 ```
 main.go               命令行：serve、openapi、health、keys、tasks
 internal/
-├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、安装码和系统管理员密码的防爆破；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
+├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、系统管理员密码和设备授权用户码的防爆破；设备授权（devices.go：表单格式的请求、RFC 6749 的错误）；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
 ├── models/           接口的请求、响应和校验规则；列表接口的查询结构体（一处声明可排序、可筛选、分面和搜索的字段）和分页响应
-├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；令牌和安装码、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
-├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌和安装码的格式、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
+├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；设备授权、令牌、删除组织的数据、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
+├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌、设备码和用户码的格式、设备授权的轮询规则、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
 ├── schemas/          sqlc 从迁移和查询生成的代码
 ├── repositories/     连接统计库、执行迁移、事务、健康检查、定时任务用的 advisory lock
 ├── clients/          Langfuse（API key 认证、观测的游标分页、删除 trace、健康检查）和身份提供方（OIDC 发现、授权码加 PKCE 的换取、ID token 的签名和 nonce 校验）
@@ -37,7 +37,7 @@ queries/              sqlc 的查询
 docs/openapi.json     接口契约，由 openapi 命令生成
 ```
 
-- **鉴权**：网站接口用会话 cookie，外部应用接口和 SCIM 接口用 API key，插件接口和 `/lf/*` 用插件的个人令牌，`/v1/install/exchange` 用安装码；鉴权之后的权限一律由组织与权限的 can 和 scope 判断。API key 和个人令牌的校验结果在内存里缓存 60 秒，最后使用的时间和 IP（个人令牌另有 User-Agent 里的插件版本和 Claude Code 版本）每分钟最多写一次；吊销 API key 或令牌、停用成员时同时清掉缓存。
+- **鉴权**：网站接口用会话 cookie，也认组织级和用户级 API key（同一个校验，不按 key 限流，key 的权限照常经 can 和 scope 判断），外部应用接口和 SCIM 接口用 API key，插件接口和 `/lf/*` 用插件的个人令牌，设备授权的 `/v1/device`、`/v1/token` 不要认证；鉴权之后的权限一律由组织与权限的 can 和 scope 判断。API key 和个人令牌的校验结果在内存里缓存 60 秒，最后使用的时间和 IP（个人令牌另有 User-Agent 里的插件版本和 Claude Code 版本）每分钟最多写一次；吊销 API key 或令牌、停用成员时同时清掉缓存。
 - **会话**：cookie 用 `AUTH_SECRET` 经 HKDF 派生的密钥签名和加密，记着邮箱或系统管理员标记、当前组织、是否只在这个组织里和登录时间；每次请求都重新确认成员和组织仍然启用。系统管理员进入组织时模拟一名在职成员，会话另记被模拟的成员，can 和 scope 按这名成员判断；模拟期间的审计操作人是 `admin`，详情里带着被模拟的成员。
 - **契约**：每个接口都在 `api/routes.go` 登记，带 tag 和安全方案：`session`（会话 cookie）、`key`（API key，带所需的权限）、`token`（插件的个人令牌）。外部应用接口的 tag 是 `applications`，插件接口的 tag 是 `plugin`，网站接口按资源分 tag；web 的代码生成排除这两个 tag 和跳转类的接口（health、login、callback、link）。SCIM 接口 `/scim/v2/*` 由 elimity-com/scim 提供，自带 `/ServiceProviderConfig`、`/ResourceTypes`、`/Schemas` 发现接口，不在契约里。`POST /v1/events` 关掉了 huma 的整体校验，由处理函数按契约里的 TurnEvent、SessionEvent 逐条校验，不合法的放进 rejected；请求体除了 events 不能有别的字段，用原始请求体检查。
 
@@ -51,6 +51,7 @@ docs/openapi.json     接口契约，由 openapi 命令生成
 | 变量 | 必填 | 用途 | 来源 |
 |---|---|---|---|
 | `BASE_URL` | 是 | 网站地址，绝对地址；用来拼登录回调地址 `<BASE_URL>/api/auth/callback`、一次性登录链接和 SCIM 的地址 `<BASE_URL>/scim/v2` | 部署的域名，如 `https://tandem.<公司域名>` |
+| `DEVICE_URL` | 否 | 插件登录（设备授权）的确认页，绝对地址；`POST /v1/device` 把它作为 `verification_uri` 返回，不设时是 `<BASE_URL>/device` | 外部应用提供确认页时设成它的地址，如 `https://<平台域名>/apps/tandem/device` |
 | `DATABASE_URL` | 是 | 统计库的连接地址 | 部署时配置 |
 | `AUTH_SECRET` | 是 | 至少 32 个字符；经 HKDF 派生会话 cookie 的签名和加密密钥。更换后全部会话失效，包括系统管理员的 | 部署时随机生成 |
 | `ADMIN_PASSWORD` | 是 | 至少 12 个字符；系统管理员的密码，`POST /api/auth/admin` 用它的 SHA-256 摘要做常量时间比较 | 部署时随机生成，存进密码库 |

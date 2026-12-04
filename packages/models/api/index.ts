@@ -5,7 +5,8 @@
  * Website API, plugin API, external application API and health check of Tandem.
  *
  * - The website API under /api/* uses the session cookie set by /api/auth/callback, /api/auth/link or /api/auth/admin; a session lasts 8 hours. The administrator, signed in through /api/auth/admin, uses /api/system/* and enters an organization only by impersonating one of its active members (PUT /api/me/organization); its audited actions there carry actor admin and the member in details.
- * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; /v1/install/exchange takes an install code instead.
+ * - The website API also takes organization and user API keys: Authorization: Bearer tdm_org_… or tdm_usr_…, without the rate limit of the external application API. An organization key acts for its organization without a member; a user key acts as its member with the permissions both hold, and when a system key issued it also on the member's own rights; system keys are refused. Audited actions through a key carry its ID in details.key.
+ * - The plugin API (tag plugin) uses the personal token: Authorization: Bearer tdm_…; the plugin gets it through the device authorization of RFC 8628 for the public client tandem-plugin, POST /v1/device and POST /v1/token with form-encoded requests and RFC 6749 errors, after the member approves it with POST /api/me/device.
  * - The external application API (tag applications) uses API keys: Authorization: Bearer tdm_sys_…, tdm_org_… or tdm_usr_…, 60 requests per key per minute; the security requirement of each operation names the permission it needs.
  * - Permissions, roles, scopes, settings and labels are declared in the registry, GET /api/iam/registry.
  * - Request bodies may be compressed with Content-Encoding: gzip; size limits apply to the decompressed body.
@@ -16,11 +17,17 @@
 import * as zod from 'zod';
 
 export const Conversation = zod.object({
-  "ended": zod.iso.datetime({"offset":true}).describe('End of the last visible turn'),
-  "folder": zod.string().nullable().describe('Last folder of the working directory, null when not recorded'),
-  "session": zod.string().describe('Session ID'),
-  "started": zod.iso.datetime({"offset":true}).describe('Start of the first visible turn'),
-  "tokens": zod.int().describe('Tokens used by the model calls of the visible turns'),
+  "content": zod.boolean().describe('Whether the plugin uploaded the conversation; only then has the session a transcript'),
+  "cost": zod.number().describe('Estimated cost of the visible turns in USD'),
+  "duration": zod.int().describe('Seconds from the first visible turn to the end of the session, or to its last visible turn while it runs'),
+  "email": zod.string().describe('Email of the member'),
+  "folder": zod.string().nullable().describe('Folder label of the session, null when not recorded'),
+  "member": zod.uuid().describe('Member ID'),
+  "name": zod.string().describe('Name of the member'),
+  "projects": zod.array(zod.string()).describe('Names of the projects the visible turns are attributed to'),
+  "session": zod.string().describe('Session ID of Claude Code, the same in Langfuse'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start of the first visible turn'),
+  "tokens": zod.int().describe('Tokens of the visible turns'),
   "turns": zod.int().describe('Visible turns')
 })
 
@@ -30,11 +37,17 @@ export type ConversationOutput = zod.output<typeof Conversation>;
 export const PageConversation = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
-  "ended": zod.iso.datetime({"offset":true}).describe('End of the last visible turn'),
-  "folder": zod.string().nullable().describe('Last folder of the working directory, null when not recorded'),
-  "session": zod.string().describe('Session ID'),
-  "started": zod.iso.datetime({"offset":true}).describe('Start of the first visible turn'),
-  "tokens": zod.int().describe('Tokens used by the model calls of the visible turns'),
+  "content": zod.boolean().describe('Whether the plugin uploaded the conversation; only then has the session a transcript'),
+  "cost": zod.number().describe('Estimated cost of the visible turns in USD'),
+  "duration": zod.int().describe('Seconds from the first visible turn to the end of the session, or to its last visible turn while it runs'),
+  "email": zod.string().describe('Email of the member'),
+  "folder": zod.string().nullable().describe('Folder label of the session, null when not recorded'),
+  "member": zod.uuid().describe('Member ID'),
+  "name": zod.string().describe('Name of the member'),
+  "projects": zod.array(zod.string()).describe('Names of the projects the visible turns are attributed to'),
+  "session": zod.string().describe('Session ID of Claude Code, the same in Langfuse'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start of the first visible turn'),
+  "tokens": zod.int().describe('Tokens of the visible turns'),
   "turns": zod.int().describe('Visible turns')
 })).describe('Items of this page'),
   "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
@@ -64,6 +77,7 @@ export type FailureOutput = zod.output<typeof Failure>;
 
 export const Person = zod.object({
   "email": zod.string().describe('Email'),
+  "id": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
 })
@@ -75,6 +89,7 @@ export const PagePerson = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "email": zod.string().describe('Email'),
+  "id": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
 })).describe('Items of this page'),
@@ -86,8 +101,11 @@ export type PagePerson = zod.input<typeof PagePerson>;
 export type PagePersonOutput = zod.output<typeof PagePerson>;
 
 export const Call = zod.object({
-  "input": zod.string().describe('Main input, truncated after 300 characters'),
+  "input": zod.string().describe('Input as uploaded, JSON shown indented'),
   "ok": zod.boolean().describe('Whether the call succeeded'),
+  "output": zod.string().describe('Output as uploaded, JSON shown indented'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start time'),
+  "summary": zod.string().describe('Main input, truncated after 300 characters'),
   "tool": zod.string().describe('Tool name')
 })
 
@@ -95,16 +113,20 @@ export type Call = zod.input<typeof Call>;
 export type CallOutput = zod.output<typeof Call>;
 
 export const Turn = zod.object({
-  "answer": zod.string().describe('Answer'),
+  "answer": zod.string().describe('Final message of the assistant'),
   "calls": zod.array(zod.object({
-  "input": zod.string().describe('Main input, truncated after 300 characters'),
+  "input": zod.string().describe('Input as uploaded, JSON shown indented'),
   "ok": zod.boolean().describe('Whether the call succeeded'),
+  "output": zod.string().describe('Output as uploaded, JSON shown indented'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start time'),
+  "summary": zod.string().describe('Main input, truncated after 300 characters'),
   "tool": zod.string().describe('Tool name')
 })).describe('Tool calls in time order'),
-  "ended": zod.iso.datetime({"offset":true}).describe('End time'),
-  "prompt": zod.string().describe('Prompt'),
-  "started": zod.iso.datetime({"offset":true}).describe('Start time'),
+  "ended_at": zod.iso.datetime({"offset":true}).describe('End time'),
+  "prompt": zod.string().describe('Message of the member'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start time'),
   "state": zod.enum(['done', 'interrupted', 'failed']).describe('Done, interrupted or failed'),
+  "tokens": zod.int().describe('Tokens of the model calls of the turn'),
   "turn": zod.int().describe('Turn number')
 })
 
@@ -114,31 +136,37 @@ export type TurnOutput = zod.output<typeof Turn>;
 export const Transcript = zod.object({
   "email": zod.string().describe('Email of the member'),
   "folder": zod.string().nullable().describe('Last folder of the working directory, null when not recorded'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name of the member'),
   "session": zod.string().describe('Session ID'),
   "turns": zod.array(zod.object({
-  "answer": zod.string().describe('Answer'),
+  "answer": zod.string().describe('Final message of the assistant'),
   "calls": zod.array(zod.object({
-  "input": zod.string().describe('Main input, truncated after 300 characters'),
+  "input": zod.string().describe('Input as uploaded, JSON shown indented'),
   "ok": zod.boolean().describe('Whether the call succeeded'),
+  "output": zod.string().describe('Output as uploaded, JSON shown indented'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start time'),
+  "summary": zod.string().describe('Main input, truncated after 300 characters'),
   "tool": zod.string().describe('Tool name')
 })).describe('Tool calls in time order'),
-  "ended": zod.iso.datetime({"offset":true}).describe('End time'),
-  "prompt": zod.string().describe('Prompt'),
-  "started": zod.iso.datetime({"offset":true}).describe('Start time'),
+  "ended_at": zod.iso.datetime({"offset":true}).describe('End time'),
+  "prompt": zod.string().describe('Message of the member'),
+  "started_at": zod.iso.datetime({"offset":true}).describe('Start time'),
   "state": zod.enum(['done', 'interrupted', 'failed']).describe('Done, interrupted or failed'),
+  "tokens": zod.int().describe('Tokens of the model calls of the turn'),
   "turn": zod.int().describe('Turn number')
-})).describe('Visible turns in order')
+})).describe('Visible turns in order, empty when the conversation was not uploaded')
 })
 
 export type Transcript = zod.input<typeof Transcript>;
 export type TranscriptOutput = zod.output<typeof Transcript>;
 
 export const Deletion = zod.object({
-  "email": zod.string().describe('Email of the member who asked to delete their data'),
+  "email": zod.string().describe('Email of the member'),
   "handled_at": zod.iso.datetime({"offset":true}).nullable().describe('Time it was handled, null while pending'),
   "handler": zod.string().nullable().describe('Email of who handled it, null while pending'),
   "id": zod.uuid().describe('Request ID'),
+  "member": zod.uuid().describe('Member ID of who asked to delete their data'),
   "name": zod.string().describe('Name of the member'),
   "note": zod.string().nullable().describe('Note of the handler'),
   "requested_at": zod.iso.datetime({"offset":true}).describe('Time of the request'),
@@ -152,10 +180,11 @@ export type DeletionOutput = zod.output<typeof Deletion>;
 export const PageDeletion = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
-  "email": zod.string().describe('Email of the member who asked to delete their data'),
+  "email": zod.string().describe('Email of the member'),
   "handled_at": zod.iso.datetime({"offset":true}).nullable().describe('Time it was handled, null while pending'),
   "handler": zod.string().nullable().describe('Email of who handled it, null while pending'),
   "id": zod.uuid().describe('Request ID'),
+  "member": zod.uuid().describe('Member ID of who asked to delete their data'),
   "name": zod.string().describe('Name of the member'),
   "note": zod.string().nullable().describe('Note of the handler'),
   "requested_at": zod.iso.datetime({"offset":true}).describe('Time of the request'),
@@ -183,6 +212,7 @@ export type DeletionPatchOutput = zod.output<typeof DeletionPatch>;
 export const Silence = zod.object({
   "detected_at": zod.iso.datetime({"offset":true}).describe('First daily check that found the member silent'),
   "email": zod.string().describe('Email'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the member\'s last turn'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
@@ -196,6 +226,7 @@ export const PageSilence = zod.object({
   "items": zod.array(zod.object({
   "detected_at": zod.iso.datetime({"offset":true}).describe('First daily check that found the member silent'),
   "email": zod.string().describe('Email'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the member\'s last turn'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
@@ -210,10 +241,11 @@ export type PageSilenceOutput = zod.output<typeof PageSilence>;
 export const Token = zod.object({
   "client_version": zod.string().nullable().describe('Claude Code version reported by the last request'),
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
-  "email": zod.string().describe('Email of the member the token belongs to'),
+  "email": zod.string().describe('Email of the member'),
   "hint": zod.string().describe('Last 4 characters of the token'),
   "id": zod.uuid().describe('Token ID'),
   "ip": zod.string().nullable().describe('IP address of the last request'),
+  "member": zod.uuid().describe('Member ID the token belongs to'),
   "name": zod.string().describe('Name of the member'),
   "plugin_version": zod.string().nullable().describe('Plugin version reported by the last request'),
   "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('Revocation time, null while the token is valid'),
@@ -229,10 +261,11 @@ export const PageToken = zod.object({
   "items": zod.array(zod.object({
   "client_version": zod.string().nullable().describe('Claude Code version reported by the last request'),
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
-  "email": zod.string().describe('Email of the member the token belongs to'),
+  "email": zod.string().describe('Email of the member'),
   "hint": zod.string().describe('Last 4 characters of the token'),
   "id": zod.uuid().describe('Token ID'),
   "ip": zod.string().nullable().describe('IP address of the last request'),
+  "member": zod.uuid().describe('Member ID the token belongs to'),
   "name": zod.string().describe('Name of the member'),
   "plugin_version": zod.string().nullable().describe('Plugin version reported by the last request'),
   "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('Revocation time, null while the token is valid'),
@@ -292,13 +325,42 @@ export const Password = zod.object({
 export type Password = zod.input<typeof Password>;
 export type PasswordOutput = zod.output<typeof Password>;
 
+export const Caller = zod.object({
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
+  "id": zod.uuid().describe('Key ID'),
+  "level": zod.enum(['system', 'organization', 'user']).describe('Level of the calling key'),
+  "member": zod.uuid().nullable().describe('Member ID of the key, only for user keys'),
+  "name": zod.string().describe('Name'),
+  "organization": zod.string().nullable().describe('Organization of the key, null for system keys'),
+  "permissions": zod.array(zod.string()).describe('Permissions carried by the key')
+})
+
+export type Caller = zod.input<typeof Caller>;
+export type CallerOutput = zod.output<typeof Caller>;
+
+export const MemberBinding = zod.object({
+  "role": zod.string().describe('Slug of the role'),
+  "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
+})
+
+export type MemberBinding = zod.input<typeof MemberBinding>;
+export type MemberBindingOutput = zod.output<typeof MemberBinding>;
+
 export const Member = zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
   "attributes": zod.record(zod.string(), zod.string()).describe('Extension attributes, not interpreted'),
+  "bindings": zod.array(zod.object({
+  "role": zod.string().describe('Slug of the role'),
+  "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
+})).describe('Roles bound to the member directly, not through groups'),
   "email": zod.string().describe('Lowercase email'),
   "external_id": zod.string().nullable().describe('ID of the member in the external application or identity provider'),
   "groups": zod.array(zod.string()).describe('Slugs of the groups the member belongs to'),
-  "manager": zod.string().nullable().describe('Email of the manager, null when none'),
+  "id": zod.uuid().describe('Member ID, generated by Tandem and stable; emails can change'),
+  "manager": zod.uuid().nullable().describe('Member ID of the manager, null when none'),
+  "manager_name": zod.string().nullable().describe('Name of the manager, null when none'),
   "name": zod.string().describe('Name'),
   "source": zod.enum(['manual', 'external', 'synced']).describe('Who maintains the member: the website, an external application or SCIM'),
   "status": zod.enum(['active', 'inactive']).describe('Active or inactive'),
@@ -331,19 +393,35 @@ export const Me = zod.object({
   "admin": zod.boolean().describe('Whether the signed-in person is the administrator: it alone uses the system area, and inside an organization it impersonates the member in member'),
   "confined": zod.boolean().describe('Whether the session is confined to its organization: it started through a one-time login link and cannot switch organization'),
   "email": zod.string().nullable().describe('Email of the signed-in person, null for the administrator'),
+  "key": zod.object({
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
+  "id": zod.uuid().describe('Key ID'),
+  "level": zod.enum(['system', 'organization', 'user']).describe('Level of the calling key'),
+  "member": zod.uuid().nullable().describe('Member ID of the key, only for user keys'),
+  "name": zod.string().describe('Name'),
+  "organization": zod.string().nullable().describe('Organization of the key, null for system keys'),
+  "permissions": zod.array(zod.string()).describe('Permissions carried by the key')
+}).optional().describe('The API key of the request, absent for sessions'),
   "member": zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
   "attributes": zod.record(zod.string(), zod.string()).describe('Extension attributes, not interpreted'),
+  "bindings": zod.array(zod.object({
+  "role": zod.string().describe('Slug of the role'),
+  "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
+})).describe('Roles bound to the member directly, not through groups'),
   "email": zod.string().describe('Lowercase email'),
   "external_id": zod.string().nullable().describe('ID of the member in the external application or identity provider'),
   "groups": zod.array(zod.string()).describe('Slugs of the groups the member belongs to'),
-  "manager": zod.string().nullable().describe('Email of the manager, null when none'),
+  "id": zod.uuid().describe('Member ID, generated by Tandem and stable; emails can change'),
+  "manager": zod.uuid().nullable().describe('Member ID of the manager, null when none'),
+  "manager_name": zod.string().nullable().describe('Name of the manager, null when none'),
   "name": zod.string().describe('Name'),
   "source": zod.enum(['manual', 'external', 'synced']).describe('Who maintains the member: the website, an external application or SCIM'),
   "status": zod.enum(['active', 'inactive']).describe('Active or inactive'),
   "timezone": zod.string().describe('IANA time zone'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
-}).optional().describe('The member the session acts as in the current organization: the signed-in member, or the member the administrator impersonates; absent when no organization is selected'),
+}).optional().describe('The member the session acts as in the current organization: the signed-in member, the member the administrator impersonates, or the member of a user key; absent when no organization is selected and for organization keys'),
   "organization": zod.object({
   "active": zod.boolean().describe('Whether the organization is enabled'),
   "external_id": zod.string().nullable().describe('ID of the organization in the external application, null when not set'),
@@ -359,7 +437,7 @@ export const Me = zod.object({
   "permissions": zod.array(zod.object({
   "permission": zod.string().describe('Permission'),
   "scopes": zod.array(zod.string()).describe('organization when it covers the whole organization; otherwise unit:<slug path>, project:<slug>, self and reports, the caller\'s own unit written as unit:<slug path>')
-})).describe('Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member; empty when no organization is selected. The website shows menus and buttons by them, the api decides')
+})).describe('Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member, narrowed to the permissions of a user key; those of an organization key on the organization; empty when no organization is selected. The website shows menus and buttons by them, the api decides')
 })
 
 export type Me = zod.input<typeof Me>;
@@ -367,12 +445,16 @@ export type MeOutput = zod.output<typeof Me>;
 
 export const Audit = zod.object({
   "action": zod.string().describe('<domain>.<resource>.<operation>, such as iam.units.move'),
-  "actor": zod.string().describe('Email of a user, key:<id> for an API key, admin for the administrator, or system'),
+  "actor": zod.string().describe('user:<member ID> for a member, key:<id> for an API key, admin for the administrator, or system'),
+  "actor_email": zod.string().nullable().describe('Email of the member of a user:<member ID> actor'),
+  "actor_name": zod.string().nullable().describe('Name of the member of a user:<member ID> actor'),
   "at": zod.iso.datetime({"offset":true}).describe('Time of the action'),
-  "details": zod.unknown().describe('What changed and how many, null when nothing'),
+  "details": zod.unknown().describe('What changed and how many, null when nothing; member holds the member ID the administrator impersonated'),
   "id": zod.int().describe('Entry ID'),
+  "member_email": zod.string().nullable().describe('Email of the member in details.member'),
+  "member_name": zod.string().nullable().describe('Name of the member in details.member'),
   "organization": zod.uuid().nullable().describe('Organization the action concerns, null for actions on the system'),
-  "target_id": zod.string().nullable().describe('ID of the object, such as an email or a unit ID'),
+  "target_id": zod.string().nullable().describe('ID of the object, such as a member ID or a unit ID'),
   "target_type": zod.string().nullable().describe('Type of the object, such as member or unit')
 })
 
@@ -383,12 +465,16 @@ export const PageAudit = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "action": zod.string().describe('<domain>.<resource>.<operation>, such as iam.units.move'),
-  "actor": zod.string().describe('Email of a user, key:<id> for an API key, admin for the administrator, or system'),
+  "actor": zod.string().describe('user:<member ID> for a member, key:<id> for an API key, admin for the administrator, or system'),
+  "actor_email": zod.string().nullable().describe('Email of the member of a user:<member ID> actor'),
+  "actor_name": zod.string().nullable().describe('Name of the member of a user:<member ID> actor'),
   "at": zod.iso.datetime({"offset":true}).describe('Time of the action'),
-  "details": zod.unknown().describe('What changed and how many, null when nothing'),
+  "details": zod.unknown().describe('What changed and how many, null when nothing; member holds the member ID the administrator impersonated'),
   "id": zod.int().describe('Entry ID'),
+  "member_email": zod.string().nullable().describe('Email of the member in details.member'),
+  "member_name": zod.string().nullable().describe('Name of the member in details.member'),
   "organization": zod.uuid().nullable().describe('Organization the action concerns, null for actions on the system'),
-  "target_id": zod.string().nullable().describe('ID of the object, such as an email or a unit ID'),
+  "target_id": zod.string().nullable().describe('ID of the object, such as a member ID or a unit ID'),
   "target_type": zod.string().nullable().describe('Type of the object, such as member or unit')
 })).describe('Items of this page'),
   "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
@@ -438,14 +524,16 @@ export type AuditSummary = zod.input<typeof AuditSummary>;
 export type AuditSummaryOutput = zod.output<typeof AuditSummary>;
 
 export const Binding = zod.object({
+  "email": zod.string().nullable().describe('Email of the member, null for a group'),
   "id": zod.int().describe('Binding ID'),
   "name": zod.string().describe('Name of the member or the group'),
   "permissions": zod.array(zod.string()).describe('Permissions of the role in effect on this scope for this principal'),
-  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "principal": zod.string().describe('user:<member ID> or group:<slug>'),
   "relation": zod.union([zod.literal('own'),zod.literal('inherited'),zod.literal('descendant'),zod.literal(null)]).nullable().describe('With node: own on the node, inherited from above it, or on a descendant; null without node'),
   "role": zod.string().describe('Slug of the role'),
   "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
-  "size": zod.int().nullable().describe('Members of the group, null for a user')
+  "size": zod.int().nullable().describe('Members of the group, null for a user'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
 })
 
 export type Binding = zod.input<typeof Binding>;
@@ -454,14 +542,16 @@ export type BindingOutput = zod.output<typeof Binding>;
 export const PageBinding = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
+  "email": zod.string().nullable().describe('Email of the member, null for a group'),
   "id": zod.int().describe('Binding ID'),
   "name": zod.string().describe('Name of the member or the group'),
   "permissions": zod.array(zod.string()).describe('Permissions of the role in effect on this scope for this principal'),
-  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "principal": zod.string().describe('user:<member ID> or group:<slug>'),
   "relation": zod.union([zod.literal('own'),zod.literal('inherited'),zod.literal('descendant'),zod.literal(null)]).nullable().describe('With node: own on the node, inherited from above it, or on a descendant; null without node'),
   "role": zod.string().describe('Slug of the role'),
   "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
-  "size": zod.int().nullable().describe('Members of the group, null for a user')
+  "size": zod.int().nullable().describe('Members of the group, null for a user'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
 })).describe('Items of this page'),
   "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
   "total": zod.int().describe('Items that match the filters and the search')
@@ -477,7 +567,7 @@ export const bindingInputScopeMax = 800;
 
 
 export const BindingInput = zod.object({
-  "principal": zod.string().max(bindingInputPrincipalMax).describe('user:<email> or group:<slug>'),
+  "principal": zod.string().max(bindingInputPrincipalMax).describe('user:<member ID> or group:<slug>'),
   "role": zod.string().regex(bindingInputRoleRegExp).describe('Slug of a predefined or custom role'),
   "scope": zod.string().max(bindingInputScopeMax).describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit (the member\'s own unit) and reports (the member\'s reporting line)')
 })
@@ -487,6 +577,7 @@ export type BindingInputOutput = zod.output<typeof BindingInput>;
 
 export const Membership = zod.object({
   "email": zod.string().describe('Email of the member'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name of the member'),
   "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
 })
@@ -500,6 +591,7 @@ export const Group = zod.object({
   "id": zod.int().describe('Group ID'),
   "members": zod.array(zod.object({
   "email": zod.string().describe('Email of the member'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name of the member'),
   "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
 })).describe('Members of the group; GET /api/iam/groups/{group}/members pages, sorts and searches them'),
@@ -519,6 +611,7 @@ export const PageGroup = zod.object({
   "id": zod.int().describe('Group ID'),
   "members": zod.array(zod.object({
   "email": zod.string().describe('Email of the member'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name of the member'),
   "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
 })).describe('Members of the group; GET /api/iam/groups/{group}/members pages, sorts and searches them'),
@@ -561,6 +654,7 @@ export const PageMembership = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "email": zod.string().describe('Email of the member'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name of the member'),
   "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
 })).describe('Items of this page'),
@@ -571,17 +665,30 @@ export const PageMembership = zod.object({
 export type PageMembership = zod.input<typeof PageMembership>;
 export type PageMembershipOutput = zod.output<typeof PageMembership>;
 
+export const Issuer = zod.object({
+  "id": zod.uuid().describe('Key ID'),
+  "name": zod.string().describe('Name')
+})
+
+export type Issuer = zod.input<typeof Issuer>;
+export type IssuerOutput = zod.output<typeof Issuer>;
+
 export const Key = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
-  "creator": zod.string().nullable().describe('Email of the user who created the key, system for the command line, null when an API key created it'),
-  "email": zod.string().nullable().describe('Member the key belongs to, only for user keys'),
+  "creator": zod.string().nullable().describe('Who created the key: user:<member ID>, admin for the administrator, system for the command line; null when an API key issued it'),
+  "creator_name": zod.string().nullable().describe('Name of the member who created the key, null otherwise'),
+  "email": zod.string().nullable().describe('Email of the member, only for user keys'),
   "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
   "hint": zod.string().describe('Last 4 characters of the key'),
   "id": zod.uuid().describe('Key ID'),
+  "issuer": zod.object({
+  "id": zod.uuid().describe('Key ID'),
+  "name": zod.string().describe('Name')
+}).optional().describe('The API key that issued this key, absent when a person or the command line created it or the issuing key has been deleted'),
   "level": zod.enum(['system', 'organization', 'user']).describe('Level'),
+  "member": zod.uuid().nullable().describe('Member ID the key belongs to, only for user keys'),
   "name": zod.string().describe('Name'),
   "organization": zod.string().nullable().describe('Organization the key belongs to, null for system keys'),
-  "parent": zod.string().nullable().describe('ID of the API key that created this key'),
   "permissions": zod.array(zod.string()).describe('Permissions carried by the key'),
   "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last use, null when never used')
 })
@@ -593,15 +700,20 @@ export const PageKey = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
-  "creator": zod.string().nullable().describe('Email of the user who created the key, system for the command line, null when an API key created it'),
-  "email": zod.string().nullable().describe('Member the key belongs to, only for user keys'),
+  "creator": zod.string().nullable().describe('Who created the key: user:<member ID>, admin for the administrator, system for the command line; null when an API key issued it'),
+  "creator_name": zod.string().nullable().describe('Name of the member who created the key, null otherwise'),
+  "email": zod.string().nullable().describe('Email of the member, only for user keys'),
   "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
   "hint": zod.string().describe('Last 4 characters of the key'),
   "id": zod.uuid().describe('Key ID'),
+  "issuer": zod.object({
+  "id": zod.uuid().describe('Key ID'),
+  "name": zod.string().describe('Name')
+}).optional().describe('The API key that issued this key, absent when a person or the command line created it or the issuing key has been deleted'),
   "level": zod.enum(['system', 'organization', 'user']).describe('Level'),
+  "member": zod.uuid().nullable().describe('Member ID the key belongs to, only for user keys'),
   "name": zod.string().describe('Name'),
   "organization": zod.string().nullable().describe('Organization the key belongs to, null for system keys'),
-  "parent": zod.string().nullable().describe('ID of the API key that created this key'),
   "permissions": zod.array(zod.string()).describe('Permissions carried by the key'),
   "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last use, null when never used')
 })).describe('Items of this page'),
@@ -612,23 +724,20 @@ export const PageKey = zod.object({
 export type PageKey = zod.input<typeof PageKey>;
 export type PageKeyOutput = zod.output<typeof PageKey>;
 
-export const keyInputExpiresInDaysMin = 1;
-export const keyInputExpiresInDaysMax = 365;
+export const organizationKeyInputNameMin = 1;
+export const organizationKeyInputNameMax = 100;
 
-export const keyInputNameMin = 1;
-export const keyInputNameMax = 100;
-
-export const keyInputPermissionsMin = 1;
+export const organizationKeyInputRolesMin = 1;
 
 
-export const KeyInput = zod.object({
-  "expires_in_days": zod.int().min(keyInputExpiresInDaysMin).max(keyInputExpiresInDaysMax).optional().describe('Days until the key expires; required for organization and user keys'),
-  "name": zod.string().min(keyInputNameMin).max(keyInputNameMax).describe('Name'),
-  "permissions": zod.array(zod.string()).min(keyInputPermissionsMin).describe('Permissions of the registry the key carries; they can only narrow what its creator has')
+export const OrganizationKeyInput = zod.object({
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
+  "name": zod.string().min(organizationKeyInputNameMin).max(organizationKeyInputNameMax).describe('Name'),
+  "roles": zod.array(zod.string()).min(organizationKeyInputRolesMin).describe('Slugs of predefined or custom roles; the key carries their permissions that can be bound on the organization to a key, within what its creator has')
 })
 
-export type KeyInput = zod.input<typeof KeyInput>;
-export type KeyInputOutput = zod.output<typeof KeyInput>;
+export type OrganizationKeyInput = zod.input<typeof OrganizationKeyInput>;
+export type OrganizationKeyInputOutput = zod.output<typeof OrganizationKeyInput>;
 
 export const IssuedKey = zod.object({
   "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
@@ -645,10 +754,17 @@ export const PageMember = zod.object({
   "items": zod.array(zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
   "attributes": zod.record(zod.string(), zod.string()).describe('Extension attributes, not interpreted'),
+  "bindings": zod.array(zod.object({
+  "role": zod.string().describe('Slug of the role'),
+  "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
+  "source": zod.enum(['manual', 'external']).describe('Who maintains the binding: the website, or an external application through the roles of the member')
+})).describe('Roles bound to the member directly, not through groups'),
   "email": zod.string().describe('Lowercase email'),
   "external_id": zod.string().nullable().describe('ID of the member in the external application or identity provider'),
   "groups": zod.array(zod.string()).describe('Slugs of the groups the member belongs to'),
-  "manager": zod.string().nullable().describe('Email of the manager, null when none'),
+  "id": zod.uuid().describe('Member ID, generated by Tandem and stable; emails can change'),
+  "manager": zod.uuid().nullable().describe('Member ID of the manager, null when none'),
+  "manager_name": zod.string().nullable().describe('Name of the manager, null when none'),
   "name": zod.string().describe('Name'),
   "source": zod.enum(['manual', 'external', 'synced']).describe('Who maintains the member: the website, an external application or SCIM'),
   "status": zod.enum(['active', 'inactive']).describe('Active or inactive'),
@@ -661,6 +777,29 @@ export const PageMember = zod.object({
 
 export type PageMember = zod.input<typeof PageMember>;
 export type PageMemberOutput = zod.output<typeof PageMember>;
+
+export const newMemberEmailMax = 320;
+
+export const newMemberNameMin = 1;
+export const newMemberNameMax = 200;
+
+export const newMemberTimezoneMax = 64;
+
+export const newMemberUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
+
+export const NewMember = zod.object({
+  "account": zod.enum(['none', 'team', 'api']).optional().describe('Claude account type, none by default'),
+  "attributes": zod.record(zod.string(), zod.string()).optional().describe('Extension attributes: at most 50, keys up to 64 and values up to 256 characters'),
+  "email": zod.email().max(newMemberEmailMax).describe('Email, unique in the organization'),
+  "manager": zod.uuid().optional().describe('Member ID of the manager'),
+  "name": zod.string().min(newMemberNameMin).max(newMemberNameMax).describe('Name'),
+  "status": zod.enum(['active', 'inactive']).optional().describe('active by default; inactive revokes the member\'s plugin tokens'),
+  "timezone": zod.string().max(newMemberTimezoneMax).optional().describe('IANA time zone; the organization\'s default when omitted'),
+  "unit": zod.string().regex(newMemberUnitRegExp).optional().describe('Slug path of the unit; unassigned when omitted')
+})
+
+export type NewMember = zod.input<typeof NewMember>;
+export type NewMemberOutput = zod.output<typeof NewMember>;
 
 export const importInputCsvMin = 1;
 
@@ -764,7 +903,7 @@ export const memberInputUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,6
 export const MemberInput = zod.object({
   "account": zod.enum(['none', 'team', 'api']).optional().describe('Claude account type, none by default'),
   "attributes": zod.record(zod.string(), zod.string()).optional().describe('Extension attributes: at most 50, keys up to 64 and values up to 256 characters'),
-  "manager": zod.email().optional().describe('Email of the manager'),
+  "manager": zod.uuid().optional().describe('Member ID of the manager'),
   "name": zod.string().min(memberInputNameMin).max(memberInputNameMax).describe('Name'),
   "status": zod.enum(['active', 'inactive']).optional().describe('active by default; inactive revokes the member\'s plugin tokens'),
   "timezone": zod.string().max(memberInputTimezoneMax).optional().describe('IANA time zone; the organization\'s default when omitted'),
@@ -775,8 +914,9 @@ export type MemberInput = zod.input<typeof MemberInput>;
 export type MemberInputOutput = zod.output<typeof MemberInput>;
 
 export const Principal = zod.object({
+  "email": zod.string().nullable().describe('Email of the member, null for a group'),
   "name": zod.string().describe('Name of the member or the group'),
-  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "principal": zod.string().describe('user:<member ID> or group:<slug>'),
   "size": zod.int().nullable().describe('Members of the group, null for a user'),
   "unit": zod.string().nullable().describe('Slug path of the member\'s unit, null for groups and unassigned members')
 })
@@ -787,8 +927,9 @@ export type PrincipalOutput = zod.output<typeof Principal>;
 export const PagePrincipal = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
+  "email": zod.string().nullable().describe('Email of the member, null for a group'),
   "name": zod.string().describe('Name of the member or the group'),
-  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "principal": zod.string().describe('user:<member ID> or group:<slug>'),
   "size": zod.int().nullable().describe('Members of the group, null for a user'),
   "unit": zod.string().nullable().describe('Slug path of the member\'s unit, null for groups and unassigned members')
 })).describe('Items of this page'),
@@ -932,6 +1073,7 @@ export type LabelType = zod.input<typeof LabelType>;
 export type LabelTypeOutput = zod.output<typeof LabelType>;
 
 export const Permission = zod.object({
+  "issuer": zod.string().nullable().describe('Keys carry the permission only when a system key holding this permission issues them; null when no such condition applies'),
   "name": zod.string().describe('Permission, such as iam.units.write; display name is permission.<name>'),
   "principals": zod.array(zod.string()).describe('Principals it can be bound to: user, group and key'),
   "scopes": zod.array(zod.string()).describe('Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area')
@@ -981,6 +1123,7 @@ export const Registry = zod.object({
   "source": zod.string().describe('Who reports the label')
 })).describe('Labels kept on business records'),
   "permissions": zod.array(zod.object({
+  "issuer": zod.string().nullable().describe('Keys carry the permission only when a system key holding this permission issues them; null when no such condition applies'),
   "name": zod.string().describe('Permission, such as iam.units.write; display name is permission.<name>'),
   "principals": zod.array(zod.string()).describe('Principals it can be bound to: user, group and key'),
   "scopes": zod.array(zod.string()).describe('Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area')
@@ -1082,15 +1225,20 @@ export const Sync = zod.object({
   "groups": zod.int().describe('Groups maintained by SCIM'),
   "keys": zod.array(zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
-  "creator": zod.string().nullable().describe('Email of the user who created the key, system for the command line, null when an API key created it'),
-  "email": zod.string().nullable().describe('Member the key belongs to, only for user keys'),
+  "creator": zod.string().nullable().describe('Who created the key: user:<member ID>, admin for the administrator, system for the command line; null when an API key issued it'),
+  "creator_name": zod.string().nullable().describe('Name of the member who created the key, null otherwise'),
+  "email": zod.string().nullable().describe('Email of the member, only for user keys'),
   "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
   "hint": zod.string().describe('Last 4 characters of the key'),
   "id": zod.uuid().describe('Key ID'),
+  "issuer": zod.object({
+  "id": zod.uuid().describe('Key ID'),
+  "name": zod.string().describe('Name')
+}).optional().describe('The API key that issued this key, absent when a person or the command line created it or the issuing key has been deleted'),
   "level": zod.enum(['system', 'organization', 'user']).describe('Level'),
+  "member": zod.uuid().nullable().describe('Member ID the key belongs to, only for user keys'),
   "name": zod.string().describe('Name'),
   "organization": zod.string().nullable().describe('Organization the key belongs to, null for system keys'),
-  "parent": zod.string().nullable().describe('ID of the API key that created this key'),
   "permissions": zod.array(zod.string()).describe('Permissions carried by the key'),
   "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last use, null when never used')
 })).describe('Keys of the organization that carry iam.scim'),
@@ -1178,19 +1326,44 @@ export const Config = zod.object({
 export type Config = zod.input<typeof Config>;
 export type ConfigOutput = zod.output<typeof Config>;
 
-export const Code = zod.object({
-  "code": zod.string().describe('Install code for /tandem-login'),
-  "expires_at": zod.iso.datetime({"offset":true}).describe('The code works once and expires 10 minutes after it is created')
+export const Device = zod.object({
+  "client_id": zod.string().describe('Client that asks for a personal token'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('When the client asked'),
+  "expires_at": zod.iso.datetime({"offset":true}).describe('When the request expires')
 })
 
-export type Code = zod.input<typeof Code>;
-export type CodeOutput = zod.output<typeof Code>;
+export type Device = zod.input<typeof Device>;
+export type DeviceOutput = zod.output<typeof Device>;
 
-export const switchMemberMax = 320;
+export const decisionUserCodeMin = 1;
+export const decisionUserCodeMax = 32;
 
+
+export const Decision = zod.object({
+  "approve": zod.boolean().describe('true issues a personal token of the current organization and member to the client, false denies it'),
+  "user_code": zod.string().min(decisionUserCodeMin).max(decisionUserCodeMax).describe('User code shown by the plugin; case, spaces and hyphens are ignored')
+})
+
+export type Decision = zod.input<typeof Decision>;
+export type DecisionOutput = zod.output<typeof Decision>;
+
+export const userKeyInputNameMin = 1;
+export const userKeyInputNameMax = 100;
+
+export const userKeyInputPermissionsMin = 1;
+
+
+export const UserKeyInput = zod.object({
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
+  "name": zod.string().min(userKeyInputNameMin).max(userKeyInputNameMax).describe('Name'),
+  "permissions": zod.array(zod.string()).min(userKeyInputPermissionsMin).optional().describe('Permissions the key carries, among those the member holds now in some scope and the creator may grant; all of them when omitted')
+})
+
+export type UserKeyInput = zod.input<typeof UserKeyInput>;
+export type UserKeyInputOutput = zod.output<typeof UserKeyInput>;
 
 export const Switch = zod.object({
-  "member": zod.string().max(switchMemberMax).optional().describe('Email of the active member to impersonate: required for the administrator, refused for everyone else'),
+  "member": zod.uuid().optional().describe('Member ID of the active member to impersonate: required for the administrator, refused for everyone else'),
   "organization": zod.uuid().describe('ID of the organization to enter')
 })
 
@@ -1319,6 +1492,12 @@ export const Report = zod.object({
   "from": zod.int().describe('Smallest value in the bucket'),
   "to": zod.int().nullable().describe('Largest value in the bucket, null for the last bucket')
 })).describe('Sessions with turns in the range by those turns: 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64 or more'),
+  "member": zod.object({
+  "email": zod.string().describe('Email'),
+  "id": zod.uuid().describe('Member ID'),
+  "name": zod.string().describe('Name'),
+  "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
+}).describe('The member of the report'),
   "models": zod.array(zod.object({
   "cost": zod.number().nullable().describe('Estimated cost of the model in the range in USD; null when none of its usage in the range has a price'),
   "model": zod.string().describe('Model ID'),
@@ -1364,8 +1543,9 @@ export const Share = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Time of the latest sharing'),
   "email": zod.string().describe('Email of the member who shared the report'),
   "id": zod.uuid().describe('Share ID'),
-  "manager_email": zod.string().describe('Email of the manager who receives it'),
+  "manager": zod.uuid().describe('Member ID of the manager who receives it'),
   "manager_name": zod.string().describe('Name of the manager'),
+  "member": zod.uuid().describe('Member ID of who shared the report'),
   "name": zod.string().describe('Name of the member who shared the report'),
   "read_at": zod.iso.datetime({"offset":true}).nullable().describe('Time the manager first opened it, null while unread'),
   "week_start": zod.iso.date().describe('Monday of the week')
@@ -1380,8 +1560,9 @@ export const PageShare = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Time of the latest sharing'),
   "email": zod.string().describe('Email of the member who shared the report'),
   "id": zod.uuid().describe('Share ID'),
-  "manager_email": zod.string().describe('Email of the manager who receives it'),
+  "manager": zod.uuid().describe('Member ID of the manager who receives it'),
   "manager_name": zod.string().describe('Name of the manager'),
+  "member": zod.uuid().describe('Member ID of who shared the report'),
   "name": zod.string().describe('Name of the member who shared the report'),
   "read_at": zod.iso.datetime({"offset":true}).nullable().describe('Time the manager first opened it, null while unread'),
   "week_start": zod.iso.date().describe('Monday of the week')
@@ -1443,8 +1624,9 @@ export const ShareDetail = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Time of the latest sharing'),
   "email": zod.string().describe('Email of the member who shared the report'),
   "id": zod.uuid().describe('Share ID'),
-  "manager_email": zod.string().describe('Email of the manager who receives it'),
+  "manager": zod.uuid().describe('Member ID of the manager who receives it'),
   "manager_name": zod.string().describe('Name of the manager'),
+  "member": zod.uuid().describe('Member ID of who shared the report'),
   "name": zod.string().describe('Name of the member who shared the report'),
   "read_at": zod.iso.datetime({"offset":true}).nullable().describe('Time the manager first opened it, null while unread'),
   "week_start": zod.iso.date().describe('Monday of the week')
@@ -1459,6 +1641,7 @@ export const Activity = zod.object({
   "connectors": zod.array(zod.string()).describe('The 3 most called MCP servers in the range'),
   "cost": zod.number().describe('Estimated cost in USD'),
   "email": zod.string().describe('Email'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "plugin": zod.enum(['unbound', 'normal', 'silent', 'stale']).describe('Plugin status: unbound without a valid token, silent on the silence list, normal with a report in the last 72 hours, otherwise stale'),
   "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Start of the member\'s last turn in the scope, null when none'),
@@ -1491,6 +1674,7 @@ export const List = zod.object({
   "connectors": zod.array(zod.string()).describe('The 3 most called MCP servers in the range'),
   "cost": zod.number().describe('Estimated cost in USD'),
   "email": zod.string().describe('Email'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "plugin": zod.enum(['unbound', 'normal', 'silent', 'stale']).describe('Plugin status: unbound without a valid token, silent on the silence list, normal with a report in the last 72 hours, otherwise stale'),
   "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Start of the member\'s last turn in the scope, null when none'),
@@ -1530,6 +1714,7 @@ export const Activities = zod.object({
   "connectors": zod.array(zod.string()).describe('The 3 most called MCP servers in the range'),
   "cost": zod.number().describe('Estimated cost in USD'),
   "email": zod.string().describe('Email'),
+  "member": zod.uuid().describe('Member ID'),
   "name": zod.string().describe('Name'),
   "plugin": zod.enum(['unbound', 'normal', 'silent', 'stale']).describe('Plugin status: unbound without a valid token, silent on the silence list, normal with a report in the last 72 hours, otherwise stale'),
   "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Start of the member\'s last turn in the scope, null when none'),
@@ -1798,6 +1983,21 @@ export const Breakdown = zod.object({
 export type Breakdown = zod.input<typeof Breakdown>;
 export type BreakdownOutput = zod.output<typeof Breakdown>;
 
+export const systemKeyInputNameMin = 1;
+export const systemKeyInputNameMax = 100;
+
+export const systemKeyInputPermissionsMin = 1;
+
+
+export const SystemKeyInput = zod.object({
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
+  "name": zod.string().min(systemKeyInputNameMin).max(systemKeyInputNameMax).describe('Name'),
+  "permissions": zod.array(zod.string()).min(systemKeyInputPermissionsMin).describe('System permissions the key carries')
+})
+
+export type SystemKeyInput = zod.input<typeof SystemKeyInput>;
+export type SystemKeyInputOutput = zod.output<typeof SystemKeyInput>;
+
 export const Consumption = zod.object({
   "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
   "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
@@ -1893,7 +2093,8 @@ export type OrganizationPatchOutput = zod.output<typeof OrganizationPatch>;
 
 export const Candidate = zod.object({
   "admin": zod.boolean().describe('Whether the member holds the admin role on the organization, directly or through a group'),
-  "email": zod.string().describe('Email of the active member'),
+  "email": zod.string().describe('Email'),
+  "id": zod.uuid().describe('Member ID of the active member'),
   "name": zod.string().describe('Name'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
 })
@@ -1905,7 +2106,8 @@ export const PageCandidate = zod.object({
   "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "admin": zod.boolean().describe('Whether the member holds the admin role on the organization, directly or through a group'),
-  "email": zod.string().describe('Email of the active member'),
+  "email": zod.string().describe('Email'),
+  "id": zod.uuid().describe('Member ID of the active member'),
   "name": zod.string().describe('Name'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
 })).describe('Items of this page'),
@@ -2121,7 +2323,6 @@ export const Rates = zod.object({
 
 export type Rates = zod.input<typeof Rates>;
 export type RatesOutput = zod.output<typeof Rates>;
-export const listConversationsParamsDaysDefault = 7;
 export const listConversationsParamsLimitDefault = 50;
 export const listConversationsParamsLimitMin = 1;
 export const listConversationsParamsLimitMax = 200;
@@ -2129,19 +2330,20 @@ export const listConversationsParamsLimitMax = 200;
 export const listConversationsParamsCursorMax = 512;
 
 export const listConversationsParamsFormatDefault = `json`;
-export const listConversationsParamsSortDefault = `-started`;
+export const listConversationsParamsDaysDefault = 7;
+export const listConversationsParamsSortDefault = `-started_at`;
 export const listConversationsParamsQMax = 200;
 
 
 export const ListConversationsParams = zod.object({
-  "email": zod.email().describe('Email of the member; Langfuse is read one member at a time'),
-  "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listConversationsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days; Langfuse is read for at most 90 days'),
   "limit": zod.int().min(listConversationsParamsLimitMin).max(listConversationsParamsLimitMax).default(listConversationsParamsLimitDefault).describe('Items per page, at most 200'),
   "cursor": zod.string().max(listConversationsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listConversationsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
-  "sort": zod.enum(['started', '-started', 'turns', '-turns', 'tokens', '-tokens']).default(listConversationsParamsSortDefault).describe('Field to sort by, - in front for descending; the session breaks ties'),
-  "q": zod.string().max(listConversationsParamsQMax).optional().describe('Case-insensitive search in folder, session; Langfuse cannot search the content, so q does not either'),
-  "folder": zod.array(zod.string()).optional().describe('Folders')
+  "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listConversationsParamsDaysDefault).describe('Sessions with turns in the last 1, 7, 30 or 90 days'),
+  "sort": zod.enum(['started_at', '-started_at', 'duration', '-duration', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost']).default(listConversationsParamsSortDefault).describe('Field to sort by, - in front for descending; the session breaks ties'),
+  "q": zod.string().max(listConversationsParamsQMax).optional().describe('Case-insensitive search in session, name, email, folder'),
+  "member": zod.array(zod.string()).optional().describe('Member IDs: only their sessions'),
+  "project": zod.array(zod.string()).optional().describe('Project slugs: only the turns attributed to these projects')
 })
 
 export type ListConversationsParams = zod.input<typeof ListConversationsParams>;
@@ -2293,11 +2495,11 @@ export const ListAuditsParams = zod.object({
   "cursor": zod.string().max(listAuditsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listAuditsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
   "sort": zod.enum(['at', '-at', 'actor', '-actor', 'action', '-action']).default(listAuditsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
-  "q": zod.string().max(listAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id'),
-  "actor": zod.array(zod.string()).optional().describe('Emails of users, key:<id> for API keys, admin for the administrator, or system'),
+  "q": zod.string().max(listAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id, actor_name, actor_email'),
+  "actor": zod.array(zod.string()).optional().describe('user:<member ID> for members, key:<id> for API keys, admin for the administrator, or system'),
   "action": zod.array(zod.string()).optional().describe('Actions such as iam.bindings.create, or prefixes such as iam.bindings'),
   "target_type": zod.array(zod.string()).optional().describe('Types of the object, such as member or unit'),
-  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as an email'),
+  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as a member ID'),
   "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listAuditsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days')
 })
 
@@ -2329,7 +2531,7 @@ export const ListBindingsParams = zod.object({
   "format": zod.enum(['json', 'csv']).default(listBindingsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
   "sort": zod.enum(['principal', '-principal', 'name', '-name', 'role', '-role', 'scope', '-scope']).optional().describe('Field to sort by, - in front for descending; in creation order when omitted'),
   "q": zod.string().max(listBindingsParamsQMax).optional().describe('Case-insensitive search in principal, name, scope'),
-  "principal": zod.array(zod.string()).optional().describe('user:<email> or group:<slug>'),
+  "principal": zod.array(zod.string()).optional().describe('user:<member ID> or group:<slug>'),
   "role": zod.array(zod.string()).optional().describe('Role slugs'),
   "scope": zod.array(zod.string()).optional().describe('Scopes such as unit:rd'),
   "scope_type": zod.array(zod.enum(['organization', 'unit', 'project', 'self', 'reports'])).optional().describe('Type of the scope'),
@@ -2347,7 +2549,7 @@ export const createBindingBodyScopeMax = 800;
 
 
 export const CreateBindingBody = zod.object({
-  "principal": zod.string().max(createBindingBodyPrincipalMax).describe('user:<email> or group:<slug>'),
+  "principal": zod.string().max(createBindingBodyPrincipalMax).describe('user:<member ID> or group:<slug>'),
   "role": zod.string().regex(createBindingBodyRoleRegExp).describe('Slug of a predefined or custom role'),
   "scope": zod.string().max(createBindingBodyScopeMax).describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit (the member\'s own unit) and reports (the member\'s reporting line)')
 })
@@ -2443,25 +2645,23 @@ export const ListIamKeysParams = zod.object({
   "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listIamKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
   "q": zod.string().max(listIamKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
   "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "issued": zod.array(zod.enum(['true', 'false'])).optional().describe('true for keys another key issued, false for keys a person or the command line created'),
   "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
 })
 
 export type ListIamKeysParams = zod.input<typeof ListIamKeysParams>;
 export type ListIamKeysParamsOutput = zod.output<typeof ListIamKeysParams>;
 
-export const createIamKeyBodyExpiresInDaysMin = 1;
-export const createIamKeyBodyExpiresInDaysMax = 365;
-
 export const createIamKeyBodyNameMin = 1;
 export const createIamKeyBodyNameMax = 100;
 
-export const createIamKeyBodyPermissionsMin = 1;
+export const createIamKeyBodyRolesMin = 1;
 
 
 export const CreateIamKeyBody = zod.object({
-  "expires_in_days": zod.int().min(createIamKeyBodyExpiresInDaysMin).max(createIamKeyBodyExpiresInDaysMax).optional().describe('Days until the key expires; required for organization and user keys'),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
   "name": zod.string().min(createIamKeyBodyNameMin).max(createIamKeyBodyNameMax).describe('Name'),
-  "permissions": zod.array(zod.string()).min(createIamKeyBodyPermissionsMin).describe('Permissions of the registry the key carries; they can only narrow what its creator has')
+  "roles": zod.array(zod.string()).min(createIamKeyBodyRolesMin).describe('Slugs of predefined or custom roles; the key carries their permissions that can be bound on the organization to a key, within what its creator has')
 })
 
 export type CreateIamKeyBody = zod.input<typeof CreateIamKeyBody>;
@@ -2494,6 +2694,29 @@ export const ListMembersParams = zod.object({
 export type ListMembersParams = zod.input<typeof ListMembersParams>;
 export type ListMembersParamsOutput = zod.output<typeof ListMembersParams>;
 
+export const createMemberBodyEmailMax = 320;
+
+export const createMemberBodyNameMin = 1;
+export const createMemberBodyNameMax = 200;
+
+export const createMemberBodyTimezoneMax = 64;
+
+export const createMemberBodyUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
+
+export const CreateMemberBody = zod.object({
+  "account": zod.enum(['none', 'team', 'api']).optional().describe('Claude account type, none by default'),
+  "attributes": zod.record(zod.string(), zod.string()).optional().describe('Extension attributes: at most 50, keys up to 64 and values up to 256 characters'),
+  "email": zod.email().max(createMemberBodyEmailMax).describe('Email, unique in the organization'),
+  "manager": zod.uuid().optional().describe('Member ID of the manager'),
+  "name": zod.string().min(createMemberBodyNameMin).max(createMemberBodyNameMax).describe('Name'),
+  "status": zod.enum(['active', 'inactive']).optional().describe('active by default; inactive revokes the member\'s plugin tokens'),
+  "timezone": zod.string().max(createMemberBodyTimezoneMax).optional().describe('IANA time zone; the organization\'s default when omitted'),
+  "unit": zod.string().regex(createMemberBodyUnitRegExp).optional().describe('Slug path of the unit; unassigned when omitted')
+})
+
+export type CreateMemberBody = zod.input<typeof CreateMemberBody>;
+export type CreateMemberBodyOutput = zod.output<typeof CreateMemberBody>;
+
 export const importMembersBodyCsvMin = 1;
 
 
@@ -2516,25 +2739,25 @@ export const PreviewMemberImportBody = zod.object({
 export type PreviewMemberImportBody = zod.input<typeof PreviewMemberImportBody>;
 export type PreviewMemberImportBodyOutput = zod.output<typeof PreviewMemberImportBody>;
 
-export const saveMemberBodyNameMin = 1;
-export const saveMemberBodyNameMax = 200;
+export const updateMemberBodyNameMin = 1;
+export const updateMemberBodyNameMax = 200;
 
-export const saveMemberBodyTimezoneMax = 64;
+export const updateMemberBodyTimezoneMax = 64;
 
-export const saveMemberBodyUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
+export const updateMemberBodyUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
 
-export const SaveMemberBody = zod.object({
+export const UpdateMemberBody = zod.object({
   "account": zod.enum(['none', 'team', 'api']).optional().describe('Claude account type, none by default'),
   "attributes": zod.record(zod.string(), zod.string()).optional().describe('Extension attributes: at most 50, keys up to 64 and values up to 256 characters'),
-  "manager": zod.email().optional().describe('Email of the manager'),
-  "name": zod.string().min(saveMemberBodyNameMin).max(saveMemberBodyNameMax).describe('Name'),
+  "manager": zod.uuid().optional().describe('Member ID of the manager'),
+  "name": zod.string().min(updateMemberBodyNameMin).max(updateMemberBodyNameMax).describe('Name'),
   "status": zod.enum(['active', 'inactive']).optional().describe('active by default; inactive revokes the member\'s plugin tokens'),
-  "timezone": zod.string().max(saveMemberBodyTimezoneMax).optional().describe('IANA time zone; the organization\'s default when omitted'),
-  "unit": zod.string().regex(saveMemberBodyUnitRegExp).optional().describe('Slug path of the unit; unassigned when omitted')
+  "timezone": zod.string().max(updateMemberBodyTimezoneMax).optional().describe('IANA time zone; the organization\'s default when omitted'),
+  "unit": zod.string().regex(updateMemberBodyUnitRegExp).optional().describe('Slug path of the unit; unassigned when omitted')
 })
 
-export type SaveMemberBody = zod.input<typeof SaveMemberBody>;
-export type SaveMemberBodyOutput = zod.output<typeof SaveMemberBody>;
+export type UpdateMemberBody = zod.input<typeof UpdateMemberBody>;
+export type UpdateMemberBodyOutput = zod.output<typeof UpdateMemberBody>;
 
 export const listPrincipalsParamsLimitDefault = 50;
 export const listPrincipalsParamsLimitMin = 1;
@@ -2766,6 +2989,28 @@ export const UpdateUnitBody = zod.object({
 export type UpdateUnitBody = zod.input<typeof UpdateUnitBody>;
 export type UpdateUnitBodyOutput = zod.output<typeof UpdateUnitBody>;
 
+export const getDeviceParamsUserCodeMax = 32;
+
+
+export const GetDeviceParams = zod.object({
+  "user_code": zod.string().max(getDeviceParamsUserCodeMax).describe('User code shown by the plugin; case, spaces and hyphens are ignored')
+})
+
+export type GetDeviceParams = zod.input<typeof GetDeviceParams>;
+export type GetDeviceParamsOutput = zod.output<typeof GetDeviceParams>;
+
+export const decideDeviceBodyUserCodeMin = 1;
+export const decideDeviceBodyUserCodeMax = 32;
+
+
+export const DecideDeviceBody = zod.object({
+  "approve": zod.boolean().describe('true issues a personal token of the current organization and member to the client, false denies it'),
+  "user_code": zod.string().min(decideDeviceBodyUserCodeMin).max(decideDeviceBodyUserCodeMax).describe('User code shown by the plugin; case, spaces and hyphens are ignored')
+})
+
+export type DecideDeviceBody = zod.input<typeof DecideDeviceBody>;
+export type DecideDeviceBodyOutput = zod.output<typeof DecideDeviceBody>;
+
 export const listMyKeysParamsLimitDefault = 50;
 export const listMyKeysParamsLimitMin = 1;
 export const listMyKeysParamsLimitMax = 200;
@@ -2784,14 +3029,12 @@ export const ListMyKeysParams = zod.object({
   "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listMyKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
   "q": zod.string().max(listMyKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
   "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "issued": zod.array(zod.enum(['true', 'false'])).optional().describe('true for keys another key issued, false for keys a person or the command line created'),
   "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
 })
 
 export type ListMyKeysParams = zod.input<typeof ListMyKeysParams>;
 export type ListMyKeysParamsOutput = zod.output<typeof ListMyKeysParams>;
-
-export const createMyKeyBodyExpiresInDaysMin = 1;
-export const createMyKeyBodyExpiresInDaysMax = 365;
 
 export const createMyKeyBodyNameMin = 1;
 export const createMyKeyBodyNameMax = 100;
@@ -2800,19 +3043,16 @@ export const createMyKeyBodyPermissionsMin = 1;
 
 
 export const CreateMyKeyBody = zod.object({
-  "expires_in_days": zod.int().min(createMyKeyBodyExpiresInDaysMin).max(createMyKeyBodyExpiresInDaysMax).optional().describe('Days until the key expires; required for organization and user keys'),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
   "name": zod.string().min(createMyKeyBodyNameMin).max(createMyKeyBodyNameMax).describe('Name'),
-  "permissions": zod.array(zod.string()).min(createMyKeyBodyPermissionsMin).describe('Permissions of the registry the key carries; they can only narrow what its creator has')
+  "permissions": zod.array(zod.string()).min(createMyKeyBodyPermissionsMin).optional().describe('Permissions the key carries, among those the member holds now in some scope and the creator may grant; all of them when omitted')
 })
 
 export type CreateMyKeyBody = zod.input<typeof CreateMyKeyBody>;
 export type CreateMyKeyBodyOutput = zod.output<typeof CreateMyKeyBody>;
 
-export const switchOrganizationBodyMemberMax = 320;
-
-
 export const SwitchOrganizationBody = zod.object({
-  "member": zod.string().max(switchOrganizationBodyMemberMax).optional().describe('Email of the active member to impersonate: required for the administrator, refused for everyone else'),
+  "member": zod.uuid().optional().describe('Member ID of the active member to impersonate: required for the administrator, refused for everyone else'),
   "organization": zod.uuid().describe('ID of the organization to enter')
 })
 
@@ -2843,7 +3083,7 @@ export const ListSentSharesParams = zod.object({
   "cursor": zod.string().max(listSentSharesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listSentSharesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
   "sort": zod.enum(['week_start', '-week_start', 'created_at', '-created_at', 'name', '-name']).default(listSentSharesParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
-  "q": zod.string().max(listSentSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name, manager_email'),
+  "q": zod.string().max(listSentSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name'),
   "state": zod.array(zod.enum(['read', 'unread'])).optional().describe('read, unread')
 })
 
@@ -2891,7 +3131,7 @@ export const ListReceivedSharesParams = zod.object({
   "cursor": zod.string().max(listReceivedSharesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listReceivedSharesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
   "sort": zod.enum(['week_start', '-week_start', 'created_at', '-created_at', 'name', '-name']).default(listReceivedSharesParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
-  "q": zod.string().max(listReceivedSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name, manager_email'),
+  "q": zod.string().max(listReceivedSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name'),
   "state": zod.array(zod.enum(['read', 'unread'])).optional().describe('read, unread')
 })
 
@@ -3110,11 +3350,11 @@ export const ListSystemAuditsParams = zod.object({
   "cursor": zod.string().max(listSystemAuditsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
   "format": zod.enum(['json', 'csv']).default(listSystemAuditsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
   "sort": zod.enum(['at', '-at', 'actor', '-actor', 'action', '-action']).default(listSystemAuditsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
-  "q": zod.string().max(listSystemAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id'),
-  "actor": zod.array(zod.string()).optional().describe('Emails of users, key:<id> for API keys, admin for the administrator, or system'),
+  "q": zod.string().max(listSystemAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id, actor_name, actor_email'),
+  "actor": zod.array(zod.string()).optional().describe('user:<member ID> for members, key:<id> for API keys, admin for the administrator, or system'),
   "action": zod.array(zod.string()).optional().describe('Actions such as iam.bindings.create, or prefixes such as iam.bindings'),
   "target_type": zod.array(zod.string()).optional().describe('Types of the object, such as member or unit'),
-  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as an email'),
+  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as a member ID'),
   "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listSystemAuditsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days'),
   "organization": zod.array(zod.string()).optional().describe('Only the entries about these organization IDs')
 })
@@ -3148,14 +3388,12 @@ export const ListSystemKeysParams = zod.object({
   "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listSystemKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
   "q": zod.string().max(listSystemKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
   "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "issued": zod.array(zod.enum(['true', 'false'])).optional().describe('true for keys another key issued, false for keys a person or the command line created'),
   "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
 })
 
 export type ListSystemKeysParams = zod.input<typeof ListSystemKeysParams>;
 export type ListSystemKeysParamsOutput = zod.output<typeof ListSystemKeysParams>;
-
-export const createSystemKeyBodyExpiresInDaysMin = 1;
-export const createSystemKeyBodyExpiresInDaysMax = 365;
 
 export const createSystemKeyBodyNameMin = 1;
 export const createSystemKeyBodyNameMax = 100;
@@ -3164,9 +3402,9 @@ export const createSystemKeyBodyPermissionsMin = 1;
 
 
 export const CreateSystemKeyBody = zod.object({
-  "expires_in_days": zod.int().min(createSystemKeyBodyExpiresInDaysMin).max(createSystemKeyBodyExpiresInDaysMax).optional().describe('Days until the key expires; required for organization and user keys'),
+  "expires_at": zod.iso.datetime({"offset":true}).optional().describe('Expiry time, at most 365 days ahead; when omitted system keys do not expire and organization and user keys expire after 365 days'),
   "name": zod.string().min(createSystemKeyBodyNameMin).max(createSystemKeyBodyNameMax).describe('Name'),
-  "permissions": zod.array(zod.string()).min(createSystemKeyBodyPermissionsMin).describe('Permissions of the registry the key carries; they can only narrow what its creator has')
+  "permissions": zod.array(zod.string()).min(createSystemKeyBodyPermissionsMin).describe('System permissions the key carries')
 })
 
 export type CreateSystemKeyBody = zod.input<typeof CreateSystemKeyBody>;

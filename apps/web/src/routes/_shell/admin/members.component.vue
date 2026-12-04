@@ -5,7 +5,7 @@ import { Download, Ellipsis, Plus, Upload, VenetianMask } from '@lucide/vue'
 import { download } from '@tandem/common'
 import { Breakdown, Chart, columnHelper, Confirm, DataTable, Page, palette, Panel, Person, Picker, Strip, Summary } from '@tandem/components'
 import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
-import { addGroupMember, getListMembersQueryKey, getListMembersUrl, listMembers, saveMember, useGetOrgOverview, useListGroups, useListMembers, useListOrgMembers, useListUnits } from '@tandem/queries/api'
+import { addGroupMember, getListMembersQueryKey, getListMembersUrl, listMembers, updateMember, useGetOrgOverview, useListGroups, useListMembers, useListOrgMembers, useListUnits } from '@tandem/queries/api'
 import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@tandem/shadcn/components/dropdown-menu'
@@ -63,7 +63,7 @@ const placeholder = usePlaceholder({ isPending: computed(() => list.pending), er
 const { tiles, labels, titles, partial, series, figure } = useFigures(overview)
 
 const teams = computed(() => new Map((groups.value?.items ?? []).map((group) => [group.slug, group.name])))
-const usage = computed(() => new Map((activity.value?.items ?? []).map((item) => [item.email, item])))
+const usage = computed(() => new Map((activity.value?.items ?? []).map((item) => [item.member, item])))
 
 const active = computed(() => roster.value?.total ?? 0)
 const counts = computed<Record<View, number>>(() => {
@@ -145,9 +145,9 @@ const body = (member: Member, patch: Partial<MemberInput>): MemberInput => ({
   ...patch,
 })
 
-async function apply(emails: string[], change: (member: Member) => Promise<unknown>, done: (count: number) => string) {
+async function apply(ids: string[], change: (member: Member) => Promise<unknown>, done: (count: number) => string) {
   pending.value = true
-  const chosen = list.items.filter((member) => emails.includes(member.email))
+  const chosen = list.items.filter((member) => ids.includes(member.id))
   const results = await Promise.allSettled(chosen.map(change))
   pending.value = false
   await client.invalidateQueries()
@@ -161,25 +161,25 @@ async function apply(emails: string[], change: (member: Member) => Promise<unkno
 
 function move(value: string) {
   const path = value === unassigned ? undefined : value
-  return apply(selection.value, (member) => saveMember(member.email, body(member, { unit: path })), (count) => t('members.bulk.moved', { n: count, unit: path ? unit(path) : t('ui.unassigned') }))
+  return apply(selection.value, (member) => updateMember(member.id, body(member, { unit: path })), (count) => t('members.bulk.moved', { n: count, unit: path ? unit(path) : t('ui.unassigned') }))
 }
 
 function enroll(slug: string) {
-  return apply(selection.value, (member) => addGroupMember(slug, member.email), (count) => t('members.bulk.grouped', { n: count, group: teams.value.get(slug) ?? slug }))
+  return apply(selection.value, (member) => addGroupMember(slug, member.id), (count) => t('members.bulk.grouped', { n: count, group: teams.value.get(slug) ?? slug }))
 }
 
-function toggle(status: Member['status'], emails: string[]) {
-  const editable = emails.filter((email) => list.items.find((member) => member.email === email)?.source !== 'synced')
-  return apply(editable, (member) => saveMember(member.email, body(member, { status })), (count) => t('members.bulk.changed', { n: count }))
+function toggle(status: Member['status'], ids: string[]) {
+  const editable = ids.filter((id) => list.items.find((member) => member.id === id)?.source !== 'synced')
+  return apply(editable, (member) => updateMember(member.id, body(member, { status })), (count) => t('members.bulk.changed', { n: count }))
 }
 
 function ask(member: Member) {
   subject.value = member
   if (member.status === 'active') confirming.value = 'deactivate'
-  else toggle('active', [member.email])
+  else toggle('active', [member.id])
 }
 
-const confirmed = () => toggle(confirming.value === 'deactivate' ? 'inactive' : 'active', subject.value ? [subject.value.email] : selection.value)
+const confirmed = () => toggle(confirming.value === 'deactivate' ? 'inactive' : 'active', subject.value ? [subject.value.id] : selection.value)
 
 const sourceTones = { manual: 'gray', external: 'blue', synced: 'orange' } as const
 const pluginTones = { normal: 'green', stale: 'orange', silent: 'red', unbound: 'gray' } as const
@@ -202,7 +202,7 @@ const columns = computed(() =>
             ? h('span', { class: 'flex flex-col' }, [h('span', unit(row.original.unit)), h('span', { class: 'font-mono text-xs text-muted-foreground' }, row.original.unit)])
             : h('span', { class: 'font-mono text-xs' }, row.original.unit),
     }),
-    column.accessor('manager', { header: () => t('term.manager'), cell: ({ getValue }) => getValue() ?? '—', enableSorting: false, meta: { muted: true, from: '5xl' } }),
+    column.accessor('manager_name', { header: () => t('term.manager'), cell: ({ getValue }) => getValue() ?? '—', enableSorting: false, meta: { muted: true, from: '5xl' } }),
     column.accessor('status', {
       header: () => t('term.status'),
       cell: ({ row }) =>
@@ -220,7 +220,7 @@ const columns = computed(() =>
             id: 'turns',
             header: () => t('members.turns'),
             cell: ({ row }) => {
-              const item = usage.value.get(row.original.email)
+              const item = usage.value.get(row.original.id)
               return h('span', { class: 'flex flex-col items-end' }, [
                 formats.integer(item?.turns ?? 0),
                 h(Badge, { variant: pluginTones[item?.plugin ?? 'unbound'] }, () => t(`status.${item?.plugin ?? 'unbound'}`)),
@@ -253,8 +253,8 @@ const columns = computed(() =>
                       h(
                         DropdownMenuItem,
                         {
-                          disabled: row.original.status !== 'active' || row.original.email === me.value?.member?.email,
-                          onSelect: () => me.value?.organization && impersonate({ organization: me.value.organization.id, member: row.original.email }),
+                          disabled: row.original.status !== 'active' || row.original.id === me.value?.member?.id,
+                          onSelect: () => me.value?.organization && impersonate({ organization: me.value.organization.id, member: row.original.id }),
                         },
                         () => [h(VenetianMask), t('impersonation.view')],
                       ),
@@ -314,7 +314,7 @@ const columns = computed(() =>
         name="members"
         :columns="columns"
         :selectable="writable || grouping"
-        :identify="(row) => row.email"
+        :identify="(row) => row.id"
       >
         <template #bulk="{ selection: chosen }">
           <Button v-if="writable && placing" size="xs" variant="secondary" :disabled="pending" @click="assigning = 'unit'">{{ t('members.bulk.move') }}</Button>

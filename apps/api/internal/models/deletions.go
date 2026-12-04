@@ -4,7 +4,8 @@ import "time"
 
 type Deletion struct {
 	ID        string     `json:"id" format:"uuid" doc:"Request ID"`
-	Email     string     `json:"email" doc:"Email of the member who asked to delete their data"`
+	Member    string     `json:"member" format:"uuid" doc:"Member ID of who asked to delete their data"`
+	Email     string     `json:"email" doc:"Email of the member"`
 	Name      string     `json:"name" doc:"Name of the member"`
 	Unit      *string    `json:"unit" nullable:"true" doc:"Slug path of the member's unit, null when unassigned"`
 	Status    string     `json:"status" enum:"pending,done,rejected" doc:"Pending, done or rejected"`

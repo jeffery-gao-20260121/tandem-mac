@@ -11,16 +11,16 @@ import (
 )
 
 const deleteShares = `-- name: DeleteShares :execrows
-delete from shares where organization = $1 and email = $2
+delete from shares where organization = $1 and member = $2
 `
 
 type DeleteSharesParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) DeleteShares(ctx context.Context, arg DeleteSharesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteShares, arg.Organization, arg.Email)
+	result, err := q.db.Exec(ctx, deleteShares, arg.Organization, arg.Member)
 	if err != nil {
 		return 0, err
 	}
@@ -65,16 +65,16 @@ func (q *Queries) PurgeShares(ctx context.Context, before time.Time) (int64, err
 }
 
 const saveShare = `-- name: SaveShare :one
-insert into shares (organization, email, manager, week, content)
+insert into shares (organization, member, manager, week, content)
 values ($1, $2, $3, $4, $5)
-on conflict (organization, email, week) do update
+on conflict (organization, member, week) do update
 set manager = excluded.manager, content = excluded.content, created = now(), read = null
 returning id
 `
 
 type SaveShareParams struct {
 	Organization string    `db:"organization"`
-	Email        string    `db:"email"`
+	Member       string    `db:"member"`
 	Manager      string    `db:"manager"`
 	Week         time.Time `db:"week"`
 	Content      string    `db:"content"`
@@ -83,7 +83,7 @@ type SaveShareParams struct {
 func (q *Queries) SaveShare(ctx context.Context, arg SaveShareParams) (string, error) {
 	row := q.db.QueryRow(ctx, saveShare,
 		arg.Organization,
-		arg.Email,
+		arg.Member,
 		arg.Manager,
 		arg.Week,
 		arg.Content,
@@ -94,26 +94,27 @@ func (q *Queries) SaveShare(ctx context.Context, arg SaveShareParams) (string, e
 }
 
 const shares = `-- name: Shares :many
-select s.id, s.email, a.name, s.manager, coalesce(m.name, s.manager)::text as manager_name, s.week, s.created, s.read
+select s.id, s.member, a.email, a.name, s.manager, m.name as manager_name, s.week, s.created, s.read
 from shares s
-join members a on a.organization = s.organization and a.email = s.email
-left join members m on m.organization = s.organization and m.email = s.manager
+join members a on a.id = s.member
+join members m on m.id = s.manager
 where s.organization = $1::uuid
     and ($2::uuid is null or s.id = $2::uuid)
-    and ($3::text is null or s.email = $3::text)
-    and ($4::text is null or s.manager = $4::text)
+    and ($3::uuid is null or s.member = $3::uuid)
+    and ($4::uuid is null or s.manager = $4::uuid)
 order by s.week desc, s.created desc
 `
 
 type SharesParams struct {
 	Organization string  `db:"organization"`
 	ID           *string `db:"id"`
-	Email        *string `db:"email"`
+	Member       *string `db:"member"`
 	Manager      *string `db:"manager"`
 }
 
 type SharesRow struct {
 	ID          string     `db:"id"`
+	Member      string     `db:"member"`
 	Email       string     `db:"email"`
 	Name        string     `db:"name"`
 	Manager     string     `db:"manager"`
@@ -127,7 +128,7 @@ func (q *Queries) Shares(ctx context.Context, arg SharesParams) ([]SharesRow, er
 	rows, err := q.db.Query(ctx, shares,
 		arg.Organization,
 		arg.ID,
-		arg.Email,
+		arg.Member,
 		arg.Manager,
 	)
 	if err != nil {
@@ -139,6 +140,7 @@ func (q *Queries) Shares(ctx context.Context, arg SharesParams) ([]SharesRow, er
 		var i SharesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Member,
 			&i.Email,
 			&i.Name,
 			&i.Manager,
@@ -158,17 +160,17 @@ func (q *Queries) Shares(ctx context.Context, arg SharesParams) ([]SharesRow, er
 }
 
 const withdrawShare = `-- name: WithdrawShare :execrows
-delete from shares where organization = $1 and id = $2 and email = $3
+delete from shares where organization = $1 and id = $2 and member = $3
 `
 
 type WithdrawShareParams struct {
 	Organization string `db:"organization"`
 	ID           string `db:"id"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) WithdrawShare(ctx context.Context, arg WithdrawShareParams) (int64, error) {
-	result, err := q.db.Exec(ctx, withdrawShare, arg.Organization, arg.ID, arg.Email)
+	result, err := q.db.Exec(ctx, withdrawShare, arg.Organization, arg.ID, arg.Member)
 	if err != nil {
 		return 0, err
 	}

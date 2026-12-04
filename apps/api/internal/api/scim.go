@@ -236,13 +236,13 @@ func userResource(r *http.Request, m models.Member) scim.Resource {
 	if len(extension) > 0 {
 		attributes[enterprise] = extension
 	}
-	return scim.Resource{ID: m.Email, ExternalID: external(m.ExternalID), Attributes: project(r, attributes)}
+	return scim.Resource{ID: m.ID, ExternalID: external(m.ExternalID), Attributes: project(r, attributes)}
 }
 
 func groupResource(r *http.Request, g models.Group) scim.Resource {
 	members := make([]map[string]any, 0, len(g.Members))
 	for _, member := range g.Members {
-		members = append(members, map[string]any{"value": member.Email, "display": member.Name, "type": "User"})
+		members = append(members, map[string]any{"value": member.Member, "display": member.Name, "type": "User"})
 	}
 	attributes := scim.ResourceAttributes{"displayName": g.Name, "members": members}
 	return scim.Resource{ID: strconv.FormatInt(g.ID, 10), ExternalID: external(g.ExternalID), Attributes: project(r, attributes)}
@@ -320,7 +320,7 @@ func deref(value *string) string {
 }
 
 func (u users) Create(r *http.Request, attributes scim.ResourceAttributes) (scim.Resource, error) {
-	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), person(attributes), true)
+	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), person(attributes))
 	if err != nil {
 		return scim.Resource{}, translate(r.Context(), err)
 	}
@@ -353,10 +353,8 @@ func (u users) GetAll(r *http.Request, query scim.ListRequestParams) (scim.Page,
 
 func (u users) Replace(r *http.Request, id string, attributes scim.ResourceAttributes) (scim.Resource, error) {
 	user := person(attributes)
-	if !strings.EqualFold(user.Email, id) {
-		return scim.Resource{}, scimerrors.ScimErrorMutability
-	}
-	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), user, false)
+	user.ID = id
+	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), user)
 	if err != nil {
 		return scim.Resource{}, translate(r.Context(), err)
 	}
@@ -371,13 +369,13 @@ func (u users) Delete(r *http.Request, id string) error {
 }
 
 func (u users) Patch(r *http.Request, id string, operations []scim.PatchOperation) (scim.Resource, error) {
-	user := models.ScimUser{Email: id, Attributes: map[string]*string{}}
+	user := models.ScimUser{ID: id, Attributes: map[string]*string{}}
 	for _, operation := range operations {
 		if err := change(&user, operation); err != nil {
 			return scim.Resource{}, err
 		}
 	}
-	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), user, false)
+	member, err := u.services.SyncMember(r.Context(), caller(r.Context()), user)
 	if err != nil {
 		return scim.Resource{}, translate(r.Context(), err)
 	}
@@ -391,11 +389,7 @@ func change(user *models.ScimUser, operation scim.PatchOperation) error {
 		if removed || values == nil {
 			return scimerrors.ScimErrorNoTarget
 		}
-		patch := person(values)
-		if patch.Email != "" && !strings.EqualFold(patch.Email, user.Email) {
-			return scimerrors.ScimErrorMutability
-		}
-		merge(user, patch, values)
+		merge(user, person(values), values)
 		return nil
 	}
 	path := operation.Path.AttributePath
@@ -424,9 +418,11 @@ func change(user *models.ScimUser, operation scim.PatchOperation) error {
 	}
 	switch {
 	case name == "username":
-		if email := text(value); removed || email == nil || !strings.EqualFold(*email, user.Email) {
+		email := text(value)
+		if removed || email == nil {
 			return scimerrors.ScimErrorMutability
 		}
+		user.Email = *email
 	case name == "displayname" || name == "name":
 		if removed {
 			return nil
@@ -458,6 +454,9 @@ func change(user *models.ScimUser, operation scim.PatchOperation) error {
 }
 
 func merge(user *models.ScimUser, patch models.ScimUser, values map[string]any) {
+	if patch.Email != "" {
+		user.Email = patch.Email
+	}
 	if patch.Name != nil {
 		user.Name = patch.Name
 	}

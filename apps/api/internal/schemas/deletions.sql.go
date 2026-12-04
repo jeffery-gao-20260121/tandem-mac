@@ -11,28 +11,29 @@ import (
 )
 
 const deletions = `-- name: Deletions :many
-select d.id, d.email, m.name, m.unit, u.path, d.status, d.requested, d.handled, d.handler, d.note
+select d.id, d.member, m.email, m.name, m.unit, u.path, d.status, d.requested, d.handled, d.handler, d.note
 from deletions d
-join members m on m.organization = d.organization and m.email = d.email
+join members m on m.id = d.member
 left join units u on u.id = m.unit
 where d.organization = $1::uuid
     and ($2::uuid is null or d.id = $2::uuid)
-    and ($3::text is null or d.email = $3::text)
-    and ($4::boolean or u.path <@ $5::text[]::ltree[] or d.email = any($6::text[]))
+    and ($3::uuid is null or d.member = $3::uuid)
+    and ($4::boolean or u.path <@ $5::text[]::ltree[] or d.member = any($6::uuid[]))
 order by d.requested desc
 `
 
 type DeletionsParams struct {
 	Organization string   `db:"organization"`
 	ID           *string  `db:"id"`
-	Email        *string  `db:"email"`
+	Member       *string  `db:"member"`
 	Whole        bool     `db:"whole"`
 	Paths        []string `db:"paths"`
-	Emails       []string `db:"emails"`
+	Members      []string `db:"members"`
 }
 
 type DeletionsRow struct {
 	ID        string     `db:"id"`
+	Member    string     `db:"member"`
 	Email     string     `db:"email"`
 	Name      string     `db:"name"`
 	Unit      *int64     `db:"unit"`
@@ -48,10 +49,10 @@ func (q *Queries) Deletions(ctx context.Context, arg DeletionsParams) ([]Deletio
 	rows, err := q.db.Query(ctx, deletions,
 		arg.Organization,
 		arg.ID,
-		arg.Email,
+		arg.Member,
 		arg.Whole,
 		arg.Paths,
-		arg.Emails,
+		arg.Members,
 	)
 	if err != nil {
 		return nil, err
@@ -62,6 +63,7 @@ func (q *Queries) Deletions(ctx context.Context, arg DeletionsParams) ([]Deletio
 		var i DeletionsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Member,
 			&i.Email,
 			&i.Name,
 			&i.Unit,
@@ -83,17 +85,17 @@ func (q *Queries) Deletions(ctx context.Context, arg DeletionsParams) ([]Deletio
 }
 
 const requestDeletion = `-- name: RequestDeletion :execrows
-insert into deletions (organization, email) values ($1, $2)
-on conflict (organization, email) where status = 'pending' do nothing
+insert into deletions (organization, member) values ($1, $2)
+on conflict (organization, member) where status = 'pending' do nothing
 `
 
 type RequestDeletionParams struct {
 	Organization string `db:"organization"`
-	Email        string `db:"email"`
+	Member       string `db:"member"`
 }
 
 func (q *Queries) RequestDeletion(ctx context.Context, arg RequestDeletionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, requestDeletion, arg.Organization, arg.Email)
+	result, err := q.db.Exec(ctx, requestDeletion, arg.Organization, arg.Member)
 	if err != nil {
 		return 0, err
 	}

@@ -283,18 +283,8 @@ func (e Status) Valid() bool {
 	return false
 }
 
-type Audit struct {
-	ID           int64     `db:"id"`
-	At           time.Time `db:"at"`
-	Organization *string   `db:"organization"`
-	Actor        string    `db:"actor"`
-	Action       string    `db:"action"`
-	TargetType   *string   `db:"target_type"`
-	TargetID     *string   `db:"target_id"`
-	Details      []byte    `db:"details"`
-}
-
 type Member struct {
+	ID           string  `db:"id"`
 	Organization string  `db:"organization"`
 	Email        string  `db:"email"`
 	Name         string  `db:"name"`

@@ -9,6 +9,8 @@ const numbers = {
   points: { maximumFractionDigits: 1, signDisplay: 'exceptZero' },
   millisecond: { style: 'unit', unit: 'millisecond', maximumFractionDigits: 0 },
   second: { style: 'unit', unit: 'second', maximumFractionDigits: 1 },
+  minute: { style: 'unit', unit: 'minute', maximumFractionDigits: 1 },
+  hour: { style: 'unit', unit: 'hour', maximumFractionDigits: 1 },
 } as const
 
 const dates = {
