@@ -83,8 +83,8 @@
   <text x="113" y="416" text-anchor="middle" class="lt">接入层</text>
   <text x="113" y="434" text-anchor="middle" class="ls">api 网关</text>
   <rect x="200" y="356" width="170" height="130" rx="8" class="box" stroke-dasharray="5 4"/>
-  <text x="285" y="386" text-anchor="middle" class="t">Dokploy 的 Traefik</text>
-  <text x="285" y="410" text-anchor="middle" class="s">部署环境，不属于 Tandem</text>
+  <text x="285" y="386" text-anchor="middle" class="t">部署环境的入口</text>
+  <text x="285" y="410" text-anchor="middle" class="s">前端代理 · Traefik</text>
   <text x="285" y="430" text-anchor="middle" class="s">TLS · 域名 · 证书</text>
   <text x="285" y="450" text-anchor="middle" class="s">转给 api :39300</text>
   <line x1="370" y1="421" x2="398" y2="421" class="flow" marker-end="url(#arrow)"/>
@@ -118,7 +118,7 @@
   <text x="285" y="574" text-anchor="middle" class="t">Claude Code</text>
   <text x="285" y="597" text-anchor="middle" class="s">命令行 · IDE 插件</text>
   <text x="285" y="617" text-anchor="middle" class="s">Desktop 的 Code 模式</text>
-  <text x="285" y="637" text-anchor="middle" class="s">claude.ai 组织插件安装</text>
+  <text x="285" y="637" text-anchor="middle" class="s">claude.ai 托管设置下发</text>
   <line x1="370" y1="597" x2="398" y2="597" class="flow" marker-end="url(#arrow)"/>
   <rect x="400" y="532" width="546" height="130" rx="8" class="box"/>
   <text x="673" y="556" text-anchor="middle" class="t">插件 tandem-plugin</text>
@@ -173,7 +173,7 @@
   <text x="520" y="756" text-anchor="middle" class="s">Postgres · Langfuse · OIDC</text>
   <rect x="636" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="738" y="736" text-anchor="middle" class="t">配置和密钥</text>
-  <text x="738" y="756" text-anchor="middle" class="s">Dokploy 环境变量 · 自动证书</text>
+  <text x="738" y="756" text-anchor="middle" class="s">Dokploy 环境变量 · 副本进密码库</text>
   <rect x="854" y="712" width="204" height="56" rx="8" class="box"/>
   <text x="956" y="736" text-anchor="middle" class="t">CI/CD</text>
   <text x="956" y="756" text-anchor="middle" class="s">推送后 Dokploy 构建 · 插件 tag</text>

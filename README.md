@@ -11,7 +11,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 ## 目录
 
 - [范围](#范围)
-- [总体架构](#总体架构)：组件与部署、代码结构、端到端流程、数据去向、运维
+- [总体架构](#总体架构)：组件与部署、端到端流程、数据去向、运维
 - [设计原则](#设计原则)
 - [关键决策](#关键决策)
 - [调研结论](#调研结论)：账号类型、全员推广、额度百分比
@@ -20,15 +20,15 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 
 ## 范围
 
-覆盖 Windows 电脑上用公司 claude.ai 账号登录的 Claude Code：命令行、VS Code 和 JetBrains 插件、Desktop 的 Code 模式。插件由 Claude 组织统一安装。不在范围内：
+覆盖 Windows 电脑上用公司 claude.ai 账号登录的 Claude Code：命令行、VS Code 和 JetBrains 插件、Desktop 的 Code 模式。插件经 claude.ai 的托管设置统一下发。不在范围内：
 
 - macOS 和 Linux 电脑；
-- 用 Console API key 登录的 Claude Code：收不到组织插件；
+- 用 Console API key 登录的 Claude Code：收不到 claude.ai 的托管设置；
 - claude.ai 网页和 Claude Desktop 的 Chat 模式：这两处不触发 hook；
 - 桌面客户端、额度百分比（见[额度百分比](#额度百分比)）；
 - Langfuse 的部署和运维：由 SRE 负责；
 - 统计库所在的 Postgres 的部署、运维和备份：用外部的实例，由它的维护方负责，Tandem 只用其中的 `tandem` schema；
-- 域名、TLS 和对公网的反向代理：由部署环境提供，生产是 Dokploy 自带的 Traefik；
+- 域名、TLS 和对公网的反向代理：由部署环境提供，生产是公司统一的前端代理加 Dokploy 自带的 Traefik；
 - Teams 和邮件聚合；
 - 公司 skill 库及其查重、升级；
 - 教练、上下文层、用途分类；
@@ -57,7 +57,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 
 | 组件 | 部署 | 所属层 | 技术 | 职责 |
 |---|---|---|---|---|
-| 插件 tandem-plugin | 员工电脑；由 claude.ai 组织插件统一安装 | 端侧层 | Python 3.12 + uv，fork 自 Langfuse 官方插件，沿用上游代码 | 三个 hook 采集统计和对话、断点续传；本机命令；用插件授权绑定员工（默认浏览器登录后自动绑定，也可以用用户码） |
+| 插件 tandem-plugin | 员工电脑；经 claude.ai 的托管设置统一下发 | 端侧层 | Python 3.12 + uv，fork 自 Langfuse 官方插件，沿用上游代码 | 三个 hook 采集统计和对话、断点续传；本机命令；用插件授权绑定员工（默认浏览器登录后自动绑定，也可以用用户码） |
 | web | 构建产物打进 api 的镜像，由 api 作为静态文件提供 | 展示层 | Vue 3 单页应用 | 报表网站的界面 |
 | api | Dokploy 集群里的一个 Swarm 服务 | 接入层、服务层 | Go；标准库 net/http、pgx、goose、sqlc、go-oidc 和 x/oauth2（OIDC 登录）、elimity-com/scim（SCIM 2.0）、robfig/cron v3（定时任务） | 在 39300 端口提供 HTTP：插件和外部应用的接口 `/v1/*`、身份提供方的 SCIM 接口 `/scim/v2/*`、转发到 Langfuse 的 `/lf/*`、网站接口 `/api/*`、web 的静态文件；在进程里运行定时任务：清理、沉默检测、重新归属、刷新模型价格 |
 | 统计库 | 外部的 Postgres，Tandem 只用其中的 `tandem` schema | 数据层 | Postgres 16 | 统计和管理数据；schema 手动建，表由 api 启动时迁移 |
@@ -65,49 +65,11 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 
 <img src="docs/images/部署拓扑.svg" alt="部署拓扑">
 
-- Tandem 只交付一个 api 镜像（带着 web）：Dokploy 从仓库按 `apps/api/Dockerfile` 构建，部署在它管理的 Swarm 集群里，步骤见 [DEPLOY.md](DEPLOY.md)。api 只在 39300 端口提供 HTTP；域名、TLS 和对公网的入口由 Dokploy 自带的 Traefik 提供，它把 `https://tandem.mspbots.ai` 转给 api。本地用 `deploy/compose.yaml` 一键启动。
+- Tandem 只交付一个 api 镜像（带着 web）：Dokploy 从仓库按 `apps/api/Dockerfile` 构建，部署在它管理的 Swarm 集群里，步骤见 [DEPLOY.md](DEPLOY.md)。api 只在 39300 端口提供 HTTP；域名、TLS 和对公网的入口由部署环境提供：公司统一的前端代理终止 TLS，转给 Dokploy 自带的 Traefik，再由它把 `https://tandem.mspbots.ai` 转给 api。本地用 `deploy/compose.yaml` 一键启动。
 - 员工电脑和浏览器只连 Tandem 的域名（登录时浏览器另外跳到上层应用或身份提供方），不直接连 Langfuse；对话的写入、读取和删除都经过 api。
 - 监控用 Uptime Kuma，CI 用仓库所在平台自带的，见[基础设施层.md](docs/layers/基础设施层.md)。
 - 技术选型按本系统的需要定，不受公司现有应用框架约束；应用框架可以换，接口和数据模型不变。
-
-### 代码结构
-
-一个 pnpm 工作区：应用放 `apps/`，共享的包放 `packages/`，一个包一种功能；Claude Code 插件放 `plugins/`。`apps/api` 是 Go 模块，不属于 pnpm 工作区。
-
-```
-tandem/
-├── README.md               项目的总文档（本文）
-├── AGENTS.md               规范：编码、文档、目录结构、服务目录结构、路由、国际化、语言、接口、插件
-├── DEPLOY.md               部署步骤：本地一键启动、在 Dokploy 上部署和更新
-├── docs/
-│   ├── layers/             各层的详细设计
-│   └── images/             插图，只放 SVG
-├── apps/
-│   ├── web/                报表网站的界面：Vue 3 单页应用
-│   └── api/                插件和外部应用的接口、转发到 Langfuse、网站接口、web 的静态文件、定时任务：Go
-├── packages/
-│   ├── models/             数据模型校验层：从 api 契约生成的类型和 zod 模型；另有手写的路由 search 参数
-│   ├── queries/            查询层：从 api 契约按 tag 分文件生成的请求函数和 TanStack Vue Query 的查询、变更
-│   ├── common/             与框架无关的工具：按当前权限判断、单元 slug 路径的覆盖、日期、文件下载、版本比较
-│   ├── i18n/               语言包（中文、英文）和数字、日期格式
-│   ├── composables/        Vue 组合式函数：按当前权限判断、复制、语言、选项、加载和空状态的提示
-│   ├── shadcn/             shadcn-vue 基础组件和主题
-│   └── components/         业务组件：页面骨架、图表、筛选、表格和分页、确认对话框、成员头像和徽标
-├── plugins/
-│   └── tandem-plugin/      Claude Code 插件：fork 自 Langfuse 官方插件，Python 3.12 + uv
-├── deploy/
-│   └── compose.yaml        本地一键启动：用 api 的 Dockerfile 构建，只绑定 127.0.0.1:39300
-├── .claude-plugin/
-│   └── marketplace.json    插件市场 mspbots，登记 plugins/ 下的插件，claude.ai 组织插件从这里同步
-├── package.json            工作区脚本：dev、build、typecheck、generate
-├── orval.config.ts         从 api 契约生成 models、queries 的配置
-├── pnpm-workspace.yaml
-└── tsconfig.base.json      TypeScript 公共配置
-```
-
-- 包的分工、依赖方向和路由写法见 [AGENTS.md](AGENTS.md)；web 的结构和运行见 [apps/web/README.md](apps/web/README.md)。
-- 接口契约是 api 的 `docs/openapi.json`，从 api 的代码生成；web 的 `models`、`queries` 用 Orval 从契约生成。统计库的表结构是 api 里的 SQL 迁移，查询由 sqlc 生成。api 的结构和运行见 [apps/api/README.md](apps/api/README.md)。
-- 插件的结构见[端侧层.md](docs/layers/端侧层.md#插件结构)，测试和合并上游见 [plugins/tandem-plugin/README.md](plugins/tandem-plugin/README.md)。claude.ai 组织插件从本仓库的插件市场同步，员工电脑从 claude.ai 拿到插件，不直接访问本仓库。
+- 仓库的目录结构和各应用的代码结构见 [AGENTS.md](AGENTS.md#目录结构)；运行见各应用的 README，部署见 [DEPLOY.md](DEPLOY.md)。
 
 ### 端到端流程
 
@@ -115,7 +77,7 @@ tandem/
 
 | 流程 | 何时 | 在哪 | 做什么 |
 |---|---|---|---|
-| [组织下发](docs/layers/端侧层.md#组织下发) | 上线时设一次 | claude.ai 后台、员工电脑 | 管理员在 claude.ai 的组织插件里同步本仓库的插件市场，把 tandem-plugin 设为 Required；IT 给每台电脑预装 uv → 员工用公司的 claude.ai 账号登录 Claude Code 时插件自动同步 |
+| [组织下发](docs/layers/端侧层.md#组织下发) | 上线时设一次 | claude.ai 后台、员工电脑 | Owner 在 claude.ai 的托管设置里登记插件市场 mspbots、启用 tandem-plugin、预填登录地址，步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization)；IT 给每台电脑预装 git 和 uv → 员工用公司的 claude.ai 账号启动 Claude Code 时自动安装插件 |
 | [绑定](docs/layers/端侧层.md#tandem-login) | 员工第一次使用，或换电脑、令牌失效时 | Claude Code、报表网站 | 员工在 Claude Code 里运行 `/tandem-login` → 插件默认在本机回环地址上等回调，打开浏览器到登录地址（插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem）的 `/authorize`，员工登录后页面替他签发授权码，浏览器跳回本机，插件用授权码和 PKCE 的 code_verifier 换取个人令牌；员工选用户码，或这台电脑没有浏览器时，插件改为显示登录地址的 `/device` 和用户码，员工核对后确认 → 令牌属于登录人当前的组织和成员 → 重开 Claude Code，用一轮后“我的插件”显示最后上报时间；插件同时在后台补报本机 30 天内的历史会话 |
 | [统计上报](docs/layers/接入层.md#post-v1events) | 一轮被下一次提问或会话结束确认完成后 | Stop hook → api → 统计库 | Stop hook 读取新增的对话记录，按官方插件的规则切分轮次，生成带标签（仓库、文件夹、`.tandem.json` 里的项目）的统计事件，调用 `POST /v1/events`；api 校验令牌和字段后入库，按标签归属项目并算出估算费用，报表立刻能看到 |
 | [内容上报](docs/layers/接入层.md#lf-内容转发) | 每轮对话结束，内容通道开着时 | Stop hook → api → Langfuse | 同一个 Stop hook 在子进程里运行官方插件的 hook，按官方格式生成 trace，发到 `/lf/*`；api 把个人令牌换成 Langfuse 项目密钥再转发 |
@@ -182,7 +144,7 @@ tandem/
 | 13 | 本机命令在员工当前会话里以 skill 方式运行，重活交给本机脚本 | 不另起进程，用量自然计入统计 | [端侧层.md](docs/layers/端侧层.md#本机命令) |
 | 14 | 费用按 API 标价估算，入库时算出；价格来自 Langfuse 的模型价格表，Tandem 不另存价格 | 官方的用量和账单数据延迟 4–24 小时，报表要在使用后 20 分钟内看到数据；Langfuse 随版本内置各家模型的价格，缺的在 Langfuse 里补自定义模型，Tandem 和 Langfuse 用同一份价格 | [服务层.md](docs/layers/服务层.md#费用估算prices) |
 | 15 | 不做额度百分比 | 要读取员工本机的登录凭据、调用非公开接口，安全上不可取；Team 席位没有官方渠道 | [额度百分比](#额度百分比) |
-| 16 | 插件只由 claude.ai 组织插件安装，设为 Required | 在 claude.ai 后台设一次就下发到全员，不用动每台电脑；员工首次使用时运行 `/tandem-login` 绑定身份 | [端侧层.md](docs/layers/端侧层.md#组织下发) |
+| 16 | 插件经 claude.ai 的服务端托管设置（Managed settings）下发：`extraKnownMarketplaces` 登记本仓库的插件市场 mspbots，`enabledPlugins` 启用 `tandem-plugin@mspbots`，`pluginConfigs` 预填 `TANDEM_LOGIN_URL`；不用 Plugins & skills 的组织同步 | 在 claude.ai 后台设一次就下发到全员，不用动每台电脑，员工关不掉；组织同步只支持私有或内部仓库，本仓库是公开的，而且它同步的插件是 `tandem-plugin@synced`，和插件约定的 `tandem-plugin@mspbots` 对不上（2026-12-04 查阅）；员工首次使用时运行 `/tandem-login` 绑定身份 | [端侧层.md](docs/layers/端侧层.md#组织下发)；步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization) |
 | 17 | 用 Dokploy 部署：从仓库按 `apps/api/Dockerfile` 构建一个镜像，在 Dokploy 管理的 Swarm 集群里运行一个副本，合并到 `main` 后自动构建部署；多节点时配镜像仓库，或把 api 限定在构建镜像的节点上；Postgres、Langfuse 和身份提供方都用外部的，统计库只用一个 `tandem` schema，schema 由运维手动建，api 不建 schema、只迁移表；本地用 `deploy/compose.yaml` 一键启动 | 部署环境已有 Dokploy 集群，构建、发布、域名和证书都由它管；Tandem 不运维数据库，只要一个 schema 和对它有权限的账号；部署步骤单独写在 [DEPLOY.md](DEPLOY.md) | [基础设施层.md](docs/layers/基础设施层.md) |
 | 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
 | 19 | 组织与权限做成通用的系统：不含 Tandem 的业务，Tandem 只在注册表里声明资源、权限、角色、开关和标签，业务只调用 can（能不能）和 scope（能对哪些）两个判断 | 新增组织形态、资源、权限、角色、范围类型、开关、标签或身份源都不改表结构和判断逻辑；判断只有两个入口，接口、列表和报表的结果一致（参照 Zanzibar 和 OpenFGA 的 Check、ListObjects） | [组织与权限.md](docs/layers/组织与权限.md) |
@@ -192,7 +154,7 @@ tandem/
 | 23 | 外部应用和身份提供方用 API key 接入，API key 分系统级、组织级、用户级，带注册表里的权限：只能创建低一级的 key，权限只收窄；组织级 key 按角色签发，在整个组织上生效；用户级 key 代表这个人，取他的权限和 key 的权限的交集，系统级 key 能给任何组织的在职成员签发；组织级和用户级一定有有效期，最长 365 天；组织级 key 按角色签发（只带 `iam.scim` 或 `iam.links.write` 的 key 用预置角色 `scim`、`login`）；只有带 `system.conversations.read` 的系统级 key 签发的 key 能带看对话的权限；网站接口 `/api/*` 也认组织级和用户级 key，系统级 key 签发的用户级 key 视同成员本人的会话，外部应用不另做令牌交换；成员停用时吊销他的令牌和 key，别的 key 签发的 key 过期或吊销后由定时任务删除 | 外部应用只拿到需要的权限，和网站用同一套权限判断；外部应用自己维护“以某人或某角色进入”，Tandem 只签发 key 和按 key 鉴权；泄露的影响限定在一个组织或一个人；key 带级别前缀和校验位，格式错误不用查数据库就能拒绝 | [组织与权限.md](docs/layers/组织与权限.md#api-key) |
 | 24 | 外部应用用一次性登录链接把员工带进 Tandem：只能用一次，60 秒内有效，会话只在链接的组织里 | 员工在外部应用里点一下就进来，不用再登录一次；外部应用出不了自己的组织 | [服务层.md](docs/layers/服务层.md#一次性登录链接) |
 | 25 | 定时任务在 api 进程里运行（robfig/cron v3），用 Postgres 的 advisory lock 保证每个任务只由一个 api 进程执行 | 部署只有一个 api 服务；任务直接调用服务层，不需要对外的接口和额外的密钥 | [服务层.md](docs/layers/服务层.md#定时任务tasks) |
-| 26 | Tandem 不带反向代理：域名、TLS 和对公网的入口由部署环境提供（生产是 Dokploy 自带的 Traefik），api 只在 39300 端口提供 HTTP，并对所有请求检查 10 MB 的请求体上限 | 部署环境本来就有自己的入口和证书管理；Tandem 只交付一个 api 镜像 | [基础设施层.md](docs/layers/基础设施层.md#部署环境的反向代理) |
+| 26 | Tandem 不带反向代理：域名、TLS 和对公网的入口由部署环境提供（生产是公司统一的前端代理加 Dokploy 自带的 Traefik），api 只在 39300 端口提供 HTTP，并对所有请求检查 10 MB 的请求体上限 | 部署环境本来就有自己的入口和证书管理；Tandem 只交付一个 api 镜像 | [基础设施层.md](docs/layers/基础设施层.md#部署环境的反向代理) |
 | 27 | 组织结构分三种：单元是任意层级的树，每个成员最多属于一个单元，用于汇总和授权；用户组是平铺的，只用于授权；项目横跨单元，用于归属用量。单元按 ID 和 ltree 路径存储，人和接口用 slug 路径指代 | 汇总和管理要唯一的归属，访问要灵活的分组，两者分开（参照 Google Workspace 的组织部门和群组）；客户、产品这类工作跨部门，放不进单元树；按 ID 存储，改名和移动不影响授权和开关，移动子树只要一条语句 | [组织与权限.md](docs/layers/组织与权限.md#模型) |
 | 28 | 授权是主体 + 角色 + 范围：角色是权限的集合，有预置的和组织自定义的；范围是组织、单元、项目，以及相对的本人、所在单元、汇报线；授在节点上的对下级生效，生效的权限取全部授权的并集；授出的权限不能超过自己有的 | 参照 GCP IAM、Kubernetes RBAC、Grafana RBAC 和 GitLab 的自定义角色；一条授给用户组的相对授权就能让每位经理看自己的单元或汇报线，调动后自动跟着变；防止借授权和用户组提权 | [组织与权限.md](docs/layers/组织与权限.md#授权) |
 | 29 | 看对话是单独的对话审阅者角色，不包含在组织管理员里 | 最小权限：管人和授权不等于能看对话；需要看的人单独授予，授予和每次查看都记入审计 | [组织与权限.md](docs/layers/组织与权限.md#预置角色) |
@@ -221,18 +183,18 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 
 ### 全员推广
 
-结论：插件只走 claude.ai 组织插件安装。下面几条路径都能强制安装，并且都会覆盖整个 Claude 组织，因为 Team 版没有用户组：
+结论：插件走 claude.ai 的服务端托管设置下发，步骤见插件 README 的 [Rolling out to the organization](plugins/tandem-plugin/README.md#rolling-out-to-the-organization)。下面几条路径都能强制安装，并且都会覆盖整个 Claude 组织，因为 Team 版没有用户组（2026-12-04 查阅）：
 
 | 路径 | 适用账号 | 怎么做 | 效果 |
 |---|---|---|---|
-| 服务端托管设置 | Team、Enterprise | Owner 在 claude.ai 后台 Organization settings > Claude Code > Managed settings 里写入 `extraKnownMarketplaces` 和 `enabledPlugins` | 员工下次启动 Claude Code 时自动安装，自己关不掉 |
-| claude.ai 组织插件（采用） | Team、Enterprise | 在 Organization settings > Plugins & skills 里同步插件仓库，设为 Required | 员工用 claude.ai 账号登录 Claude Code v2.1.273 或更高版本时，插件会同步到命令行；插件不能有顶层 `bin/` 目录 |
-| 托管设置文件 / MDM | 所有账号（API 组织只能用这一条） | 每台电脑写入 `C:\Program Files\ClaudeCode\managed-settings.json`，或者通过 MDM 下发 | 效果同上；写入需要管理员权限 |
+| 服务端托管设置（采用） | Team、Enterprise | Owner 在 claude.ai 后台 Organization settings > Claude Code > Managed settings 里写入 `extraKnownMarketplaces`、`enabledPlugins` 和 `pluginConfigs` | 用 claude.ai 账号登录的 Claude Code v2.1.285 或更高版本，下次启动时自动安装，员工关不掉 |
+| claude.ai 组织插件 | Team、Enterprise | 在 Organization settings > Plugins & skills 里同步插件仓库，设为 Required | 只支持 github.com 上的私有或内部仓库，本仓库是公开的，用不了；同步来的插件是 `tandem-plugin@synced`，和插件约定的 ID 对不上 |
+| 托管设置文件 / MDM | 所有账号（API 组织只能用这一条） | 每台电脑写入 `C:\Program Files\ClaudeCode\managed-settings.json`，或者通过 MDM 下发 | 和服务端托管设置一样；写入需要管理员权限，收到服务端托管设置的电脑不读它们 |
 
-组织插件只负责装插件，还有两件事要配套解决，做法见[端侧层.md](docs/layers/端侧层.md#组织下发)：
+托管设置只负责装插件，还有两件事要配套解决，做法见[端侧层.md](docs/layers/端侧层.md#组织下发)：
 
-- 运行环境：由 IT 统一预装 uv，并配置 PyPI 和 Python 的镜像。
-- 个人令牌：Claude 组织下发的插件没有令牌，插件提供 `/tandem-login`，员工首次使用时在浏览器里登录（或在确认页核对用户码），插件就拿到令牌。
+- 运行环境：IT 给每台电脑预装 git 和 uv（Claude Code 用 git 克隆插件市场），并配置 PyPI 和 Python 的镜像。
+- 个人令牌：下发的插件没有令牌，插件提供 `/tandem-login`，员工首次使用时在浏览器里登录（或在确认页核对用户码），插件就拿到令牌。
 
 ### 额度百分比
 
@@ -296,7 +258,7 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 ## 来源
 
 - Claude Code（2026-11-30 查阅）：[hook](https://code.claude.com/docs/en/hooks) · [插件清单（userConfig、`CLAUDE_PLUGIN_DATA`、exec 形式）](https://code.claude.com/docs/en/plugins-reference) · [组织内管理插件](https://code.claude.com/docs/en/plugins/org) · [服务端托管设置](https://code.claude.com/docs/en/server-managed-settings) · [状态栏字段](https://code.claude.com/docs/en/statusline) · [费用和 `/usage`](https://code.claude.com/docs/en/costs) · [分析看板](https://code.claude.com/docs/en/analytics)
-- claude.ai（2026-11-30 查阅）：[组织插件](https://claude.com/docs/plugins/admin)
+- claude.ai（2026-12-04 查阅）：[从仓库同步组织插件](https://claude.com/docs/plugins/org-sync) · [向全组织下发插件](https://claude.com/docs/plugins/org-rollout)
 - Langfuse：[官方插件 Claude-Observability-Plugin](https://github.com/langfuse/Claude-Observability-Plugin)（v1.2.2，2026-10-26 的提交）· [权限](https://langfuse.com/docs/administration/rbac)（2026-11-30 查阅）· [公开 API](https://langfuse.com/docs/api-and-data-platform/features/public-api) · [v2 观测接口](https://langfuse.com/docs/api-and-data-platform/features/observations-api) · [OpenAPI](https://cloud.langfuse.com/generated/api/openapi.yml)（2026-12-01 查阅）
 - 管理员登录和模拟（2026-12-03 查阅）：[Bifrost 设置认证](https://docs.getbifrost.ai/quickstart/gateway/setting-up-auth) · [GitLab 模拟用户](https://docs.gitlab.com/administration/admin_area/) · [GitLab 审计事件](https://docs.gitlab.com/administration/compliance/audit_event_reports/) · [Cal.com 模拟成员](https://cal.com/help/teams/impersonate-members)
 - 列表接口（2026-12-03 查阅）：[AIP-132 List](https://google.aip.dev/132) · [AIP-158 分页](https://google.aip.dev/158) · [JSON:API 排序](https://jsonapi.org/format/#fetching-sorting) · [Stripe 分页](https://docs.stripe.com/api/pagination) · [GitHub REST 分页](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)

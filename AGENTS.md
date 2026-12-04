@@ -15,7 +15,7 @@
 
 ## 文档规范
 
-- 分工：AGENTS.md 只写规范，即代码和文档怎么写；README.md 只写项目说明；DEPLOY.md 只写部署步骤。根目录的 README.md 是总文档，写范围、架构、关键决策、调研结论和术语，跨层的内容都在这里；根目录的 DEPLOY.md 写部署和更新的操作步骤；架构每层一份，放在 `docs/layers/`，只写该层的设计；应用目录的 README.md 写这个应用的职责、依赖、代码结构、配置和运行，部署步骤不重复写，指向 DEPLOY.md。
+- 分工：AGENTS.md 写规范和目录结构，即代码和文档怎么写、放在哪，各应用的代码结构也在这里；README.md 写说明；DEPLOY.md 只写部署步骤。根目录的 README.md 是总文档，写范围、架构、关键决策、调研结论和术语，跨层的内容都在这里；根目录的 DEPLOY.md 写部署和更新的操作步骤；架构每层一份，放在 `docs/layers/`，只写该层的设计；应用目录的 README.md 是使用说明，写这个应用的职责、依赖、配置和运行，代码结构不写（在 AGENTS.md），部署步骤不写，链到 DEPLOY.md。
 - 文件名：文档除 README.md、AGENTS.md、DEPLOY.md 外一律用中文。层文档与一级标题一致，如 `docs/layers/数据层.md`；图片与引用处的图题一致，如 `docs/images/总体架构.svg`。
 - 图只放 SVG，统一放在 `docs/images/`：体积小、可以直接改文字、能看 diff。需要 PNG（PPT、聊天）时从 SVG 临时导出，不入库，例如 `msedge --headless=new --force-device-scale-factor=2 --window-size=<宽>,<高> --screenshot=out.png file:///…/docs/images/总体架构.svg`。
 - 图片用 `<img src="…" alt="图题">` 引用，不用 `![图题](…)`：Markdown 图片语法会把路径里的中文编码成 `%E6…`，有的预览器不解码就找不到文件。
@@ -26,32 +26,45 @@
 ## 目录结构
 
 ```
-<仓库>/
-├── README.md        项目说明（总文档）
-├── AGENTS.md        规范（本文）
-├── DEPLOY.md        部署步骤
-├── docs/            各层的详细设计和插图
-├── apps/            可独立部署的应用，一个目录一个：web 和各个服务
-├── packages/        TypeScript 的共享包（pnpm 工作区）
-├── libs/<语言>/     同一语言的服务之间共享的代码
-├── plugins/         Claude Code 插件，一个目录一个
-└── deploy/          编排文件，如 compose、Kubernetes 清单
+tandem/
+├── README.md               项目说明（总文档）
+├── AGENTS.md               规范和目录结构（本文）
+├── DEPLOY.md               部署步骤
+├── docs/
+│   ├── layers/             各层的详细设计
+│   └── images/             插图，只放 SVG
+├── apps/                   可独立部署的应用，一个目录一个
+│   ├── web/                报表网站的界面：Vue 3 单页应用，见 web 的代码结构
+│   └── api/                插件和外部应用的接口、转发到 Langfuse、网站接口、web 的静态文件、定时任务：Go，见 api
+├── packages/               TypeScript 的共享包，见下表
+├── libs/<语言>/            同一语言的服务之间共享的代码
+├── plugins/                Claude Code 插件，一个目录一个
+│   └── tandem-plugin/      fork 自 Langfuse 官方插件，Python 3.12 + uv
+├── deploy/                 编排文件，如 compose、Kubernetes 清单
+│   └── compose.yaml        本地一键启动：用 api 的 Dockerfile 构建，只绑定 127.0.0.1:39300
+├── .claude-plugin/
+│   └── marketplace.json    插件市场 mspbots，登记 plugins/ 下的插件；员工电脑经 claude.ai 的托管设置从这里安装
+├── package.json            工作区脚本：dev、build、typecheck、generate
+├── orval.config.ts         从服务契约生成 models、queries 的配置
+├── pnpm-workspace.yaml
+└── tsconfig.base.json      TypeScript 公共配置
 ```
 
+- pnpm 工作区包括 `apps/*` 和 `packages/*`；`apps/api` 是 Go 模块，`plugins/` 下是 Python，都不属于 pnpm 工作区。
 - 按需创建：没有内容就不建目录。
-- 应用之间不引用彼此的代码，只依赖对方的接口契约。web 的写法见[路由约定](#路由约定)，服务的结构见[服务目录结构](#服务目录结构)。
+- 应用之间不引用彼此的代码，只依赖对方的接口契约。web 的写法见[路由约定](#路由约定)和[web 的代码结构](#web-的代码结构)，服务的结构见[服务目录结构](#服务目录结构)，api 的见 [api](#api)。
 
 `packages/` 下一个目录一个包，包名是 `@<仓库>/<目录名>`，一个包一种功能：
 
 | 包 | 内容 | 依赖的包 |
 |---|---|---|
 | models | 数据模型校验层：从服务契约生成的类型和 zod 模型，和服务的 `models` 是同一份数据模型；另有契约之外手写的模型，如路由的 search 参数 | — |
-| queries | 查询层：从服务契约生成的请求函数（一个接口一个）和 TanStack Vue Query 的查询、变更、查询键；另有手写的 QueryClient 配置、接口错误和失效工具 | models |
-| common | 与框架无关的工具，如权限判断、文件下载 | models |
-| i18n | 语言包和数字、日期格式 | — |
-| composables | Vue 组合式函数，如权限、复制、语言、选项 | models、queries、common、i18n |
+| queries | 查询层：从服务契约按 tag 分文件生成的请求函数（一个接口一个）和 TanStack Vue Query 的查询、变更、查询键；另有手写的 QueryClient 配置、接口错误和失效工具 | models |
+| common | 与框架无关的工具，如按当前权限判断、单元 slug 路径的覆盖、日期、文件下载、版本比较 | models |
+| i18n | 语言包（中文、英文）和数字、日期格式 | — |
+| composables | Vue 组合式函数，如按当前权限判断、复制、语言、选项、加载和空状态的提示 | models、queries、common、i18n |
 | shadcn | shadcn-vue 生成的基础组件和主题 | — |
-| components | 业务组件：页面骨架、图表、筛选、表格、数据展示 | models、shadcn |
+| components | 业务组件：页面骨架、图表、筛选、表格和分页、确认对话框、成员头像和徽标、数据展示 | models、shadcn |
 
 - 包的代码直接放在包目录下，不建 `src/`；入口是包根目录的 `index.ts`。包直接导出 TypeScript 源码，不单独构建。
 - 集中导出：每一级目录都有 `index.ts`，导出这一级的文件和子目录，上一级再导出它；目录外从目录导入，不深入到目录里的文件。子目录之间会重名时（如各服务生成的代码），上一级用 `export * as <子目录> from './<子目录>'`。生成的目录以生成器的输出为准。
@@ -80,7 +93,7 @@
 ├── queries/             Go：sqlc 的查询 SQL
 ├── tests/               Python：测试
 ├── docs/openapi.json    接口契约，从代码生成后提交
-└── README.md            职责、依赖、代码结构、配置、运行和部署
+└── README.md            职责、依赖、配置和运行
 ```
 
 - `<代码>`：Go 是 `internal/`，入口 `main.go` 放在服务根目录；Python 是 `src/<服务>/`，包名就是服务名，入口是包里的 `main.py`，在 `pyproject.toml` 的 `[project.scripts]` 里登记成命令。
@@ -108,6 +121,32 @@
 - 配置集中在一处：配置文件或环境变量二选一，由 `app` 读取；沿用通行的和各库约定的环境变量，如 `DATABASE_URL`、`OPENAI_API_KEY`、`AWS_*`，不另造同义的变量。
 - 测试：Go 的测试和代码放在一起（`_test.go`）；Python 的测试放 `tests/`，按层组织。数据库测试用环境变量指定测试库，没设置就跳过；每个测试在事务里跑，结束时回滚。
 
+### api
+
+`apps/api` 是 Go 服务，按上面的结构组织：
+
+```
+main.go               命令行：serve、openapi、health、keys、tasks
+internal/
+├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、系统管理员密码和设备授权用户码的防爆破；插件授权（devices.go：表单格式的请求、RFC 6749 的错误；签发授权码的网站接口）；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
+├── models/           接口的请求、响应和校验规则；列表接口的查询结构体（一处声明可排序、可筛选、分面和搜索的字段）和分页响应
+├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；插件授权（authorizations.go 是授权码，devices.go 是设备授权和换令牌）、令牌、删除组织的数据、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
+├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌、设备码和用户码的格式、设备授权的轮询规则、授权码的回环地址和 PKCE 校验、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、模型价格的匹配和计价（prices.go）、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
+├── schemas/          sqlc 从迁移和查询生成的代码
+├── repositories/     连接统计库、执行迁移、事务、健康检查、定时任务用的 advisory lock
+├── clients/          Langfuse（API key 认证、观测的游标分页、删除 trace、模型价格表的分页、健康检查）和身份提供方（OIDC 发现、授权码加 PKCE 的换取、ID token 的签名和 nonce 校验）
+├── tasks/            定时任务的时间表（robfig/cron v3），任务本身在 services
+└── app/              读取和校验全部环境变量（config.go），组装各层，启动和优雅退出
+migrations/           goose 的 SQL 迁移，编进二进制
+queries/              sqlc 的查询
+docs/openapi.json     接口契约，由 openapi 命令生成
+```
+
+- 契约：每个接口都在 `api/routes.go` 登记，带 tag 和安全方案：`session`（会话 cookie）、`key`（API key，带所需的权限）、`token`（插件的个人令牌）。外部应用接口的 tag 是 `applications`，插件接口的 tag 是 `plugin`，网站接口按资源分 tag；web 的代码生成排除这两个 tag 和跳转类的接口（health、login、callback、link）。SCIM 接口 `/scim/v2/*` 由 elimity-com/scim 提供，自带 `/ServiceProviderConfig`、`/ResourceTypes`、`/Schemas` 发现接口，不在契约里。`POST /v1/events` 关掉了 huma 的整体校验，由处理函数按契约里的 TurnEvent、SessionEvent 逐条校验，不合法的放进 rejected；请求体除了 events 不能有别的字段，用原始请求体检查。
+- 定时任务：`internal/tasks` 用 robfig/cron v3 在 `serve` 的进程里按本地时区触发，任务本身是 services 的 `Cleanup`、`DetectSilence`、`Reattribute`、`RefreshPrices`，取锁用 repositories 的 `Exclusive`（`pg_try_advisory_lock`）；`RefreshPrices` 不取锁，启动时先执行一次，把价格表放在进程内存里。任务和时间表见[服务层.md](docs/layers/服务层.md#定时任务tasks)。
+- 镜像：`Dockerfile` 以仓库根目录为构建上下文，排除规则在 `Dockerfile.dockerignore`；分三步构建：先用 Node 和 `package.json` 里 packageManager 指定的 pnpm 构建 web，再编译 api，最后把 api 和 web 的构建产物（放在 `/web`）装进 distroless 镜像。
+- ltree：单元路径是 ltree，sqlc 把它映射成 Go 的 string；查询里传路径数组写 `sqlc.arg(paths)::text[]::ltree[]`，读路径时直接选列，不要转成 text，否则 sqlc 认不出可空。
+
 ## 路由约定
 
 web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: 'vue'`，`autoCodeSplitting`），写法和 `src/` 的结构参照 TanStack Router 仓库的官方示例（examples/vue、examples/react，2026-12-02 查阅）：
@@ -119,6 +158,71 @@ web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: '
 - 没有自己内容的索引路由，在 `beforeLoad` 里抛出 `redirect`。
 - 只给某个路由用的组件放在同级的 `-components/`（以 `-` 开头的目录不生成路由）；跨区域的应用组件放 `src/components/`；能在别处复用的放 `packages/components`。
 - search 参数用 `packages/models` 里手写的 zod 模型校验，字段写成 `.default(x).catch(x)`：链接里可以省略，非法值回落到默认值；路由加 `stripSearchParams`，默认值不出现在地址栏。页面用 `getRouteApi(<路由 ID>)` 的 `useSearch()` 读取、`useNavigate()` 修改。
+
+## web 的代码结构
+
+`apps/web` 按[路由约定](#路由约定)组织：
+
+```
+index.html
+vite.config.ts               插件：Tailwind、TanStack Router（文件路由、自动分包）、Vue；生成的 zod 模型按纯函数做摇树；开发服务器把 /api 代理到 api
+src/
+├── main.ts                  创建应用：i18n、QueryClient（接口错误按错误码提示，401 回登录页）、路由上下文，挂载
+├── router.ts                创建路由，注册路由和 staticData 的类型（区域、页面、所需权限）
+├── styles.css               Tailwind、主题、全局滚动条（细、悬停时显示）
+├── routeTree.gen.ts         路由树，由 TanStack Router 插件生成
+├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions、令牌状态 TokenState、插件状态 Status、
+│                            API key 列表 Keys（按级别取接口，自己分页）和新建 KeyDialog、审计列表 Audits（组织审计和系统审计共用，自己分页）、
+│                            范围选择 ScopePicker（组织、单元、项目、汇报线）、本人才能做的操作 Personal（模拟成员时置灰并说明原因）、
+│                            系统管理员选择要模拟的成员 ImpersonateDialog
+├── composables/             useRegistry（注册表：权限、角色、开关、标签的显示名和开关的定义）、useNames（单元、项目、范围的显示名和路径）、
+│                            usePage（页面标题）、useSignOut（退出登录）、useOrganization（进入、切换、离开组织）、
+│                            useImpersonation（打开成员选择）、useIdentity（当前身份的姓名、邮箱、首字母，是否正在模拟）、
+│                            useFigures（指标的名称、口径、格式、变化和走势线）、useModels（模型的颜色、堆叠面积和费用排行）、
+│                            useHours（星期 × 钟点热力图的数据和标签）、useDays（时间范围里每天的标题）、
+│                            usePlugin（本人的令牌、插件的上报状态、版本是否低于最低版本）、
+│                            useCompare（较上期：上一期为 0 显示“新增”，上一期远小于本期或计数不到 5 时显示绝对增量，否则显示百分比）
+├── utils/                   session（路由守卫取 /api/me，其中带着权限，401 时去登录页；没开放 OIDC 时 /authorize 和 /device 改为显示未开放成员登录）、permits（页面所需区域和权限的判断）、
+│                            branches（单元树的下拉选项）、zones（时区选项）、counted（指标条分段写上数值，段数超过上限时只留前几段，其余合并成“其他”）
+└── routes/
+    ├── __root.*             根路由：浏览器标题、通知、开发工具、界面语言、出错页、404
+    ├── login.*              登录：开放 OIDC 时的“用 OIDC 登录”按钮、系统管理员的密码表单、登录失败的原因
+    ├── organizations.*      成员属于多个组织时选一个进入
+    ├── pending.*            未开通
+    ├── _shell.*             应用外壳：取 /api/me，没登录、未开通、没选组织、无权访问时跳转；区域栏、菜单、顶栏、命令面板；
+    │                        系统管理员模拟成员时的横幅（切换成员、停止模拟）和成员选择对话框
+    └── _shell/
+        ├── -components/     外壳组件：Rail（区域、通知）、Navigation（菜单、数量、插件状态）、Topbar（组织切换、账号菜单）、Palette；
+        │                    菜单定义和按权限过滤 menu.ts，通知来源 notices.ts（未读周报、当天新的沉默、待处理的删除申请）
+        ├── index.ts         根路径：在组织里跳到 /me，不在组织里的系统管理员跳到 /system，成员跳到组织选择
+        ├── me/              我的：报表、插件（上报状态、绑定步骤、令牌、上传说明、删除申请）、API key、周报（收到的、我分享的）；
+        │                    -components 里是绑定步骤 Binding（没绑定时在页面上，已绑定时在对话框里）
+        ├── org/             管理层：总览、按成员、个人只读报表、按单元（逐级查看）、按项目（费用和预算）、名单，都按地址里的范围和项目筛选；
+        │                    -components 里是范围选择 Scope、项目筛选 Project、导出 Export
+        ├── admin/           管理后台：单元树和详情、项目和详情、成员（编辑、导入）、用户组、角色和权限矩阵、授权、开关、审计、
+        │                    API key、SCIM、令牌、删除申请、对话、沉默名单；-components 里是各页的对话框、授权列表 Bindings、
+        │                    权限矩阵 Matrix、按注册表生成的开关表单 Settings 和输入 SettingField、授权主体 Principal 和 PrincipalPicker；
+        │                    units/-components 里是详情的操作和五个标签页（成员、授权、开关、下级、项目）以及按单元汇总用量的 rollup；
+        │                    projects/-components 里是归属规则 Rules；
+        │                    conversations/-components 里是会话详情的每一轮 Exchange（进入可视范围再渲染）和思考过程 Thinking
+        └── system/          系统：组织（进入时选择要模拟的成员，新建时可以填第一位组织管理员）、API key、价格、系统审计
+```
+
+- 页面：在 `staticData` 里声明区域（`area`）和所需权限（`access`，注册表里的权限，可以带锚点范围）；外壳按 `GET /api/me` 里的权限过滤菜单，规则见[展示层.md](docs/layers/展示层.md#导航)。
+- 请求：页面只用 `@tandem/queries/api` 里生成的 TanStack Vue Query 钩子和请求函数，参数和返回值的类型、表单的校验规则都取 `@tandem/models/api` 里生成的 zod 模型；路由的 search 参数是 `@tandem/models` 里手写的 zod 模型，枚举和默认值取自生成的参数模型。
+- 路径参数：生成的请求函数不编码路径参数，单元的 slug 路径和会话 ID 由调用方用 `encodeURIComponent` 编码（api 要求 `/` 写成 `%2F`）。
+- 权限：菜单和按钮按 `/api/me` 里的权限近似判断（`@tandem/common` 的 `holds`：组织范围覆盖一切，单元范围覆盖子树），只为了不显示用不了的东西，结果以 api 为准。
+- 缓存：查询 30 秒内不重新请求；任何修改成功后让全部查询失效，页面上的数据随之刷新；切换组织或被模拟的成员后清空缓存，按新的权限重新判断当前页面。对话和思考过程每次读取都记入审计，取到后不再因为切回窗口而重新请求。查询第一次失败时提示写在页面上，已有数据时刷新失败才弹出提示；修改失败一律弹出提示，登录表单这类自己显示错误的除外。
+- 范围：管理层页面的 `?scope=` 为空时请求不带这个参数，由 api 取默认的范围，选择框显示返回的范围。
+- 导出：列表接口加 `format=csv` 就是导出，按当前的筛选、排序和搜索返回全部行；网页用生成的 `getXxxUrl(params)` 拼地址直接下载，文件名和 BOM 由 api 给。报表类接口（`/api/org/*`、会话列表）要 `tandem.reports.export`，没有这个权限不显示导出按钮。
+- 分页：列表接口返回 `{items, next_cursor, total, facets}`，`@tandem/composables` 的 `useCollection` 按游标每次取 50 条，筛选、排序或搜索变了就从第一页重来。表格（components 的 DataTable）虚拟滚动、表头固定，滚到底自动取下一页；工具栏有分面筛选（带数量）、总数、搜索、管理列（存在 localStorage 的 `tandem.columns.<表>`）和导出。最近会话按游标翻页，每页的 `days` 合并后做按天分组的标题。不分页的小表（报表里算出来的行）在浏览器里排序。
+- 分包：页面代码按路由分包，入口只含路由定义、search 参数的校验和 `/api/me` 的守卫。生成的请求代码按契约的 tag 分文件（`queries/api/<tag>.ts`，由 Orval 在同一目录生成的 `index.ts` 汇总导出），入口只带守卫用到的 `me`，其余打进用到它们的分包；生成的 zod 模型按纯函数摇树，入口里只有 search 参数用到的几个。图表、较重的对话框和抽屉是异步组件，用到时才加载；其余模块交给 Rolldown 的默认分包，不手工分组。路由的 loader 和列表的辅助函数只从不含组件的目录（如 `utils`）导入，免得把组件带进入口。
+- 列表：`useCollection({ fetch, key, url, params, sort, limit, exportable })`，类型只从 `fetch` 推断，如 `useCollection({ fetch: listOrgMembers, key: getListOrgMembersQueryKey, url: getListOrgMembersUrl, params: () => ({ scope, range }), sort: [{ id: 'turns', desc: true }] })`；带路径参数的接口把三个函数包一层，`fetch` 的参数写明类型。返回一个响应式对象：`sorting`、`filters`、`search`、`items`、`pages`（每页原始响应，取 `range`、`days` 等）、`total`、`facets`、`more`、`loading`、`stale`、`pending`、`error`、`next()`，以及 `download()`（`exportable` 为假时没有，比如缺 `tandem.reports.export`）。
+- 表格：接口分页的表格写 `<DataTable :collection="list" :columns name>`，排序、分面、搜索、总数、加载更多和导出 CSV 都由这个对象驱动；本地数据写 `:data`，可以带 `sort`、`sortable`。列的 `meta.facet`（值的显示名）让这一列出现在分面下拉里，`meta.hidden` 默认隐藏，`meta.from`（`2xl` 到 `6xl`，即表格宽 42rem 到 72rem）声明表格多宽时才显示这一列，`meta.align`、`meta.muted`、`meta.class` 管对齐和颜色；被隐藏列的关键信息用 `@<宽度>/table:hidden` 并到前面一列的第二行。工具栏放不下时依次把管理列和导出收成图标、搜索收成图标按钮、分面收进“筛选”下拉，分面超过 3 个时一直收在“筛选”里；接口没声明排序的列写 `enableSorting: false`。页面的标签和筛选放 `#filters` 插槽；`selectable` 加 `identify` 开多选，批量操作放 `#bulk`。`name` 用来在浏览器里记住列的显隐。
+- 指标格：Metric 和 Strip 收同样的字段：`label`、`value`、`hint`、`detail`（说明行）、`change`（较上期，用 useCompare 或 useFigures 算），图形只给一种：`trend`（带 `labels: [起, 止]`）、`ticks`、`quota`、`parts`；`ratio`、`gauge` 画在数字左边。Strip 按位置取色，并让同一条的图形区和标注行等高。
+- 卡片：Panel 有 `title`、`description`、`loading`、`message`（空或出错时的文字）、`lazy`（进入主内容区可视范围前 200px 才渲染）、`flush`（表格贴边）和 `#actions`、`#footer` 插槽；底部汇总用 Summary（`items: {label, value, change?}[]`）。同一排的卡片放在 grid 里自然拉伸，不写 `items-start`。
+- 排行：Bars 的每项是 `{label, value, detail, change}`，胶囊底条按数值比例，`columns: 2` 两列排，`icon` 和 `#actions` 给每行加图标和按钮。
+- shadcn-vue 的组件：用它的命令行加到 `packages/shadcn`（在那个目录运行 `pnpm dlx shadcn-vue@2.9.0 add <组件>`，已有的文件不覆盖）。生成后改过的地方：主题 `theme.css`、按钮的默认样式、提示的 warning 样式、确认按钮 AlertDialogAction 的 variant、图表提示 ChartTooltipContent（数值为 0 时也显示，名称和数值之间留出间距）。
 
 ## 国际化
 

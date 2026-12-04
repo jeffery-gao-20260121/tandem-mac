@@ -2,7 +2,125 @@
 
 A Claude Code plugin that reports usage stats and conversation traces to Tandem and adds three local commands. It is a fork of the [Langfuse Claude Code observability plugin](https://github.com/langfuse/Claude-Observability-Plugin) v1.2.2 (MIT).
 
-The organization installs it for everyone as a required plugin in the claude.ai organization settings, which sync it from the marketplace at the root of this repository. uv must be on PATH. Each employee runs `/tandem-login` once to link the plugin to their Tandem account.
+The organization installs it on every employee's computer through Claude Code managed settings, from the marketplace at the root of this repository: see [Rolling out to the organization](#rolling-out-to-the-organization). uv must be on PATH. Each employee runs `/tandem-login` once on each computer to link the plugin to their Tandem account: see [First use](#first-use).
+
+## Rolling out to the organization
+
+The steps follow the Claude Code and claude.com documentation as checked on 2026-12-04, see [Sources](#sources).
+
+Before you start:
+
+| Where | What |
+|---|---|
+| Tandem | Deployed and healthy at `https://tandem.mspbots.ai`, see [DEPLOY.md](../../DEPLOY.md) |
+| Platform | `https://agent.mspbots.ai/apps/tandem` is published and serves `/authorize` and `/device`. Tandem has no OIDC sign-in, so employees can link the plugin only there |
+| claude.ai | A Team or Enterprise organization, and its Owner or Primary Owner for step 1 |
+| Computers: Claude Code | v2.1.285 or later, signed in with the company claude.ai account. API keys and third-party providers don't receive server-managed settings, and `/tandem-login` reads the plugin options with `claude plugin configure`, which v2.1.285 added |
+| Computers: tools | git and uv on PATH: Claude Code clones the marketplace with git, and uv runs the hooks and scripts |
+| Computers: network | `github.com`, `api.anthropic.com`, `tandem.mspbots.ai`, and PyPI or the uv mirrors IT sets, from which uv fetches Python 3.12 and the hook's dependencies on first use |
+
+### 1. Add the managed settings
+
+In claude.ai, open **Organization settings** → **Claude Code** → **Managed settings** (`https://claude.ai/admin-settings/claude-code`), add these keys to the JSON next to any keys already there, and save:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "mspbots": {
+      "source": {
+        "source": "github",
+        "repo": "opendesign-os/tandem",
+        "sparsePaths": [".claude-plugin", "plugins"]
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "tandem-plugin@mspbots": true
+  },
+  "pluginConfigs": {
+    "tandem-plugin@mspbots": {
+      "options": {
+        "TANDEM_LOGIN_URL": "https://agent.mspbots.ai/apps/tandem"
+      }
+    }
+  }
+}
+```
+
+| Entry | Value | Where the value comes from |
+|---|---|---|
+| Key under `extraKnownMarketplaces` | `mspbots` | `name` in `.claude-plugin/marketplace.json` at the root of this repository; the two must match |
+| `repo` | `opendesign-os/tandem` | This repository. It is public, so computers clone it without credentials |
+| `sparsePaths` | `.claude-plugin`, `plugins` | The two folders the marketplace uses; computers check out only these |
+| `autoUpdate` | `true` | Computers update the plugin in the background, see [Releasing](#releasing) |
+| Key under `enabledPlugins` and `pluginConfigs` | `tandem-plugin@mspbots` | `name` of the plugin's entry in `marketplace.json`, `@`, the marketplace name. `true` installs the plugin and keeps it on; employees can't turn it off |
+| `TANDEM_LOGIN_URL` | `https://agent.mspbots.ai/apps/tandem` | The platform address above. `TANDEM_URL` is left out: its default is `https://tandem.mspbots.ai`; set it next to `TANDEM_LOGIN_URL` only for another Tandem |
+
+- Claude Code fetches server-managed settings at startup and every hour, then registers the marketplace and installs the plugin at the start of the employee's next session.
+- By default Claude Code applies one managed source per computer, server-managed settings first, so keep these keys in the same JSON as the organization's other Claude Code policy. On Enterprise with group configurations, put them in every group's configuration and in **Everyone else**: configurations don't merge.
+- 【需实测】 The settings reference lets managed settings set `pluginConfigs`, keyed by plugin ID, but doesn't say how a managed entry combines with what `/tandem-login` saves for the employee: `TANDEM_TOKEN` in secure storage, `TANDEM_EMAIL` and the two addresses in the user settings. Step 2 tests it; if the computer doesn't reach **Reporting**, remove `pluginConfigs` and have employees set the sign-in address themselves, see [Troubleshooting](#troubleshooting).
+
+The plugin goes out through managed settings only, not through **Organization settings** → **Plugins & skills**: organization sync there takes only private or internal repositories on github.com, and a plugin it syncs loads as `tandem-plugin@synced`, while `/tandem-login` and the scripts expect `tandem-plugin@mspbots` and its data folder `tandem-plugin-mspbots`.
+
+### 2. Check on one computer
+
+| Where | What you should see |
+|---|---|
+| Claude Code, started again: `/status` | **Setting sources** lists `Enterprise managed settings (remote)`. If not, the `Managed settings (remote)` line of `claude doctor` tells why the fetch failed or was skipped |
+| Claude Code: `/plugin` → **Installed** | `tandem-plugin` at **Managed** scope. The first session clones the marketplace in the background; if the plugin isn't listed yet, run `/reload-plugins` or start Claude Code again |
+| Shell: `claude plugin configure tandem-plugin@mspbots` | `TANDEM_LOGIN_URL` marked `set` |
+| The same computer | [First use](#first-use) through to **Reporting** on **My plugin** |
+
+### 3. Tell the employees
+
+Ask every employee to run `/tandem-login` once on each computer, as in [First use](#first-use). Until then the plugin sends nothing.
+
+### MDM or a file instead
+
+Computers that don't receive server-managed settings take the same JSON through MDM or a file. A computer that receives any server-managed key ignores the plugin keys from these sources.
+
+| System | Where |
+|---|---|
+| Windows | `C:\Program Files\ClaudeCode\managed-settings.json`, written with administrator rights; or, through Intune or Group Policy, the JSON as the `REG_SZ` value `Settings` under `HKLM\SOFTWARE\Policies\ClaudeCode` |
+| macOS | `/Library/Application Support/ClaudeCode/managed-settings.json`, or a configuration profile for the domain `com.anthropic.claudecode` |
+| Linux and WSL | `/etc/claude-code/managed-settings.json` |
+
+`/status` then lists `Enterprise managed settings (file)` or `(HKLM)`.
+
+### Installing by hand
+
+On a computer outside the managed settings, such as one for testing a change, install at user scope from a shell:
+
+```
+claude plugin marketplace add opendesign-os/tandem --sparse .claude-plugin plugins
+claude plugin install tandem-plugin@mspbots --config TANDEM_LOGIN_URL=https://agent.mspbots.ai/apps/tandem
+```
+
+In a Claude Code session the same takes `/plugin marketplace add opendesign-os/tandem`, then `/plugin install tandem-plugin@mspbots` with **Install for you (user scope)**, then `/plugin configure tandem-plugin@mspbots` to fill in **Sign-in address**. Auto-update is off for a marketplace added by hand: turn it on in `/plugin` → **Marketplaces**, or update with the commands under [Releasing](#releasing).
+
+### Permissions on employees' computers
+
+| What runs | Prompts | Why |
+|---|---|---|
+| The hooks: SessionStart and Stop in the background, SessionEnd within 5 seconds | None | Hooks run `uv run --quiet --script "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py" …` as the employee, outside permission rules and the sandbox. On Windows they run in Git Bash when it is installed, otherwise in PowerShell |
+| `uv run` in `/tandem-login`, `/tandem-weekly` and `/tandem-find` | None | Each skill's `allowed-tools` pre-approves `Bash(uv run:*)` and `PowerShell(uv run:*)` for its turn; on Windows Claude Code runs them with the PowerShell tool, which is on by default for claude.ai accounts. The pre-approval holds even when the organization sets `allowManagedPermissionRulesOnly`, because the marketplace is declared in the managed `extraKnownMarketplaces` (v2.1.284 or later) |
+| Anything else Claude runs | As usual | The employee's permission settings |
+
+## First use
+
+Each employee, once on each computer:
+
+1. Start Claude Code signed in with the company claude.ai account. If `/tandem-login` isn't there yet, run `/reload-plugins` or start Claude Code again.
+2. Run `/tandem-login`. A browser window opens `https://agent.mspbots.ai/apps/tandem/authorize`, and Claude shows the full address in case no window appears. If Claude asks whether the plugin is installed for the user, the project or locally, answer user.
+3. Sign in there if the page asks. The tab then reads `Tandem received the sign-in. Go back to Claude Code to finish; you can close this tab.`
+4. Claude says you are signed in as your email, and that after a restart your usage is reported, starting with the sessions of the last 30 days on this computer.
+5. Start Claude Code again and use it for one turn.
+6. Open `https://agent.mspbots.ai/apps/tandem`, which takes you into Tandem, then **Workspace** → **My plugin**. The card reads **Reporting**, with the time of the last report and the plugin version. **Not reported yet** means the token is issued and no turn has arrived; **Not linked** means your account has no valid token.
+
+Without a browser on the computer, such as over SSH, `/tandem-login` switches to a code by itself; to ask for one, run `/tandem-login --code`, open the link it shows on any device, check the 8-letter code and approve it within 10 minutes.
+
+【需实测】 The question in step 2: a plugin that managed settings install has the scope `managed` in `claude plugin list --json`, which `scripts/login.py` doesn't look for. With the answer user, it saves the token with `claude plugin install --scope user`, which also installs the plugin at user scope.
 
 ## Signing in
 
@@ -16,7 +134,7 @@ Either way the token and the email are written into the plugin options in the sc
 Two options set the addresses:
 
 - `TANDEM_URL`: the address of Tandem, `https://tandem.mspbots.ai` unless set; the hooks, the content upload and the token requests of `login.py` use it. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:39300`.
-- `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages `/tandem-login` opens; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues. When Tandem has no OIDC sign-in configured, its own pages only tell the employee that member sign-in is closed, so the plugin must be installed with `TANDEM_LOGIN_URL` set to such an application.
+- `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages `/tandem-login` opens; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues. When Tandem has no OIDC sign-in configured, its own pages only tell the employee that member sign-in is closed, so the plugin must be installed with `TANDEM_LOGIN_URL` set to such an application, as in [Rolling out to the organization](#rolling-out-to-the-organization).
 
 The hooks, the events, the modules in `hooks/tandem` and the commands are described in [docs/layers/端侧层.md](../../docs/layers/端侧层.md), the files the plugin keeps on the computer in [docs/layers/数据层.md](../../docs/layers/数据层.md#员工电脑上的数据).
 
@@ -40,6 +158,27 @@ To count a repository's sessions toward a Tandem project, commit a `.tandem.json
 
 The plugin uses the nearest `.tandem.json` from the working directory up, so the project applies in every subfolder, and a `.tandem.json` in a subfolder overrides it there. If the nearest file cannot be read or has no valid `project`, sessions there carry no project.
 
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| No `tandem-plugin` in `/plugin`, no `/tandem-login` | The managed settings didn't arrive: `/status` doesn't list `Enterprise managed settings (remote)` | Sign in with the company claude.ai account (`claude auth login`), not an API key or a third-party provider; `claude doctor` tells why the fetch failed or was skipped |
+| `/plugin` → **Errors**: `Command 'git' not found or is in an unsafe location` | git isn't on PATH | Install Git for Windows, open a new terminal, check `git --version`, start Claude Code again |
+| `/plugin` → **Errors**: `Git clone timed out after 120s` | `github.com` is slow or blocked | Open access to `github.com`, start Claude Code again |
+| `uv` is not recognized | uv isn't installed or isn't on PATH | `winget install --id=astral-sh.uv -e`, open a new terminal, start Claude Code again |
+| Claude asks where the plugin is installed | See the note under [First use](#first-use) | Answer user |
+| The sign-in page reads `Members do not sign in on this site` | `TANDEM_LOGIN_URL` is empty, so `/tandem-login` opened Tandem's own page | `/plugin configure tandem-plugin@mspbots`, set **Sign-in address** to `https://agent.mspbots.ai/apps/tandem`, run `/tandem-login` again |
+| `The sign-in expired after 10 minutes. Run /tandem-login again.` | The page wasn't finished in time | Run `/tandem-login` again |
+| No browser window | No browser on the computer | Open the address Claude shows, or run `/tandem-login --code` |
+| **My plugin** stays at **Not reported yet** | Claude Code wasn't started again after signing in, or the hooks fail | Start Claude Code again and use one turn. For details, turn on **Debug logging** in `/plugin configure tandem-plugin@mspbots` and read `%USERPROFILE%\.claude\plugins\data\tandem-plugin-mspbots\logs\tandem.log` |
+| **Upgrade** on **My plugin** | The plugin is older than the minimum version shown next to it | `claude plugin marketplace update mspbots`, then `claude plugin update tandem-plugin@mspbots`, then start Claude Code again and use one turn |
+
+To stop the plugin:
+
+- **For everyone**: in the managed settings, set `"tandem-plugin@mspbots": false` under `enabledPlugins`, which blocks the plugin at every scope, including copies installed by hand, and revoke the tokens in Tandem under **Admin** → **Tokens**. 【需实测】 Whether Claude Code then deletes the plugin's files and data folder from each computer.
+- **For one employee**: employees can't turn off or uninstall a plugin that managed settings install. Revoke their tokens under **Admin** → **Tokens**; their computers stop reporting at once. An employee who wants to send usage stats only turns off **Upload conversations** in `/plugin configure tandem-plugin@mspbots`.
+- **A copy installed by hand**: `claude plugin uninstall tandem-plugin@mspbots --scope user`; when no other scope has the plugin, this also deletes its options, token and data folder.
+
 ## Tests
 
 ```
@@ -57,6 +196,18 @@ The first command runs the wrapper tests, the second adds the upstream tests. Th
 
 ## Releasing
 
-Raise `version` in `.claude-plugin/plugin.json` with every release and tag the commit; Claude Code uses the version to detect updates once the claude.ai organization settings have synced the marketplace.
+Release the plugin together with Tandem, in one merge into `main`:
 
-Release the plugin together with Tandem. When a release changes what the plugin and Tandem expect from each other, such as how the plugin signs in or reports, raise the default of `min_plugin_version` in Tandem's registry to the new plugin version in the same release.
+1. Raise `version` in `.claude-plugin/plugin.json`, for example from `0.3.0` to `0.4.0`. Claude Code compares this field to find an update, so without a new version employees keep the old copy whatever you push.
+2. When the release changes what the plugin and Tandem expect from each other, such as how the plugin signs in or reports, set the default of `min_plugin_version` in `apps/api/internal/domain/tandem.go` to the new version in the same commit. Older plugins keep working; Tandem asks their employees to upgrade.
+3. Merge into `main`. Dokploy deploys Tandem when the merge changes it, see [DEPLOY.md](../../DEPLOY.md#更新), and the marketplace offers the new plugin at once. Tag the commit from the repository root with `claude plugin tag plugins/tandem-plugin --push`, which checks the version and pushes the tag `tandem-plugin--v<version>`.
+4. Employees' Claude Code refreshes the marketplace in the background, at a random moment within 10 minutes after the first message of a session, and shows `Plugin updated: tandem-plugin · Run /reload-plugins to apply`; the new version runs after `/reload-plugins` or at the next start. To update at once: `claude plugin marketplace update mspbots`, then `claude plugin update tandem-plugin@mspbots`, then start Claude Code again.
+5. Follow the update in Tandem under **Admin** → **Tokens**, which counts valid tokens by the plugin version they last reported and those below the minimum version; employees below it see **Upgrade** on **My plugin**. To ask one unit for the new version before the default changes, set **Minimum plugin version** on that unit under **Admin** → **Settings**.
+
+## Sources
+
+Checked on 2026-12-04:
+
+- Claude Code: [Manage plugins for your organization](https://code.claude.com/docs/en/plugins/org) · [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) · [Managed settings](https://code.claude.com/docs/en/managed-settings) · [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) · [Plugin loading](https://code.claude.com/docs/en/plugins/loading) · [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) · [Install and manage plugins](https://code.claude.com/docs/en/plugins/install) · [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference) · [Plugin security](https://code.claude.com/docs/en/plugins/security) · [Troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting) · [Hooks](https://code.claude.com/docs/en/hooks) · [Skills](https://code.claude.com/docs/en/skills) · [PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
+- claude.com: [Sync your organization's plugins from a repository](https://claude.com/docs/plugins/org-sync) · [Roll out a plugin to your whole organization](https://claude.com/docs/plugins/org-rollout)
+- uv: [Installation](https://docs.astral.sh/uv/getting-started/installation/)

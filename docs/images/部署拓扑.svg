@@ -16,7 +16,7 @@
 
   <rect width="1600" height="744" fill="#ffffff"/>
   <text x="40" y="58" font-size="28" font-weight="700" fill="#0f172a">部署拓扑</text>
-  <text x="40" y="88" font-size="14" fill="#64748b">Dokploy 管理的 Swarm 集群：拉代码、构建镜像、运行 api，Traefik 提供域名和证书　　Postgres、Langfuse、身份提供方都用外部的　　步骤见 DEPLOY.md</text>
+  <text x="40" y="88" font-size="14" fill="#64748b">Dokploy 管理的 Swarm 集群：拉代码、构建镜像、运行 api，公司的前端代理终止 TLS，Traefik 按域名路由　　Postgres、Langfuse、身份提供方都用外部的　　步骤见 DEPLOY.md</text>
 
   <!-- 公网 -->
   <text x="40" y="150" class="zone" fill="#475569">公网</text>
@@ -47,7 +47,7 @@
   <text x="470" y="250" text-anchor="middle" class="t">Traefik</text>
   <text x="470" y="274" text-anchor="middle" class="s">Dokploy 自带的入口</text>
   <text x="470" y="294" text-anchor="middle" class="s">tandem.mspbots.ai</text>
-  <text x="470" y="314" text-anchor="middle" class="s">TLS · Let's Encrypt</text>
+  <text x="470" y="314" text-anchor="middle" class="s">收前端代理转来的 HTTP</text>
 
   <rect x="660" y="210" width="230" height="150" rx="8" class="box"/>
   <text x="775" y="238" text-anchor="middle" class="t">api :39300</text>
@@ -89,7 +89,8 @@
   <text x="1390" y="550" text-anchor="middle" class="s">多节点时：构建后推送，各节点拉取</text>
 
   <!-- 连线 -->
-  <text x="292" y="206" class="note">HTTPS · 443</text>
+  <text x="288" y="196" class="note">经前端</text>
+  <text x="288" y="212" class="note">代理</text>
   <line x1="280" y1="222" x2="368" y2="262" class="flow" marker-end="url(#arrow)"/>
   <line x1="280" y1="320" x2="368" y2="282" class="flow" marker-end="url(#arrow)"/>
   <line x1="280" y1="420" x2="368" y2="302" class="flow" marker-end="url(#arrow)"/>
@@ -116,5 +117,5 @@
   <text x="100" y="684" class="note">请求方向</text>
   <text x="200" y="684" class="note">虚线框属于部署环境，不属于 Tandem；web 的静态文件打在 api 的镜像里，由 api 提供；api 不发布端口，Traefik 经 Dokploy 的内部网络转给它；定时任务在 api 进程里运行。</text>
   <text x="200" y="706" class="note">身份提供方的 SCIM 同步和员工、外部应用的请求一样，经 Traefik 进入 api 的 /scim/v2/*；其他节点运行 api 时从镜像仓库拉镜像。</text>
-  <text x="200" y="728" class="note">域名解析到公司统一的前端代理（OpenResty）时，请求先经它再到 Traefik：它负责 TLS 时按 HTTP 转到主节点的 80，否则按 TCP 透传 443，见 DEPLOY.md。</text>
+  <text x="200" y="728" class="note">域名解析到公司统一的前端代理（OpenResty）：它用公司的证书终止 TLS，按 HTTP 转到主节点的 80，Dokploy 里的 HTTPS 关掉。</text>
 </svg>
