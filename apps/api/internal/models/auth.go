@@ -33,3 +33,7 @@ type Redirect struct {
 type Logout struct {
 	Cookie http.Cookie `header:"Set-Cookie" doc:"Clears the session cookie"`
 }
+
+type Methods struct {
+	Methods []string `json:"methods" enum:"oidc,password" doc:"Sign-in methods of the website: oidc for members through the identity provider at GET /api/auth/login, password for the administrator at POST /api/auth/admin"`
+}

@@ -77,6 +77,12 @@ var operationDescriptions = map[string]map[string]string{
 	"create-my-deletion-request": {
 		"403": "The caller lacks the permission, or uses an API key other than a user key a system key issued (forbidden), or the administrator is impersonating the member: creating credentials and acting on the member's own rights are refused (impersonation)",
 	},
+	"login": {
+		"404": "OIDC is not configured on this site, only the administrator signs in (not_found)",
+	},
+	"callback": {
+		"404": "OIDC is not configured on this site, only the administrator signs in (not_found)",
+	},
 	"login-admin": {
 		"200": "Signed in: the session cookie is set and the body is the same as GET /api/me",
 		"401": "The password is wrong (invalid_password)",
@@ -130,8 +136,9 @@ func register(public, signed, keyed huma.API, h *handlers) {
 	huma.Register(public, huma.Operation{OperationID: "health", Method: http.MethodGet, Path: "/healthz", Summary: "Health of the database and Langfuse", Tags: []string{"health"}}, h.Health)
 
 	auth := []string{"auth"}
-	huma.Register(public, huma.Operation{OperationID: "login", Method: http.MethodGet, Path: "/api/auth/login", Summary: "Redirect to the identity provider; failures return to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400}}, h.Login)
-	huma.Register(public, huma.Operation{OperationID: "callback", Method: http.MethodGet, Path: "/api/auth/callback", Summary: "Sign-in callback of the identity provider: the verified email of the ID token enters its only organization or the organization chooser and returns to next; anyone who is not an active member of any organization goes to /pending, an ID token without a verified email to /login?error=unverified, other failures to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound}, h.Callback)
+	huma.Register(public, huma.Operation{OperationID: "list-methods", Method: http.MethodGet, Path: "/api/auth/methods", Summary: "Sign-in methods of the website, for the sign-in page; no session needed", Tags: auth}, h.ListMethods)
+	huma.Register(public, huma.Operation{OperationID: "login", Method: http.MethodGet, Path: "/api/auth/login", Summary: "Redirect to the identity provider; failures return to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400, 404}}, h.Login)
+	huma.Register(public, huma.Operation{OperationID: "callback", Method: http.MethodGet, Path: "/api/auth/callback", Summary: "Sign-in callback of the identity provider: the verified email of the ID token enters its only organization or the organization chooser and returns to next; anyone who is not an active member of any organization goes to /pending, an ID token without a verified email to /login?error=unverified, other failures to /login?error=failed", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{404}}, h.Callback)
 	huma.Register(public, huma.Operation{OperationID: "link", Method: http.MethodGet, Path: "/api/auth/link", Summary: "Redeem a one-time login link: creates a session confined to its organization and goes to /; invalid, expired or used links go to /login?error=link", Tags: auth, DefaultStatus: http.StatusFound, Errors: []int{400}}, h.Link)
 	huma.Register(h.guarded(public), huma.Operation{OperationID: "login-admin", Method: http.MethodPost, Path: "/api/auth/admin", Summary: "Sign in as the administrator with ADMIN_PASSWORD; successes and failures are audited", Tags: auth, Errors: []int{400, 401, 429, 503}}, h.LoginAdmin)
 	huma.Register(signed, huma.Operation{OperationID: "logout", Method: http.MethodPost, Path: "/api/auth/logout", Summary: "Sign out", Tags: auth, DefaultStatus: http.StatusNoContent, Errors: []int{401, 403}}, h.Logout)

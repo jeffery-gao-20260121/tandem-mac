@@ -1220,6 +1220,8 @@ export const enUS: Messages = {
   login: {
     title: 'Sign in to Tandem',
     description: 'Use your company account',
+    only: 'Members do not sign in on this site; only the administrator can',
+    closed: { title: 'Members do not sign in on this site', detail: 'Complete the binding from the entry your organization provides' },
     oidc: 'Sign in with OIDC',
     admin: 'Administrator',
     password: 'Administrator password',

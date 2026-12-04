@@ -1218,6 +1218,8 @@ export const zhCN = {
   login: {
     title: '登录 Tandem',
     description: '用公司的账号登录',
+    only: '本站未开放成员登录，只有系统管理员可以登录',
+    closed: { title: '本站未开放成员登录', detail: '请从组织提供的入口完成绑定' },
     oidc: '用 OIDC 登录',
     admin: '系统管理员',
     password: '系统管理员密码',

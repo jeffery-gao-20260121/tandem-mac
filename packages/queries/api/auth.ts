@@ -17,18 +17,29 @@
 import type {
   Failure,
   Me,
+  Methods,
   Password
 } from '@tandem/models/api';
 
 import {
-  useMutation
+  useMutation,
+  useQuery
 } from '@tanstack/vue-query';
 import type {
+  DataTag,
   MutationFunction,
   QueryClient,
+  QueryFunction,
+  QueryKey,
   UseMutationOptions,
-  UseMutationReturnType
+  UseMutationReturnType,
+  UseQueryOptions,
+  UseQueryReturnType
 } from '@tanstack/vue-query';
+
+import {
+  unref
+} from 'vue';
 
 
 
@@ -231,3 +242,95 @@ export const useLogout = <TError = globalThis.Error & { info?: Failure; status?:
       > => {
       return useMutation(getLogoutMutationOptions(options), queryClient);
     }
+    export const getListMethodsUrl = () => {
+
+
+
+
+  return `/api/auth/methods`
+}
+
+/**
+ * @summary Sign-in methods of the website, for the sign-in page; no session needed
+ */
+export const listMethods = async ( options?: RequestInit): Promise<Methods> => {
+
+  const res = await fetch(getListMethodsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: any, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: Methods = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+
+
+export const getListMethodsQueryKey = () => {
+    return [
+    'api','auth','methods'
+    ] as const;
+    }
+
+
+export const getListMethodsQueryOptions = <TData = Awaited<ReturnType<typeof listMethods>>, TError = globalThis.Error & { info?: unknown; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMethods>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  getListMethodsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMethods>>> = ({ signal }) => listMethods({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMethods>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMethodsQueryResult = NonNullable<Awaited<ReturnType<typeof listMethods>>>
+export type ListMethodsQueryError = globalThis.Error & { info?: unknown; status?: number }
+
+
+/** @summary Sign-in methods of the website, for the sign-in page; no session needed */
+export function useListMethods<TData = Awaited<ReturnType<typeof listMethods>>, TError = globalThis.Error & { info?: unknown; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMethods>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMethodsQueryOptions(options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listMethods>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+

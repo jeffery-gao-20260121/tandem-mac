@@ -12,6 +12,17 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
+func (s *Services) OIDC() bool {
+	return s.provider != nil
+}
+
+func (s *Services) Methods() models.Methods {
+	if s.OIDC() {
+		return models.Methods{Methods: []string{"oidc", "password"}}
+	}
+	return models.Methods{Methods: []string{"password"}}
+}
+
 func (s *Services) Begin(ctx context.Context, in models.LoginInput) (domain.Attempt, string, error) {
 	attempt := domain.Attempt{State: domain.Random(43), Nonce: domain.Random(43), Verifier: domain.Random(64), Next: destination(in.Next)}
 	target, err := s.provider.Authorize(ctx, attempt)

@@ -443,6 +443,13 @@ export const Me = zod.object({
 export type Me = zod.input<typeof Me>;
 export type MeOutput = zod.output<typeof Me>;
 
+export const Methods = zod.object({
+  "methods": zod.array(zod.enum(['oidc', 'password'])).describe('Sign-in methods of the website: oidc for members through the identity provider at GET /api/auth/login, password for the administrator at POST /api/auth/admin')
+})
+
+export type Methods = zod.input<typeof Methods>;
+export type MethodsOutput = zod.output<typeof Methods>;
+
 export const Audit = zod.object({
   "action": zod.string().describe('<domain>.<resource>.<operation>, such as iam.units.move'),
   "actor": zod.string().describe('user:<member ID> for a member, key:<id> for an API key, admin for the administrator, or system'),

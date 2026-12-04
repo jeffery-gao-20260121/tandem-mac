@@ -14,6 +14,7 @@ import (
 
 	"github.com/mspbots/tandem/apps/api/internal/api"
 	"github.com/mspbots/tandem/apps/api/internal/clients"
+	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/repositories"
 	"github.com/mspbots/tandem/apps/api/internal/services"
 	"github.com/mspbots/tandem/apps/api/internal/tasks"
@@ -38,9 +39,13 @@ func Connect(ctx context.Context, c Config, version string, log *slog.Logger) (*
 	if err != nil {
 		return nil, err
 	}
-	callback, err := url.JoinPath(c.Origin, "/api/auth/callback")
-	if err != nil {
-		return nil, fmt.Errorf("build the callback URL: %w", err)
+	var provider domain.Provider
+	if c.OIDC != nil {
+		callback, err := url.JoinPath(c.Origin, "/api/auth/callback")
+		if err != nil {
+			return nil, fmt.Errorf("build the callback URL: %w", err)
+		}
+		provider = clients.NewOIDC(c.OIDC.Issuer, c.OIDC.Client, c.OIDC.Secret, callback, &http.Client{Timeout: 30 * time.Second})
 	}
 	pool, err := repositories.Connect(ctx, c.Database)
 	if err != nil {
@@ -49,7 +54,7 @@ func Connect(ctx context.Context, c Config, version string, log *slog.Logger) (*
 	s := services.New(services.Options{
 		Store:    repositories.New(pool),
 		Archive:  langfuse,
-		Provider: clients.NewOIDC(c.OIDC.Issuer, c.OIDC.Client, c.OIDC.Secret, callback, &http.Client{Timeout: 30 * time.Second}),
+		Provider: provider,
 		Password: c.Password,
 		Origin:   c.Origin,
 		Version:  version,

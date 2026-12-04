@@ -18,6 +18,7 @@ import { Logo } from '../components'
 
 const route = getRouteApi('/login')
 const search = route.useSearch()
+const enabled = route.useLoaderData()
 const navigate = useNavigate()
 const queryClient = useQueryClient()
 
@@ -50,22 +51,24 @@ function start() {
         <CardTitle class="text-lg tracking-tight">
           {{ t('login.title') }}
         </CardTitle>
-        <CardDescription>{{ t('login.description') }}</CardDescription>
+        <CardDescription>{{ enabled ? t('login.description') : t('login.only') }}</CardDescription>
       </CardHeader>
       <CardContent class="grid gap-5 px-8">
         <Alert v-if="search.error" variant="destructive">
           <CircleAlert />
           <AlertDescription>{{ t(`reason.${search.error}`) }}</AlertDescription>
         </Alert>
-        <Button class="w-full" @click="start">
-          <LogIn />
-          {{ t('login.oidc') }}
-        </Button>
-        <div class="flex items-center gap-3 text-xs text-muted-foreground">
-          <Separator class="flex-1" />
-          {{ t('login.admin') }}
-          <Separator class="flex-1" />
-        </div>
+        <template v-if="enabled">
+          <Button class="w-full" @click="start">
+            <LogIn />
+            {{ t('login.oidc') }}
+          </Button>
+          <div class="flex items-center gap-3 text-xs text-muted-foreground">
+            <Separator class="flex-1" />
+            {{ t('login.admin') }}
+            <Separator class="flex-1" />
+          </div>
+        </template>
         <form class="grid gap-3" @submit.prevent="form.handleSubmit">
           <form.Field v-slot="{ field }" name="password" :validators="{ onSubmit: Password.shape.password.min(1) }">
             <Field :data-invalid="!!failure || !field.state.meta.isValid">

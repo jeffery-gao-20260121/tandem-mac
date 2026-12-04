@@ -2662,6 +2662,26 @@
         ],
         "type": "object"
       },
+      "Methods": {
+        "additionalProperties": false,
+        "properties": {
+          "methods": {
+            "description": "Sign-in methods of the website: oidc for members through the identity provider at GET /api/auth/login, password for the administrator at POST /api/auth/admin",
+            "items": {
+              "enum": [
+                "oidc",
+                "password"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "methods"
+        ],
+        "type": "object"
+      },
       "Mix": {
         "additionalProperties": false,
         "properties": {
@@ -8088,6 +8108,26 @@
                 }
               }
             }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "OIDC is not configured on this site, only the administrator signs in (not_found)"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Internal error"
           }
         },
         "summary": "Sign-in callback of the identity provider: the verified email of the ID token enters its only organization or the organization chooser and returns to next; anyone who is not an active member of any organization goes to /pending, an ID token without a verified email to /login?error=unverified, other failures to /login?error=failed",
@@ -8200,6 +8240,16 @@
             },
             "description": "Invalid request"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "OIDC is not configured on this site, only the administrator signs in (not_found)"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -8272,6 +8322,27 @@
           }
         ],
         "summary": "Sign out",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/methods": {
+      "get": {
+        "operationId": "list-methods",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Methods"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Sign-in methods of the website, for the sign-in page; no session needed",
         "tags": [
           "auth"
         ]

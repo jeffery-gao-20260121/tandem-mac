@@ -11,7 +11,16 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
+var errOIDC = domain.Missing("OIDC sign-in is not enabled on this site; only the administrator signs in")
+
+func (h *handlers) ListMethods(context.Context, *struct{}) (*models.Output[models.Methods], error) {
+	return respond(h.services.Methods(), nil)
+}
+
 func (h *handlers) Login(ctx context.Context, in *models.LoginInput) (*models.Redirect, error) {
+	if !h.services.OIDC() {
+		return nil, errOIDC
+	}
 	attempt, target, err := h.services.Begin(ctx, *in)
 	if err != nil {
 		return failed(ctx, "failed", err), nil
@@ -24,6 +33,9 @@ func (h *handlers) Login(ctx context.Context, in *models.LoginInput) (*models.Re
 }
 
 func (h *handlers) Callback(ctx context.Context, in *models.CallbackInput) (*models.Redirect, error) {
+	if !h.services.OIDC() {
+		return nil, errOIDC
+	}
 	clear := cookie(attemptCookie, "", "/api/auth", -1)
 	var attempt domain.Attempt
 	if in.Attempt == "" || h.cookies.attempts.Decode(attemptCookie, in.Attempt, &attempt) != nil || subtle.ConstantTimeCompare([]byte(in.State), []byte(attempt.State)) != 1 {
