@@ -500,8 +500,8 @@ export const enUS: Messages = {
     another: 'Link another computer',
     binding: 'Three steps connect Claude Code to Tandem; the token belongs to the current organization',
     steps: {
-      run: { title: 'Run /tandem-login in Claude Code', detail: 'The plugin shows a verification link and an 8-letter code' },
-      approve: { title: 'Open the link, check the code and approve', detail: 'The code works within 10 minutes; the plugin gets its token once you approve' },
+      run: { title: 'Run /tandem-login in Claude Code', detail: 'The plugin opens your browser; without one, it shows a verification link and an 8-letter code' },
+      approve: { title: 'Sign in in the browser, or check the code and approve', detail: 'Signing in connects the plugin; a code works within 10 minutes and the plugin gets its token once you approve' },
       restart: { title: 'Restart Claude Code and use it once', detail: 'After the first report, this page shows Reporting' },
     },
     command: 'Copy command',

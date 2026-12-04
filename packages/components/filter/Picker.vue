@@ -44,7 +44,7 @@ const text = (option: Option<T>) => option.label
 </script>
 
 <template>
-  <Combobox :model-value="model" :disabled="disabled" @update:model-value="(value) => (model = value as T)" @update:open="(open) => open || (term = '')">
+  <Combobox :model-value="selected" by="value" :disabled="disabled" @update:model-value="(option) => option && (model = (option as Option<T>).value)" @update:open="(open) => open || (term = '')">
     <ComboboxAnchor as-child>
       <ComboboxTrigger as-child>
         <Button variant="outline" size="sm" class="justify-between font-normal" :disabled="disabled" v-bind="$attrs">
@@ -62,7 +62,7 @@ const text = (option: Option<T>) => option.label
         </p>
         <ComboboxViewport v-else class="h-72 p-1">
           <ComboboxVirtualizer v-slot="{ option }" :options="matches" :estimate-size="32" :text-content="text">
-            <ComboboxItem :value="option.value" class="w-full">
+            <ComboboxItem :value="option" class="w-full">
               <span class="truncate">{{ option.label }}</span>
               <span class="ml-auto flex shrink-0 items-center gap-2 pl-3">
                 <span v-if="option.detail" class="max-w-40 truncate text-xs text-muted-foreground">{{ option.detail }}</span>
@@ -81,7 +81,7 @@ const text = (option: Option<T>) => option.label
             <ComboboxItem
               v-for="option in group.options"
               :key="option.value"
-              :value="option.value"
+              :value="option"
               :text-value="`${option.label} ${option.detail ?? ''}`"
               :style="option.depth ? { paddingLeft: `${0.5 + option.depth}rem` } : undefined"
             >

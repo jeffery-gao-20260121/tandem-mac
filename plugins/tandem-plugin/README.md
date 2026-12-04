@@ -6,9 +6,17 @@ The organization installs it for everyone as a required plugin in the claude.ai 
 
 ## Signing in
 
-`/tandem-login` uses the device authorization of RFC 8628. It runs `scripts/login.py start`, which asks Tandem for a code and shows a verification link, and then `scripts/login.py wait`, which polls until the employee approves the code on that page; each `wait` returns after about 90 seconds and Claude runs it again while it reports `pending`. The token and the email are then written into the plugin options in the scope the plugin is installed in (`claude plugin list` tells it; `--scope user|project|local` sets it when it cannot tell).
+`/tandem-login` gets the plugin a personal token from Tandem, which is its OAuth 2.0 authorization server; the client is `tandem-plugin`. It runs `scripts/login.py start` and then `scripts/login.py wait`; each `wait` returns after about 90 seconds and Claude runs it again while it reports `pending`. There are two forms:
 
-The option `TANDEM_URL` is the address of Tandem, `https://tandem.mspbots.ai` unless set; the hooks, the content upload and `login.py` all use it. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:3300`.
+- **Browser** (the default): the authorization code flow with PKCE (RFC 7636) and a loopback redirect (RFC 8252). `start` hands a state and a code verifier to a background process that listens on `http://127.0.0.1:<free port>/callback` and outlives the script, then opens `<sign-in address>/authorize` in the browser and prints the address in case no window appears. The employee signs in there and the page sends the browser back to the listener with a code, without anything to approve; `wait` exchanges the code and the verifier at `/v1/token`. The listener stops after the callback, after 10 minutes, or as soon as that sign-in is over.
+- **User code**: the device authorization of RFC 8628. `start --code` asks Tandem for a code and shows `<sign-in address>/device?user_code=…`; the employee checks the code on that page and approves it, and `wait` polls until then. `start` falls back to it by itself in SSH sessions, on Linux without `DISPLAY` or `WAYLAND_DISPLAY`, without a browser, or when the listener does not start within 5 seconds.
+
+Either way the token and the email are written into the plugin options in the scope the plugin is installed in (`claude plugin list` tells it; `--scope user|project|local` sets it when it cannot tell). The sign-in in progress is kept in `login.json` in the plugin data folder and removed when it ends.
+
+Two options set the addresses:
+
+- `TANDEM_URL`: the address of Tandem, `https://tandem.mspbots.ai` unless set; the hooks, the content upload and the token requests of `login.py` use it. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:3300`.
+- `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages `/tandem-login` opens; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues.
 
 The hooks, the events, the modules in `hooks/tandem` and the commands are described in [docs/layers/端侧层.md](../../docs/layers/端侧层.md), the files the plugin keeps on the computer in [docs/layers/数据层.md](../../docs/layers/数据层.md#员工电脑上的数据).
 

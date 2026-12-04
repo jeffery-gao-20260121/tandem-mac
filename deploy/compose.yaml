@@ -1,0 +1,15 @@
+name: tandem
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      args:
+        - GOPROXY
+        - npm_config_registry
+        - VERSION
+    env_file: ../apps/api/.env
+    ports:
+      - "127.0.0.1:39300:3000"
+    restart: unless-stopped

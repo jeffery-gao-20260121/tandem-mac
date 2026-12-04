@@ -67,7 +67,7 @@
   <text x="573" y="294" text-anchor="middle" class="s">登录 · API key · SCIM</text>
   <rect x="654.5" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="724.5" y="252" text-anchor="middle" class="t">令牌 · 分享 · 删除</text>
-  <text x="724.5" y="274" text-anchor="middle" class="s">设备授权 · 吊销令牌</text>
+  <text x="724.5" y="274" text-anchor="middle" class="s">插件授权 · 吊销令牌</text>
   <text x="724.5" y="294" text-anchor="middle" class="s">周报分享 · 删除申请</text>
   <rect x="806" y="226" width="140" height="84" rx="8" class="box"/>
   <text x="876" y="252" text-anchor="middle" class="t">定时任务</text>

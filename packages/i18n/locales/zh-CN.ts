@@ -498,8 +498,8 @@ export const zhCN = {
     another: '绑定另一台电脑',
     binding: '三步把 Claude Code 接到 Tandem，换得的令牌属于当前组织',
     steps: {
-      run: { title: '在 Claude Code 里运行 /tandem-login', detail: '插件会给出一个确认网址和一个 8 位的确认码' },
-      approve: { title: '打开确认网址，核对确认码后确认', detail: '确认码 10 分钟内有效；确认后插件自动拿到令牌' },
+      run: { title: '在 Claude Code 里运行 /tandem-login', detail: '插件会打开浏览器；没有浏览器时给出一个确认网址和一个 8 位的确认码' },
+      approve: { title: '在浏览器里登录，或核对确认码后确认', detail: '登录后自动绑定；确认码 10 分钟内有效，确认后插件自动拿到令牌' },
       restart: { title: '重开 Claude Code，正常用一轮', detail: '第一轮上报后，这里会显示“正常上报”' },
     },
     command: '复制命令',
