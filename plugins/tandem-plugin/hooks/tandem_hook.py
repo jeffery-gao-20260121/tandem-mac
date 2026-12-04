@@ -22,7 +22,7 @@ def prepare(settings: config.Settings) -> None:
         LANGFUSE_PUBLIC_KEY="tandem",
         LANGFUSE_SECRET_KEY=settings.token,
         LANGFUSE_USER_ID=settings.email,
-        CC_LANGFUSE_MAX_CHARS=str(settings.limit),
+        CC_LANGFUSE_MAX_CHARS=str(settings.limit or sys.maxsize),
         CC_LANGFUSE_CAPTURE_IMAGES="true" if settings.images else "false",
         LANGFUSE_MEDIA_UPLOAD_ENABLED="true" if settings.images else "false",
         CC_LANGFUSE_CAPTURE_SKILL_CONTENT="false",

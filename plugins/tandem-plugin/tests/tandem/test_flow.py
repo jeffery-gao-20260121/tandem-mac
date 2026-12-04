@@ -1,11 +1,12 @@
 import os
 import time
 from dataclasses import replace
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
-from tandem import progress, sender
+from tandem import progress, sender, transcripts
 from tandem.config import Settings
 
 SETTINGS = Settings(token="token-1", email="user@example.com", upload=False, debug=False, limit=20000, images=True)
@@ -36,9 +37,10 @@ def uploads(upstream, monkeypatch):
 
 
 @pytest.fixture
-def flow(stats, gateway, uploads):
+def flow(stats, gateway, uploads, tmp_path, monkeypatch):
     from tandem import flow
 
+    monkeypatch.setattr(transcripts, "PROJECTS", tmp_path / "home")
     return flow
 
 
@@ -139,3 +141,56 @@ def test_session_start_skips_active_sessions(flow, gateway, uploads, transcript,
     flow.track("session-a", path, SETTINGS, log)
     flow.start({"session_id": "session-b"}, SETTINGS, log)
     assert "session-a:1" not in gateway.events
+
+
+def test_backfill_registers_recent_sessions_once_per_token(flow, transcript, log, tmp_path, monkeypatch):
+    from tandem import stats
+
+    monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+    monkeypatch.setattr(stats, "WINDOW", timedelta(days=30))
+    recent = transcript(1)
+    old = recent.with_name("session-old.jsonl")
+    old.write_bytes(recent.read_bytes())
+    past = time.time() - 40 * 86400
+    os.utime(old, (past, past))
+    known = recent.with_name("session-known.jsonl")
+    known.write_bytes(recent.read_bytes())
+    progress.write("session-known", {**progress.read("session-known"), "client": "2.1.299"})
+
+    flow.backfill("token-1", log)
+    assert progress.read("session-a") == {"stats": {}, "queue": [], "client": "", "transcript_path": str(recent)}
+    assert not progress.path("session-old").exists()
+    assert "transcript_path" not in progress.read("session-known")
+
+    progress.path("session-a").unlink()
+    flow.backfill("token-1", log)
+    assert not progress.path("session-a").exists()
+    flow.backfill("token-2", log)
+    assert progress.path("session-a").exists()
+
+
+def test_session_start_sends_the_backfill(flow, gateway, uploads, transcript, log, tmp_path, monkeypatch):
+    monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+    path = transcript(1, 2)
+    past = time.time() - 2 * flow.IDLE
+    os.utime(path, (past, past))
+    settings = replace(SETTINGS, upload=True)
+
+    flow.start({"session_id": "session-b"}, settings, log)
+    assert gateway.events[0].startswith("session-b:start:")
+    assert gateway.events[1:] == ["session-a:1", "session-a:2"]
+    assert uploads == [("session-a", True)]
+    assert progress.read("session-a")["ended"] is True
+
+    flow.start({"session_id": "session-c"}, settings, log)
+    assert gateway.events[-1].startswith("session-c:start:")
+    assert uploads == [("session-a", True)]
+
+
+def test_backfill_waits_for_sessions_still_in_use(flow, gateway, uploads, transcript, log, tmp_path, monkeypatch):
+    monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+    transcript(1, 2)
+    flow.start({"session_id": "session-b"}, replace(SETTINGS, upload=True), log)
+    assert progress.path("session-a").exists()
+    assert "session-a:1" not in gateway.events
+    assert uploads == []

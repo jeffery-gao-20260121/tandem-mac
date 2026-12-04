@@ -45,6 +45,6 @@ def load() -> Settings:
         email=option("TANDEM_EMAIL"),
         upload=server.get("content_upload") is not False and option("CONTENT_UPLOAD").lower() != "false",
         debug=option("TANDEM_DEBUG").lower() == "true",
-        limit=limit if isinstance(limit, int) and limit > 0 else 20000,
+        limit=limit if isinstance(limit, int) and limit >= 0 else 20000,
         images=server.get("capture_images") is not False,
     )

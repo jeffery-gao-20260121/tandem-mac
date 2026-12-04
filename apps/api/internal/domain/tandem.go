@@ -70,7 +70,7 @@ var tandem = Registry{
 	Settings: []Setting{
 		{Key: ContentUpload, Category: CategoryPlugin, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: CaptureImages, Category: CategoryPlugin, Type: TypeBool, Default: true, Nodes: []string{ScopeOrganization, ScopeUnit}},
-		{Key: MaxChars, Category: CategoryPlugin, Type: TypeInteger, Default: 20000, Minimum: new(float64(1000)), Maximum: new(float64(200000)), Nodes: []string{ScopeOrganization, ScopeUnit}},
+		{Key: MaxChars, Category: CategoryPlugin, Type: TypeInteger, Default: 20000, Minimum: new(float64(0)), Maximum: new(float64(200000)), Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: MinPluginVersion, Category: CategoryPlugin, Type: TypeVersion, Default: "0.1.0", Pattern: version, Nodes: []string{ScopeOrganization, ScopeUnit}},
 		{Key: ReportTimezone, Category: CategoryReports, Type: TypeTimezone, Default: "Asia/Shanghai", Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},
 		{Key: HeavyUserRatio, Category: CategoryReports, Type: TypeNumber, Default: 0.2, Minimum: new(float64(0)), Exclusive: true, Maximum: new(0.5), Nodes: []string{ScopeOrganization, ScopeUnit, ScopeProject}},

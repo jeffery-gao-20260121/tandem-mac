@@ -15,7 +15,7 @@ import SettingField from './SettingField.vue'
 
 const props = defineProps<{ node: string; writable: boolean }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const { settings: types, setting, value: format } = useRegistry()
 const { scope } = useNames()
 
@@ -72,6 +72,7 @@ function hint(key: string) {
     ...(type.minimum === null ? [] : [t(type.exclusive_minimum ? 'settings.above' : 'settings.minimum', { value: format(key, type.minimum) })]),
     ...(type.maximum === null ? [] : [t('settings.maximum', { value: format(key, type.maximum) })]),
     ...(type.type === 'version' ? [t('settings.version')] : []),
+    ...(te(`settings.notes.${key}`) ? [t(`settings.notes.${key}`)] : []),
     t('settings.fallback', { value: format(key, type.default) }),
   ].join(' · ')
 }

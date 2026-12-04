@@ -17,9 +17,16 @@ def test_local_switch_turns_content_off(data, monkeypatch):
     assert config.load().upload is False
 
 
+def test_zero_turns_truncation_off(data):
+    config.remember({"max_chars": 0})
+    assert config.load().limit == 0
+
+
 def test_bad_server_values_fall_back(data, monkeypatch):
     monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", raising=False)
     config.remember({"max_chars": "lots"})
+    assert config.load().limit == 20000
+    config.remember({"max_chars": -1})
     assert config.load().limit == 20000
     config.CACHE.write_text("[]", encoding="utf-8")
     assert config.load().upload is True

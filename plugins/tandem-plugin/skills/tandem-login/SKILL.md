@@ -20,5 +20,5 @@ allowed-tools: Bash(uv run:*)
    ```
 
 4. Answer from the JSON output:
-   - `ok` is true: tell the user they are signed in as `email` and that, after a restart of Claude Code, their usage is reported automatically;
+   - `ok` is true: tell the user they are signed in as `email` and that, after a restart of Claude Code, their usage is reported automatically, starting with the sessions of the last 30 days on this computer, which are sent in the background;
    - `ok` is false: pass on `error`, and ask for a new install code when the error says so.

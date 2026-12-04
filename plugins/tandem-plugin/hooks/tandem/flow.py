@@ -6,7 +6,7 @@ from pathlib import Path
 
 import langfuse_hook as upstream
 
-from tandem import config, content, progress, sender, stats
+from tandem import config, content, progress, sender, stats, transcripts
 from tandem.config import Settings
 
 QUOTA = 500
@@ -66,6 +66,29 @@ def pending(session: str) -> tuple[Path, bool] | None:
     return None
 
 
+def backfill(token: str, log: logging.LoggerAdapter) -> None:
+    marker = config.DATA / "backfill"
+    mark = sender.fingerprint(token)
+    try:
+        if marker.read_text(encoding="utf-8") == mark:
+            return
+    except OSError:
+        pass
+    cutoff = time.time() - stats.WINDOW.total_seconds()
+    count = 0
+    for transcript in transcripts.files():
+        try:
+            recent = transcript.stat().st_mtime >= cutoff
+        except OSError:
+            continue
+        if recent and not progress.path(transcript.stem).exists():
+            progress.write(transcript.stem, {**progress.read(transcript.stem), "transcript_path": str(transcript)})
+            count += 1
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(mark, encoding="utf-8")
+    log.info("backfill sessions=%d", count)
+
+
 def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None:
     status, body, request_id = sender.request("GET", "/v1/config", token=settings.token)
     log.info("config status=%d request=%s", status, request_id)
@@ -78,6 +101,7 @@ def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None
     if session:
         transcript = Path(str(payload.get("transcript_path") or ""))
         quota -= track(session, transcript, settings, log, quota=quota, extra=[stats.boundary(session, "start", payload)])
+    backfill(settings.token, log)
     for other in progress.sessions():
         found = None if other == session else pending(other)
         if found is not None:

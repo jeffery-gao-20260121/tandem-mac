@@ -21,7 +21,7 @@ import { Personal, TokenState } from '../../../components'
 import { useDays, useFigures, usePlugin } from '../../../composables'
 import { Binding } from './-components'
 
-const { t, n, d } = useI18n()
+const { t, d } = useI18n()
 const formats = useFormats()
 
 const { tokens, isPending, error, config, token, state, old } = usePlugin()
@@ -75,8 +75,12 @@ const uploads = computed<Array<{ key: 'stats' | 'content' | 'images' | 'chars'; 
     { key: 'stats', icon: ChartColumn, value: t('plugin.always'), tone: 'blue' },
     { key: 'content', icon: MessageSquareText, value: t(value.content_upload ? 'ui.on' : 'ui.off'), tone: value.content_upload ? 'green' : 'gray' },
     { key: 'images', icon: Image, value: t(images ? 'ui.on' : 'ui.off'), tone: images ? 'green' : 'gray' },
-    { key: 'chars', icon: TextCursorInput, value: formats.integer(value.max_chars), tone: 'gray' },
+    { key: 'chars', icon: TextCursorInput, value: value.max_chars ? formats.integer(value.max_chars) : t('plugin.unlimited'), tone: 'gray' },
   ]
+})
+const limit = computed(() => {
+  const chars = config.value?.max_chars
+  return chars ? t('plugin.limit', { n: formats.integer(chars) }) : t('plugin.whole')
 })
 
 const absent = computed(() => status(missing.value) === 404)
@@ -232,7 +236,7 @@ const columns = column.columns([
             </p>
             <p>
               <span class="font-medium text-foreground">{{ t('plugin.items.content.label') }}</span>
-              {{ t(config.capture_images ? 'plugin.conversations' : 'plugin.text', { n: n(config.max_chars, 'integer') }) }}
+              {{ t(config.capture_images ? 'plugin.conversations' : 'plugin.text', { limit }) }}
             </p>
             <p>{{ t('plugin.rights') }}</p>
           </CollapsibleContent>

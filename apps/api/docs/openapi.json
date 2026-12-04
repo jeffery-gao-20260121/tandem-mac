@@ -1002,7 +1002,7 @@
             "type": "boolean"
           },
           "max_chars": {
-            "description": "Truncation length of each conversation field",
+            "description": "Truncation length of each conversation field; 0 means fields are not truncated",
             "format": "int64",
             "type": "integer"
           },

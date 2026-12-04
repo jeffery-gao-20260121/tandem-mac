@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import os
+import sys
 from unittest import mock
 
 import pytest
@@ -61,6 +62,13 @@ def test_prepare_points_the_upstream_hook_at_the_gateway(data):
         assert os.environ["CC_LANGFUSE_CAPTURE_SKILL_CONTENT"] == "false"
         assert os.environ["CC_LANGFUSE_STATE_DIR"] == str(data / "langfuse")
         assert "CC_LANGFUSE_PARENT_TRACE_ID" not in os.environ
+
+
+def test_prepare_lifts_the_limit_when_truncation_is_off(data):
+    settings = config.Settings(token="token-1", email="user@example.com", upload=True, debug=False, limit=0, images=True)
+    with mock.patch.dict(os.environ):
+        tandem_hook.prepare(settings)
+        assert os.environ["CC_LANGFUSE_MAX_CHARS"] == str(sys.maxsize)
 
 
 def test_parse_tolerates_bad_input():

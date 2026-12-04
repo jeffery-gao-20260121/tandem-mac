@@ -13,7 +13,8 @@ The hooks, the events, the modules in `hooks/tandem` and the commands are descri
   - `repository`: the git remote of the working directory (`origin`, otherwise the first remote) as `host/path`, without the scheme, credentials, port and `.git`, for example `github.com/mspbots/tandem`. Remotes without a host, such as local paths, give none.
   - `folder`: the last segment of the working directory, `(home)` for the home directory.
   - `project`: the Tandem project from `.tandem.json`, see [Pinning a repository to a project](#pinning-a-repository-to-a-project).
-- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off.
+- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off. Each field is cut at the length Tandem sets, 20,000 characters unless the organization changes it; 0 means fields are not cut.
+- **Earlier sessions**: the first time a token is used on a computer, the sessions of the last 30 days in `~/.claude/projects` are sent as well, as usage stats and, when uploads are on, conversations. They go out in the background over the next session starts, at most 500 events each time.
 
 ## Pinning a repository to a project
 
