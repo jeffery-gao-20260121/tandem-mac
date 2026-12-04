@@ -19,7 +19,9 @@ type ScimGroup struct {
 	Remove     []string
 }
 
-type ScimPage struct {
-	Start int
-	Count int
+type ScimQuery struct {
+	Name     *string
+	External *string
+	Start    int
+	Count    int
 }

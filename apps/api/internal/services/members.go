@@ -81,27 +81,74 @@ func (s *Services) list(ctx context.Context, organization string, filter schemas
 	return list, nil
 }
 
-func (s *Services) Members(ctx context.Context, viewer domain.Viewer, in models.MembersInput) ([]models.Member, error) {
+func (s *Services) Members(ctx context.Context, viewer domain.Viewer, in models.MembersInput) (models.Page[models.Member], error) {
 	coverage, err := s.scope(ctx, viewer, domain.MembersRead)
 	if err != nil {
-		return nil, err
+		return models.Page[models.Member]{}, err
 	}
-	filter := schemas.MembersParams{Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails(), Unassigned: in.Unassigned, Source: optional(in.Source)}
-	if in.Status != "" {
-		filter.Status = new(schemas.Status(in.Status))
+	w, err := paging(in)
+	if err != nil {
+		return models.Page[models.Member]{}, err
 	}
-	if in.Unit != "" {
-		tree, err := s.tree(ctx, viewer.Organization)
-		if err != nil {
-			return nil, err
+	tree, err := s.tree(ctx, viewer.Organization)
+	if err != nil {
+		return models.Page[models.Member]{}, err
+	}
+	within, err := paths(tree, in.Unit)
+	if err != nil {
+		return models.Page[models.Member]{}, err
+	}
+	filter := schemas.CountMembersParams{
+		Organization: viewer.Organization,
+		Whole:        coverage.Whole,
+		Paths:        coverage.Paths(),
+		Emails:       coverage.Emails(),
+		Within:       within,
+		Unassigned:   in.Unassigned,
+		Statuses:     some(in.Status),
+		Sources:      some(in.Source),
+		Accounts:     some(in.Account),
+		Pattern:      like(in.Q),
+	}
+	rows, err := s.store.MemberPage(ctx, schemas.MemberPageParams{
+		Organization: filter.Organization, Whole: filter.Whole, Paths: filter.Paths, Emails: filter.Emails, Within: filter.Within, Unassigned: filter.Unassigned,
+		Statuses: filter.Statuses, Sources: filter.Sources, Accounts: filter.Accounts, Pattern: filter.Pattern, Sort: in.Sort, Skip: w.offset, Size: w.limit,
+	})
+	if err != nil {
+		return models.Page[models.Member]{}, fmt.Errorf("list members: %w", err)
+	}
+	total, err := s.store.CountMembers(ctx, filter)
+	if err != nil {
+		return models.Page[models.Member]{}, fmt.Errorf("count members: %w", err)
+	}
+	counts, err := s.store.MemberFacets(ctx, schemas.MemberFacetsParams{
+		Organization: filter.Organization, Whole: filter.Whole, Paths: filter.Paths, Emails: filter.Emails, Within: filter.Within, Unassigned: filter.Unassigned,
+		Statuses: filter.Statuses, Sources: filter.Sources, Accounts: filter.Accounts, Pattern: filter.Pattern,
+	})
+	if err != nil {
+		return models.Page[models.Member]{}, fmt.Errorf("count members by field: %w", err)
+	}
+	items := make([]models.Member, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, memberModel(row.Member, tree, row.Groups))
+	}
+	facets := grouped(in, counts, func(row schemas.MemberFacetsRow) (string, string, int64) { return row.Field, row.Value, row.Count })
+	return paged(w, items, total, facets), s.exported(ctx, viewer, "iam.members.export", w, len(items))
+}
+
+func paths(tree domain.Tree, slugs []string) ([]string, error) {
+	if len(slugs) == 0 {
+		return nil, nil
+	}
+	found := make([]string, 0, len(slugs))
+	for _, slug := range slugs {
+		unit, ok := tree.Find(slug)
+		if !ok {
+			return nil, domain.Missing(fmt.Sprintf("Unit %s not found", slug))
 		}
-		unit, found := tree.Find(in.Unit)
-		if !found {
-			return nil, domain.Missing(fmt.Sprintf("Unit %s not found", in.Unit))
-		}
-		filter.Within = &unit.Path
+		found = append(found, unit.Path)
 	}
-	return s.list(ctx, viewer.Organization, filter)
+	return found, nil
 }
 
 func (s *Services) SaveMember(ctx context.Context, viewer domain.Viewer, in models.MemberRequest) (models.Member, bool, error) {

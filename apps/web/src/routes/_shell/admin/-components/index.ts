@@ -1,14 +1,14 @@
-export { default as BindingDialog } from './BindingDialog.vue'
+import { defineAsyncComponent } from 'vue'
+
+export const AssignDialog = defineAsyncComponent(() => import('./AssignDialog.vue'))
+export const BindingDialog = defineAsyncComponent(() => import('./BindingDialog.vue'))
 export { default as Bindings } from './Bindings.vue'
-export { default as GroupDialog } from './GroupDialog.vue'
-export { default as ImportDialog } from './ImportDialog.vue'
+export const GroupDialog = defineAsyncComponent(() => import('./GroupDialog.vue'))
+export const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
 export { default as Matrix } from './Matrix.vue'
-export { default as MemberDialog } from './MemberDialog.vue'
-export { default as Principal } from './Principal.vue'
-export { default as PrincipalPicker } from './PrincipalPicker.vue'
-export { default as ProjectDialog } from './ProjectDialog.vue'
-export { default as ResolveDialog } from './ResolveDialog.vue'
-export { default as RoleDialog } from './RoleDialog.vue'
-export { default as SettingField } from './SettingField.vue'
+export const MemberDialog = defineAsyncComponent(() => import('./MemberDialog.vue'))
+export const ProjectDialog = defineAsyncComponent(() => import('./ProjectDialog.vue'))
+export const ResolveDialog = defineAsyncComponent(() => import('./ResolveDialog.vue'))
+export const RoleDialog = defineAsyncComponent(() => import('./RoleDialog.vue'))
 export { default as Settings } from './Settings.vue'
-export { default as Thinking } from './Thinking.vue'
+export const Thinking = defineAsyncComponent(() => import('./Thinking.vue'))

@@ -4,7 +4,7 @@ import { computed, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 export function useHours(source: MaybeRefOrGetter<{ hours: number[][]; weeks: string[] } | undefined>) {
-  const { t, d } = useI18n()
+  const { t, d, n } = useI18n()
 
   return computed(() => {
     const value = toValue(source)
@@ -14,6 +14,8 @@ export function useHours(source: MaybeRefOrGetter<{ hours: number[][]; weeks: st
     const values = (value?.hours ?? []).flat()
     const titles = weekdays.flatMap((weekday) => Array.from({ length: 24 }, (_, hour) => `${weekday} ${clock(hour)}`))
     const peak = values.indexOf(Math.max(...values))
+    const total = values.reduce((sum, value) => sum + value, 0)
+    const office = (value?.hours ?? []).slice(0, 5).reduce((sum, row) => sum + row.slice(9, 18).reduce((part, count) => part + count, 0), 0)
     return {
       values,
       rows: 7,
@@ -23,7 +25,7 @@ export function useHours(source: MaybeRefOrGetter<{ hours: number[][]; weeks: st
       columnLabels: Array.from({ length: 24 }, (_, hour) => (hour % 3 ? '' : clock(hour))),
       titles,
       label: t('figure.turns.label'),
-      caption: values[peak] ? t('ui.peak', { time: titles[peak] }) : undefined,
+      notes: total ? [t('ui.peak', { time: titles[peak] }), t('ui.office', { rate: n(office / total, 'percent') })] : [],
     }
   })
 }

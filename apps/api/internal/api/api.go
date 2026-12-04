@@ -61,6 +61,7 @@ func New(o Options) *Server {
 	config := huma.DefaultConfig("Tandem API", "0.1.0")
 	config.Info.Description = description
 	config.CreateHooks = nil
+	config.Formats["text/csv"] = spreadsheet
 	config.DocsPath, config.OpenAPIPath, config.SchemasPath = "", "", ""
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"session": {Type: "apiKey", In: "cookie", Name: sessionCookie, Description: "Session cookie of the website"},

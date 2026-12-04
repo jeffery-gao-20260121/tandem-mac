@@ -6,8 +6,9 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-func (h *handlers) ListProjects(ctx context.Context, in *models.ProjectsInput) (*models.Output[[]models.Project], error) {
-	return respond(h.services.Projects(ctx, viewer(ctx), *in))
+func (h *handlers) ListProjects(ctx context.Context, in *models.ProjectsInput) (*models.Listing[models.Page[models.Project]], error) {
+	page, err := h.services.Projects(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "projects", err)
 }
 
 func (h *handlers) CreateProject(ctx context.Context, in *models.ProjectRequest) (*models.Output[models.Project], error) {

@@ -55,7 +55,7 @@ func Load() (Config, error) {
 
 func (c Config) check() error {
 	var problems []error
-	if len(c.Secret) < 32 {
+	if utf8.RuneCountInString(c.Secret) < 32 {
 		problems = append(problems, errors.New("AUTH_SECRET must be at least 32 characters"))
 	}
 	if utf8.RuneCountInString(c.Password) < 12 {

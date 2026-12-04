@@ -19,8 +19,14 @@ const (
 	TypeVersion  = "version"
 )
 
+const (
+	CategoryPlugin  = "plugin"
+	CategoryReports = "reports"
+)
+
 type Setting struct {
 	Key       string
+	Category  string
 	Type      string
 	Default   any
 	Minimum   *float64
@@ -86,11 +92,11 @@ func (s Setting) describe() string {
 		parts = append(parts, "a "+s.Type)
 	}
 	if s.Minimum != nil {
-		operator := "at least"
+		relation := "at least"
 		if s.Exclusive {
-			operator = "above"
+			relation = "above"
 		}
-		parts = append(parts, fmt.Sprintf("%s %g", operator, *s.Minimum))
+		parts = append(parts, fmt.Sprintf("%s %g", relation, *s.Minimum))
 	}
 	if s.Maximum != nil {
 		parts = append(parts, fmt.Sprintf("at most %g", *s.Maximum))

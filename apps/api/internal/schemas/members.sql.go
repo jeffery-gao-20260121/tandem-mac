@@ -46,18 +46,49 @@ func (q *Queries) ChangeMemberSources(ctx context.Context, arg ChangeMemberSourc
 	return result.RowsAffected(), nil
 }
 
-const deactivateMember = `-- name: DeactivateMember :exec
-update members set status = 'inactive' where organization = $1 and email = $2
+const countMembers = `-- name: CountMembers :one
+select count(*)
+from members m
+left join units u on u.id = m.unit
+where m.organization = $1::uuid
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+    and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
+    and (not $6::boolean or m.unit is null)
+    and ($7::text[] is null or m.status::text = any($7::text[]))
+    and ($8::text[] is null or m.source = any($8::text[]))
+    and ($9::text[] is null or m.account::text = any($9::text[]))
+    and ($10::text is null or m.name ilike $10::text or m.email ilike $10::text)
 `
 
-type DeactivateMemberParams struct {
-	Organization string `db:"organization"`
-	Email        string `db:"email"`
+type CountMembersParams struct {
+	Organization string   `db:"organization"`
+	Whole        bool     `db:"whole"`
+	Paths        []string `db:"paths"`
+	Emails       []string `db:"emails"`
+	Within       []string `db:"within"`
+	Unassigned   bool     `db:"unassigned"`
+	Statuses     []string `db:"statuses"`
+	Sources      []string `db:"sources"`
+	Accounts     []string `db:"accounts"`
+	Pattern      *string  `db:"pattern"`
 }
 
-func (q *Queries) DeactivateMember(ctx context.Context, arg DeactivateMemberParams) error {
-	_, err := q.db.Exec(ctx, deactivateMember, arg.Organization, arg.Email)
-	return err
+func (q *Queries) CountMembers(ctx context.Context, arg CountMembersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMembers,
+		arg.Organization,
+		arg.Whole,
+		arg.Paths,
+		arg.Emails,
+		arg.Within,
+		arg.Unassigned,
+		arg.Statuses,
+		arg.Sources,
+		arg.Accounts,
+		arg.Pattern,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const member = `-- name: Member :one
@@ -95,6 +126,186 @@ func (q *Queries) Member(ctx context.Context, arg MemberParams) (MemberRow, erro
 		&i.Path,
 	)
 	return i, err
+}
+
+const memberFacets = `-- name: MemberFacets :many
+with scoped as (
+    select m.status::text as status, m.source, m.account::text as account
+    from members m
+    left join units u on u.id = m.unit
+    where m.organization = $1::uuid
+        and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+        and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
+        and (not $6::boolean or m.unit is null)
+        and ($7::text is null or m.name ilike $7::text or m.email ilike $7::text)
+)
+select 'status'::text as field, status as value, count(*) as count from scoped
+where ($8::text[] is null or source = any($8::text[]))
+    and ($9::text[] is null or account = any($9::text[]))
+group by status
+union all
+select 'source'::text, source, count(*) from scoped
+where ($10::text[] is null or status = any($10::text[]))
+    and ($9::text[] is null or account = any($9::text[]))
+group by source
+union all
+select 'account'::text, account, count(*) from scoped
+where ($10::text[] is null or status = any($10::text[]))
+    and ($8::text[] is null or source = any($8::text[]))
+group by account
+`
+
+type MemberFacetsParams struct {
+	Organization string   `db:"organization"`
+	Whole        bool     `db:"whole"`
+	Paths        []string `db:"paths"`
+	Emails       []string `db:"emails"`
+	Within       []string `db:"within"`
+	Unassigned   bool     `db:"unassigned"`
+	Pattern      *string  `db:"pattern"`
+	Sources      []string `db:"sources"`
+	Accounts     []string `db:"accounts"`
+	Statuses     []string `db:"statuses"`
+}
+
+type MemberFacetsRow struct {
+	Field string `db:"field"`
+	Value string `db:"value"`
+	Count int64  `db:"count"`
+}
+
+func (q *Queries) MemberFacets(ctx context.Context, arg MemberFacetsParams) ([]MemberFacetsRow, error) {
+	rows, err := q.db.Query(ctx, memberFacets,
+		arg.Organization,
+		arg.Whole,
+		arg.Paths,
+		arg.Emails,
+		arg.Within,
+		arg.Unassigned,
+		arg.Pattern,
+		arg.Sources,
+		arg.Accounts,
+		arg.Statuses,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemberFacetsRow
+	for rows.Next() {
+		var i MemberFacetsRow
+		if err := rows.Scan(&i.Field, &i.Value, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const memberPage = `-- name: MemberPage :many
+select m.organization, m.email, m.name, m.unit, m.manager, m.timezone, m.account, m.status, m.source, m.external_id, m.attributes, u.path,
+    array(
+        select g.slug from memberships x join groups g on g.id = x."group"
+        where x.organization = m.organization and x.email = m.email order by g.slug
+    )::text[] as groups
+from members m
+left join units u on u.id = m.unit
+where m.organization = $1::uuid
+    and ($2::boolean or u.path <@ $3::text[]::ltree[] or m.email = any($4::text[]))
+    and ($5::text[] is null or u.path <@ $5::text[]::ltree[])
+    and (not $6::boolean or m.unit is null)
+    and ($7::text[] is null or m.status::text = any($7::text[]))
+    and ($8::text[] is null or m.source = any($8::text[]))
+    and ($9::text[] is null or m.account::text = any($9::text[]))
+    and ($10::text is null or m.name ilike $10::text or m.email ilike $10::text)
+order by
+    case when $11::text = 'name' then lower(m.name) end asc,
+    case when $11::text = '-name' then lower(m.name) end desc,
+    case when $11::text = 'email' then m.email end asc,
+    case when $11::text = '-email' then m.email end desc,
+    case when $11::text = 'unit' then u.path::text end asc nulls last,
+    case when $11::text = '-unit' then u.path::text end desc nulls last,
+    case when $11::text = 'status' then m.status::text end asc,
+    case when $11::text = '-status' then m.status::text end desc,
+    case when $11::text = 'account' then m.account::text end asc,
+    case when $11::text = '-account' then m.account::text end desc,
+    case when $11::text = 'source' then m.source end asc,
+    case when $11::text = '-source' then m.source end desc,
+    m.email
+limit $13::bigint offset $12::bigint
+`
+
+type MemberPageParams struct {
+	Organization string   `db:"organization"`
+	Whole        bool     `db:"whole"`
+	Paths        []string `db:"paths"`
+	Emails       []string `db:"emails"`
+	Within       []string `db:"within"`
+	Unassigned   bool     `db:"unassigned"`
+	Statuses     []string `db:"statuses"`
+	Sources      []string `db:"sources"`
+	Accounts     []string `db:"accounts"`
+	Pattern      *string  `db:"pattern"`
+	Sort         string   `db:"sort"`
+	Skip         int64    `db:"skip"`
+	Size         int64    `db:"size"`
+}
+
+type MemberPageRow struct {
+	Member Member   `db:"member"`
+	Path   *string  `db:"path"`
+	Groups []string `db:"groups"`
+}
+
+func (q *Queries) MemberPage(ctx context.Context, arg MemberPageParams) ([]MemberPageRow, error) {
+	rows, err := q.db.Query(ctx, memberPage,
+		arg.Organization,
+		arg.Whole,
+		arg.Paths,
+		arg.Emails,
+		arg.Within,
+		arg.Unassigned,
+		arg.Statuses,
+		arg.Sources,
+		arg.Accounts,
+		arg.Pattern,
+		arg.Sort,
+		arg.Skip,
+		arg.Size,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemberPageRow
+	for rows.Next() {
+		var i MemberPageRow
+		if err := rows.Scan(
+			&i.Member.Organization,
+			&i.Member.Email,
+			&i.Member.Name,
+			&i.Member.Unit,
+			&i.Member.Manager,
+			&i.Member.Timezone,
+			&i.Member.Account,
+			&i.Member.Status,
+			&i.Member.Source,
+			&i.Member.ExternalID,
+			&i.Member.Attributes,
+			&i.Path,
+			&i.Groups,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const members = `-- name: Members :many

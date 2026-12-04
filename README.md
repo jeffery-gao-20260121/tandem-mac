@@ -194,6 +194,7 @@ tandem/
 | 31 | 开关和标签都在注册表里声明：开关挂在组织、单元或项目上，取最近的节点，都没设时用默认值；内容通道的开关不能设在项目上 | 新增开关或标签不改表结构；某个单元或项目可以单独设报表时区；插件在上报前就要决定传不传内容，而项目要到入库时才归属 | [组织与权限.md](docs/layers/组织与权限.md#开关) |
 | 32 | 身份提供方用 SCIM 2.0 同步成员和用户组，用只带 `iam.scim` 的组织级 key 认证；同步来的记录由 SCIM 维护，手动维护的不会被它停用，停用是软停用 | Entra、Okta 都原生支持 SCIM，入职、调动、离职自动同步；标准协议（RFC 7643、RFC 7644），不绑定某一家 | [组织与权限.md](docs/layers/组织与权限.md#scim) |
 | 33 | 系统管理员只在系统区域有自己的权限；进入组织只能模拟这个组织的一名在职成员：看到的、能做的都和这名成员一样，经 can 和 scope 判断；只是不能替他创建凭据或行使他本人的权利（安装码、个人 API key、令牌、周报分享、删除申请）。模拟的开始、切换和结束，以及模拟期间的操作，都记入这个组织的审计（操作人是系统管理员，详情里是被模拟的成员），系统审计里也有；员工告知里写明 | 参照 GitLab 管理员模拟用户和它的审计事件、Cal.com 的成员模拟（2026-12-03 查阅）：支持时要看到成员看到的样子并能代他处理问题；没有组织级的超级权限，权限仍走同一套判断；组织自己能看到谁在什么时候以谁的身份做了什么 | [组织与权限.md](docs/layers/组织与权限.md#系统管理员) |
+| 34 | 返回集合的接口统一分页、筛选、排序、搜索和导出：`limit`（默认 50，最多 200）和不透明的 `cursor`（按 AIP-158 的语义实现：偏移量加查询条件的校验和，条件变了返回 400 `invalid_cursor`）；`sort` 一个字段，`-` 表示降序；`q` 搜索声明的字段；筛选直接用字段名，逗号分隔表示任一；`format=csv` 用同样的条件导出并记入审计；响应是 `{items, next_cursor, total, facets}`。每个资源在 api 的 models 里一处声明这些字段，契约从它生成 | 参照 Google AIP-132、AIP-158、JSON:API 的排序和 Stripe、GitHub REST 的列表筛选（2026-12-03 查阅）；网页的表格可以用服务端模式，筛选下拉直接显示分面的数量；同一个接口既能分页浏览也能导出，导出和页面看到的一致 | [接入层.md](docs/layers/接入层.md#列表接口) |
 
 ## 调研结论
 
@@ -247,6 +248,8 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 | web | 报表网站的界面，构建成静态文件，由 api 提供 |
 | api | Tandem 的服务：插件和外部应用的接口、到 Langfuse 的转发、网站接口、web 的静态文件、定时任务 |
 | 网关 | api 里接收插件和外部应用请求的部分：`/v1/*` 和 `/lf/*` |
+| 游标 | 列表接口响应里的 `next_cursor`，取下一页时原样带回；只对同一组筛选、排序、搜索和条数有效 |
+| 分面 | 列表接口按声明的字段返回的各取值数量，算某个字段时不应用它自己的筛选，给筛选下拉显示数量 |
 | 组织 | 数据隔离的边界：单元、成员、用户组、项目、角色、授权、开关和统计都属于一个组织；可以记下外部应用里这个组织的 ID（外部 ID） |
 | 用户 | 登录网站的人，用身份提供方验证过的小写邮箱标识，Tandem 不另建账号；一个邮箱可以是多个组织的成员 |
 | 身份提供方 | 员工登录用的 OIDC 服务，部署时统一对接一个；Tandem 只认它在 ID token 里验证过的邮箱。组织也可以用身份提供方通过 SCIM 同步成员和用户组 |
@@ -284,3 +287,4 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 - claude.ai（2026-11-30 查阅）：[组织插件](https://claude.com/docs/plugins/admin)
 - Langfuse：[官方插件 Claude-Observability-Plugin](https://github.com/langfuse/Claude-Observability-Plugin)（v1.2.2，2026-10-26 的提交）· [权限](https://langfuse.com/docs/administration/rbac)（2026-11-30 查阅）· [公开 API](https://langfuse.com/docs/api-and-data-platform/features/public-api) · [v2 观测接口](https://langfuse.com/docs/api-and-data-platform/features/observations-api) · [OpenAPI](https://cloud.langfuse.com/generated/api/openapi.yml)（2026-12-01 查阅）
 - 管理员登录和模拟（2026-12-03 查阅）：[Bifrost 设置认证](https://docs.getbifrost.ai/quickstart/gateway/setting-up-auth) · [GitLab 模拟用户](https://docs.gitlab.com/administration/admin_area/) · [GitLab 审计事件](https://docs.gitlab.com/administration/compliance/audit_event_reports/) · [Cal.com 模拟成员](https://cal.com/help/teams/impersonate-members)
+- 列表接口（2026-12-03 查阅）：[AIP-132 List](https://google.aip.dev/132) · [AIP-158 分页](https://google.aip.dev/158) · [JSON:API 排序](https://jsonapi.org/format/#fetching-sorting) · [Stripe 分页](https://docs.stripe.com/api/pagination) · [GitHub REST 分页](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)

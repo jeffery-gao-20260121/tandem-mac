@@ -17,7 +17,8 @@ type Querier interface {
 	Admissions(ctx context.Context, email string) ([]Organization, error)
 	Admitted(ctx context.Context, arg AdmittedParams) (bool, error)
 	Attributions(ctx context.Context, arg AttributionsParams) ([]AttributionsRow, error)
-	Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error)
+	AuditFacets(ctx context.Context, arg AuditFacetsParams) ([]AuditFacetsRow, error)
+	Audits(ctx context.Context, arg AuditsParams) ([]Audit, error)
 	Bindings(ctx context.Context, arg BindingsParams) ([]BindingsRow, error)
 	Caller(ctx context.Context, hash []byte) (CallerRow, error)
 	Categories(ctx context.Context, arg CategoriesParams) ([]CategoriesRow, error)
@@ -29,6 +30,8 @@ type Querier interface {
 	ClearSilences(ctx context.Context, arg ClearSilencesParams) error
 	Code(ctx context.Context, hash []byte) (CodeRow, error)
 	Consumption(ctx context.Context, bounds []time.Time) ([]ConsumptionRow, error)
+	CountAudits(ctx context.Context, arg CountAuditsParams) (int64, error)
+	CountMembers(ctx context.Context, arg CountMembersParams) (int64, error)
 	CreateBinding(ctx context.Context, arg CreateBindingParams) (int64, error)
 	CreateCode(ctx context.Context, arg CreateCodeParams) error
 	CreateGroup(ctx context.Context, arg CreateGroupParams) (int64, error)
@@ -43,7 +46,6 @@ type Querier interface {
 	CreateTurn(ctx context.Context, arg CreateTurnParams) (int64, error)
 	CreateUnit(ctx context.Context, arg CreateUnitParams) (int64, error)
 	CreateUsage(ctx context.Context, arg CreateUsageParams) error
-	DeactivateMember(ctx context.Context, arg DeactivateMemberParams) error
 	DeleteBinding(ctx context.Context, arg DeleteBindingParams) (int64, error)
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64, error)
 	DeleteNodeSettings(ctx context.Context, arg DeleteNodeSettingsParams) (int64, error)
@@ -58,8 +60,8 @@ type Querier interface {
 	DeleteUnit(ctx context.Context, arg DeleteUnitParams) (int64, error)
 	Deletions(ctx context.Context, arg DeletionsParams) ([]DeletionsRow, error)
 	EndSession(ctx context.Context, arg EndSessionParams) error
+	Entitlements(ctx context.Context, arg EntitlementsParams) ([]EntitlementsRow, error)
 	Folders(ctx context.Context, arg FoldersParams) ([]FoldersRow, error)
-	Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error)
 	Group(ctx context.Context, arg GroupParams) (GroupRow, error)
 	Groups(ctx context.Context, arg GroupsParams) ([]GroupsRow, error)
 	Holder(ctx context.Context, hash []byte) (HolderRow, error)
@@ -70,6 +72,8 @@ type Querier interface {
 	Lengths(ctx context.Context, arg LengthsParams) ([]int64, error)
 	Lock(ctx context.Context, key int64) (bool, error)
 	Member(ctx context.Context, arg MemberParams) (MemberRow, error)
+	MemberFacets(ctx context.Context, arg MemberFacetsParams) ([]MemberFacetsRow, error)
+	MemberPage(ctx context.Context, arg MemberPageParams) ([]MemberPageRow, error)
 	MemberSessions(ctx context.Context, arg MemberSessionsParams) ([]MemberSessionsRow, error)
 	Members(ctx context.Context, arg MembersParams) ([]MembersRow, error)
 	Memberships(ctx context.Context, arg MembershipsParams) ([]MembershipsRow, error)
@@ -103,6 +107,7 @@ type Querier interface {
 	Record(ctx context.Context, arg RecordParams) error
 	RedeemLink(ctx context.Context, hash []byte) (RedeemLinkRow, error)
 	RemoveMembership(ctx context.Context, arg RemoveMembershipParams) (int64, error)
+	Reporting(ctx context.Context, arg ReportingParams) ([]ReportingRow, error)
 	Reports(ctx context.Context, arg ReportsParams) ([]string, error)
 	RequestDeletion(ctx context.Context, arg RequestDeletionParams) (int64, error)
 	RequestReattribution(ctx context.Context, organization string) error
@@ -129,6 +134,7 @@ type Querier interface {
 	Slugs(ctx context.Context, arg SlugsParams) ([]string, error)
 	Spans(ctx context.Context, arg SpansParams) ([]SpansRow, error)
 	Spent(ctx context.Context, arg SpentParams) ([]SpentRow, error)
+	Tallies(ctx context.Context, arg TalliesParams) ([]TalliesRow, error)
 	Targets(ctx context.Context, arg TargetsParams) ([]TargetsRow, error)
 	Tokens(ctx context.Context, arg TokensParams) ([]TokensRow, error)
 	Totals(ctx context.Context, arg TotalsParams) ([]TotalsRow, error)

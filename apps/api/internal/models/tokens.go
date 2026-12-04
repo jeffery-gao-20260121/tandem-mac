@@ -19,3 +19,27 @@ type Token struct {
 type TokenPath struct {
 	ID string `path:"id" format:"uuid" doc:"Token ID"`
 }
+
+type Reporting struct {
+	Timezone string         `json:"timezone" doc:"Time zone of the days: the report_timezone of the organization"`
+	Range    Span           `json:"range" doc:"Days of the range"`
+	Days     []ReportingDay `json:"days" doc:"Each day of the range, oldest first"`
+}
+
+type ReportingDay struct {
+	Date   string `json:"date" format:"date" doc:"Day"`
+	Tokens int64  `json:"tokens" doc:"Tokens that uploaded at least 1 turn that day"`
+	Users  int64  `json:"users" doc:"Members whose tokens uploaded at least 1 turn that day"`
+}
+
+type TokensInput struct {
+	Window
+	Sort     string    `query:"sort" enum:"name,-name,email,-email,unit,-unit,created_at,-created_at,seen_at,-seen_at,plugin_version,-plugin_version,client_version,-client_version" default:"name" doc:"Field to sort by, - in front for descending; the ID breaks ties"`
+	Q        string    `query:"q" maxLength:"200" search:"name,email,hint,ip" doc:"Case-insensitive search in name, email, hint, ip"`
+	Unit     []string  `query:"unit" doc:"Slug paths: only tokens of members of these units and the units below them"`
+	State    []string  `query:"state" enum:"active,revoked" facet:"true" doc:"active, revoked"`
+	Plugin   []string  `query:"plugin_version" facet:"true" doc:"Plugin versions"`
+	Client   []string  `query:"client_version" facet:"true" doc:"Claude Code versions"`
+	SeenFrom time.Time `query:"seen_at_from" doc:"Only tokens that last reported at or after this time (ISO 8601)"`
+	SeenTo   time.Time `query:"seen_at_to" doc:"Only tokens that last reported before this time (ISO 8601)"`
+}

@@ -1,4 +1,4 @@
--- name: Grants :many
+-- name: Entitlements :many
 select b.principal_type, b.role, b.scope_type, b.scope_id, u.path, p.slug as project, r.permissions as custom
 from bindings b
 left join units u on b.scope_type = 'unit' and u.id = b.scope_id

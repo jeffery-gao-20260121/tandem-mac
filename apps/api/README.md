@@ -23,10 +23,10 @@ Tandem 的接入层和服务层：插件和外部应用的接口、SCIM 接口�
 ```
 main.go               命令行：serve、openapi、health、keys、tasks
 internal/
-├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、安装码和系统管理员密码的防爆破；统计事件的逐条字段校验；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
-├── models/           接口的请求、响应和校验规则
-├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；令牌和安装码、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查
-├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌和安装码的格式、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、错误，以及由 clients 实现的接口
+├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、安装码和系统管理员密码的防爆破；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
+├── models/           接口的请求、响应和校验规则；列表接口的查询结构体（一处声明可排序、可筛选、分面和搜索的字段）和分页响应
+├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；令牌和安装码、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
+├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌和安装码的格式、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
 ├── schemas/          sqlc 从迁移和查询生成的代码
 ├── repositories/     连接统计库、执行迁移、事务、健康检查、定时任务用的 advisory lock
 ├── clients/          Langfuse（API key 认证、观测的游标分页、删除 trace、健康检查）和身份提供方（OIDC 发现、授权码加 PKCE 的换取、ID token 的签名和 nonce 校验）
@@ -43,21 +43,21 @@ docs/openapi.json     接口契约，由 openapi 命令生成
 
 ## 配置
 
-只用环境变量，全部在 `internal/app/config.go` 里声明和校验，其他代码不读环境变量（golangci-lint 的 forbidigo 规则会拦下）。缺少必填项、值为空或格式不对时，`serve` 和需要数据库的命令启动失败，并一次列出所有问题。
+只用环境变量，全部在 `internal/app/config.go` 里声明和校验，其他代码不读环境变量（golangci-lint 的 forbidigo 规则会拦下）。缺少必填项、值为空或格式不对时，`serve` 和需要数据库的命令启动失败：先一次列出缺的全部变量，都有值后再一次列出格式不对的全部变量。
 
 - **`.env`**：Go 不会自动读 `.env`，由 `app` 在启动时读取当前目录下的 `.env`（用 godotenv），和进程的环境变量合并，同名的以进程的环境变量为准；没有这个文件就只用进程的环境变量。本地开发把 `.env.example` 复制成 `.env` 再填值；`.env` 不提交，也不进镜像。
 - **容器里**：镜像里没有 `.env`，变量由 compose 的 `env_file` 传进容器。
 
 | 变量 | 必填 | 用途 | 来源 |
 |---|---|---|---|
-| `BASE_URL` | 是 | 网站地址，用来拼登录回调地址 `<BASE_URL>/api/auth/callback` 和一次性登录链接 | 部署的域名，如 `https://tandem.<公司域名>` |
+| `BASE_URL` | 是 | 网站地址，绝对地址；用来拼登录回调地址 `<BASE_URL>/api/auth/callback`、一次性登录链接和 SCIM 的地址 `<BASE_URL>/scim/v2` | 部署的域名，如 `https://tandem.<公司域名>` |
 | `DATABASE_URL` | 是 | 统计库的连接地址 | 部署时配置 |
 | `AUTH_SECRET` | 是 | 至少 32 个字符；经 HKDF 派生会话 cookie 的签名和加密密钥。更换后全部会话失效，包括系统管理员的 | 部署时随机生成 |
 | `ADMIN_PASSWORD` | 是 | 至少 12 个字符；系统管理员的密码，`POST /api/auth/admin` 用它的 SHA-256 摘要做常量时间比较 | 部署时随机生成，存进密码库 |
 | `OIDC_ISSUER` | 是 | OIDC 身份提供方的签发方（issuer），绝对地址；其余地址从它的发现文档取 | 身份提供方 |
 | `OIDC_CLIENT_ID` | 是 | 在身份提供方登记应用得到的 client ID | 身份提供方 |
 | `OIDC_CLIENT_SECRET` | 是 | 同一个应用的 client secret | 身份提供方 |
-| `LANGFUSE_BASE_URL` | 是 | Langfuse 的地址 | SRE |
+| `LANGFUSE_BASE_URL` | 是 | Langfuse 的地址，绝对地址 | SRE |
 | `LANGFUSE_PUBLIC_KEY` | 是 | Langfuse 项目的 public key | SRE |
 | `LANGFUSE_SECRET_KEY` | 是 | Langfuse 项目的 secret key | SRE |
 
@@ -75,7 +75,7 @@ docs/openapi.json     接口契约，由 openapi 命令生成
 | `keys create --name … --permissions system.organizations.write,system.keys.write [--expires-in-days N]` | 新建系统级 API key，完整的 key 只输出这一次；没有网站时用它引导，外部应用再用这把 key 新建组织和组织级 key |
 | `tasks run cleanup`、`tasks run silence`、`tasks run attribution` | 立即执行一次定时任务；别的进程正在执行它时跳过，输出 `skipped` |
 
-除 `openapi` 外的命令都要读配置、连接统计库；在容器里用 `docker compose exec api /api <命令>`。命令行的操作记入审计，操作人是 `system`。
+除 `openapi` 和 `health` 外的命令都要读配置、连接统计库，连接时同样执行迁移；在容器里用 `docker compose exec api /api <命令>`。命令行的操作记入审计，操作人是 `system`。
 
 ## 定时任务
 

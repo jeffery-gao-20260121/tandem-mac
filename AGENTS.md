@@ -2,8 +2,6 @@
 
 本仓库的规范，写代码和文档前先读。项目说明见 [README.md](README.md)，各层的详细设计在 [docs/layers/](docs/layers/)。
 
-[编码规范](#编码规范)到[语言约定](#语言约定)七节在 console、skillroute、tandem 三个仓库里相同，改动时三处一起改；之后的几节是本仓库自己的规范。
-
 ## 编码规范
 
 - 语言：文档用中文；代码一律用英文，包括标识符、接口、参数、命令、日志、错误信息、接口返回的文字、契约里的说明和示例数据；界面文字按[国际化](#国际化)放进语言包，代码里的中文只出现在中文语言包里。
@@ -126,7 +124,7 @@ web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: '
 界面文字用 vue-i18n 的组合式 API，语言包在 `packages/i18n`，有简体中文和英文：
 
 - `locales/zh-CN.ts` 是类型来源，`en-US.ts` 标注为同一类型，两边的键对不上时 `pnpm typecheck` 会报错。
-- 每个语言包的 `name` 是这种语言自己的名称（如“简体中文”、“English”），语言菜单直接显示，不翻译。
+- 语言包按需加载：启动时只加载当前语言，切换时再加载另一种。语言菜单的名称写在 `locales/index.ts` 的 `languages` 里，用这种语言自己的名称（如“简体中文”、“English”），不翻译。
 - 界面文字都用 `t()` 取，不写死在模板和代码里；加文案时两个语言包同时加同一个键。
 - 键按作用域分：`ui` 放多个页面共用的词，`shell` 放外壳，每种枚举一个作用域（如 `status`、`role`），其余每个页面一个作用域。
 - 数据里只放枚举值和中性的时间，显示时再翻译和格式化；计数用 vue-i18n 的复数写法；要把加粗的数字嵌进句子时用 `I18nT`。
@@ -136,7 +134,8 @@ web 用 TanStack Router 的文件路由（`@tanstack/router-plugin`，`target: '
 
 - TypeScript 和 Vue：
   - Vue 单文件组件用 `<script setup lang="ts">`；样式只写 Tailwind CSS 的类，不写 `<style>`，主题变量在 `packages/shadcn/theme.css`。
-  - 组件用 shadcn-vue（reka-ui），路由、查询、表格用 TanStack，样式用 Tailwind CSS，图表用 Unovis，图标用 Lucide。
+  - 组件用 shadcn-vue（reka-ui），shadcn-vue 有的不自己写；路由、查询、表格用 TanStack，样式用 Tailwind CSS，图标用 Lucide；图表用 Unovis，Unovis 没有的图形用 d3 的子模块扩展，和 Unovis 共用同一份 d3，不引用整个 `d3` 包。
+  - 按需加载：路由按页面分包；图表、较重的对话框和抽屉用异步组件，首屏以下的内容进入可视区域再渲染；首屏要的数据在路由加载时预取，不串行等待。
   - 依赖写在用到它的包或应用的 `package.json` 里，写具体版本，不用 `catalog:`；工作区内的包写 `workspace:*`。
   - TypeScript 用 7；含 `.vue` 的包（`components`、`shadcn`、`apps/web`）用 6，因为 vue-tsc 3.3 还不支持 7。
   - 类型检查在根目录运行 `pnpm typecheck`，各包分别跑 `tsc --noEmit` 或 `vue-tsc --noEmit`。

@@ -19,10 +19,6 @@ func ValidEmail(email string) bool {
 	return err == nil && address.Address == email && strings.Count(email, "@") == 1
 }
 
-func EmailDomain(email string) string {
-	return email[strings.LastIndex(email, "@")+1:]
-}
-
 func ValidTimezone(name string) bool {
 	if name == "" || name == "Local" {
 		return false

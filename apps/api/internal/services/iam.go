@@ -20,8 +20,8 @@ type subject struct {
 	traced       bool
 }
 
-type grant struct {
-	domain.Grant
+type entitlement struct {
+	domain.Entitlement
 	project string
 }
 
@@ -74,16 +74,16 @@ func (s *Services) scope(ctx context.Context, actor domain.Actor, permission str
 }
 
 func (s *Services) coverage(ctx context.Context, actor domain.Actor, permission string) (domain.Coverage, error) {
-	grants, err := s.grants(ctx, actor)
+	entitlements, err := s.entitlements(ctx, actor)
 	if err != nil {
 		return domain.Coverage{}, err
 	}
-	return cover(grants, permission), nil
+	return cover(entitlements, permission), nil
 }
 
-func cover(grants []grant, permission string) domain.Coverage {
+func cover(entitlements []entitlement, permission string) domain.Coverage {
 	var coverage domain.Coverage
-	for _, g := range grants {
+	for _, g := range entitlements {
 		if slices.Contains(g.Permissions, permission) {
 			coverage.Add(g.Coverage)
 		}
@@ -107,7 +107,7 @@ func system(actor domain.Actor, permission string) error {
 	return domain.Denial{Permission: permission}
 }
 
-func (s *Services) grants(ctx context.Context, actor domain.Actor) ([]grant, error) {
+func (s *Services) entitlements(ctx context.Context, actor domain.Actor) ([]entitlement, error) {
 	switch actor := actor.(type) {
 	case domain.Viewer:
 		if err := admitted(actor); err != nil {
@@ -117,34 +117,34 @@ func (s *Services) grants(ctx context.Context, actor domain.Actor) ([]grant, err
 	case domain.Key:
 		switch actor.Level {
 		case domain.LevelOrganization:
-			whole := domain.Grant{Permissions: actor.Permissions, Scope: domain.Scope{Type: domain.ScopeOrganization}, Coverage: domain.Coverage{Whole: true}}
-			return []grant{{Grant: whole}}, nil
+			whole := domain.Entitlement{Permissions: actor.Permissions, Scope: domain.Scope{Type: domain.ScopeOrganization}, Coverage: domain.Coverage{Whole: true}}
+			return []entitlement{{Entitlement: whole}}, nil
 		case domain.LevelUser:
-			grants, err := s.entitle(ctx, actor.Organization, actor.Email)
-			for i := range grants {
-				grants[i].Permissions = slices.DeleteFunc(grants[i].Permissions, func(p string) bool { return !actor.Holds(p) })
+			entitlements, err := s.entitle(ctx, actor.Organization, actor.Email)
+			for i := range entitlements {
+				entitlements[i].Permissions = slices.DeleteFunc(entitlements[i].Permissions, func(p string) bool { return !actor.Holds(p) })
 			}
-			return grants, err
+			return entitlements, err
 		}
 	}
 	return nil, nil
 }
 
-func (s *Services) entitle(ctx context.Context, organization, email string) ([]grant, error) {
-	rows, err := s.store.Grants(ctx, schemas.GrantsParams{Organization: organization, Email: email})
+func (s *Services) entitle(ctx context.Context, organization, email string) ([]entitlement, error) {
+	rows, err := s.store.Entitlements(ctx, schemas.EntitlementsParams{Organization: organization, Email: email})
 	if err != nil {
 		return nil, fmt.Errorf("list the bindings of %s: %w", email, err)
 	}
 	who := &subject{ctx: ctx, store: s.store, organization: organization, email: email}
-	var grants []grant
+	var entitlements []entitlement
 	for _, role := range domain.Catalog.Roles {
 		if role.Implicit {
-			self := domain.Grant{
+			self := domain.Entitlement{
 				Permissions: domain.Catalog.Effective(role.Permissions, domain.ScopeSelf, domain.PrincipalUser),
 				Scope:       domain.Scope{Type: domain.ScopeSelf},
 				Coverage:    domain.Coverage{Members: []string{email}},
 			}
-			grants = append(grants, grant{Grant: self})
+			entitlements = append(entitlements, entitlement{Entitlement: self})
 		}
 	}
 	for _, row := range rows {
@@ -168,10 +168,10 @@ func (s *Services) entitle(ctx context.Context, organization, email string) ([]g
 		if err != nil {
 			return nil, err
 		}
-		g := domain.Grant{Permissions: effective, Scope: domain.Scope{Type: row.ScopeType, ID: row.ScopeID}, Coverage: coverage}
-		grants = append(grants, grant{Grant: g, project: plain(row.Project)})
+		g := domain.Entitlement{Permissions: effective, Scope: domain.Scope{Type: row.ScopeType, ID: row.ScopeID}, Coverage: coverage}
+		entitlements = append(entitlements, entitlement{Entitlement: g, project: plain(row.Project)})
 	}
-	return grants, nil
+	return entitlements, nil
 }
 
 func (s *Services) tree(ctx context.Context, organization string) (domain.Tree, error) {

@@ -1,7 +1,7 @@
 -- name: CreateTurn :execrows
-insert into turns (organization, session, number, started, ended, prompt, interrupted, subagents, labels, project, token)
+insert into turns (organization, session, number, started, interrupted, subagents, labels, project, token)
 values (
-    sqlc.arg(organization)::uuid, sqlc.arg(session), sqlc.arg(number), sqlc.arg(started)::timestamptz, sqlc.arg(ended), sqlc.arg(prompt),
+    sqlc.arg(organization)::uuid, sqlc.arg(session), sqlc.arg(number), sqlc.arg(started)::timestamptz,
     sqlc.arg(interrupted), sqlc.arg(subagents), sqlc.arg(labels)::jsonb,
     attribute(sqlc.arg(organization)::uuid, sqlc.arg(labels)::jsonb, sqlc.arg(started)::timestamptz), sqlc.narg(token)
 )

@@ -1,13 +1,14 @@
+import { defineAsyncComponent } from 'vue'
+
 export { default as Audits } from './Audits.vue'
-export { default as Failure } from './Failure.vue'
-export { default as ImpersonateDialog } from './ImpersonateDialog.vue'
-export { default as KeyDialog } from './KeyDialog.vue'
+export { default as Emails } from './Emails.vue'
+export const ImpersonateDialog = defineAsyncComponent(() => import('./ImpersonateDialog.vue'))
+export const KeyDialog = defineAsyncComponent(() => import('./KeyDialog.vue'))
 export { default as Keys } from './Keys.vue'
 export { default as Logo } from './Logo.vue'
 export { default as Personal } from './Personal.vue'
 export { default as Range } from './Range.vue'
 export { default as ScopePicker } from './ScopePicker.vue'
-export { default as Sessions } from './Sessions.vue'
 export { default as Status } from './Status.vue'
 export { default as TokenState } from './TokenState.vue'
 export { default as Usage } from './Usage.vue'

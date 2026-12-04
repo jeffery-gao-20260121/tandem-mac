@@ -18,9 +18,7 @@ def test_trailing_turn_waits_until_closed(stats, upstream, fixture_transcript_pa
             "session_id": "session-simple",
             "turn": 1,
             "started_at": "2026-01-01T00:00:00.000Z",
-            "ended_at": "2026-01-01T00:00:02.000Z",
             "labels": {"folder": "repo"},
-            "prompt_chars": len("Say hello."),
             "usage": [{"model": "claude-test", "input": 10, "output": 5, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0}],
             "tools": [],
             "subagents": 0,
@@ -121,12 +119,12 @@ def test_commands_connectors_and_interruptions(stats, upstream, tmp_path):
 
 def test_session_boundaries(stats):
     start = stats.boundary("session-a", "start", {"source": "resume", "cwd": "/work/tandem"})
-    end = stats.boundary("session-a", "end", {"reason": "unknown"})
-    assert set(start) == {"type", "event_id", "phase", "session_id", "at", "labels", "source"}
-    assert (start["phase"], start["source"], start["labels"]) == ("start", "resume", {"folder": "tandem"})
+    end = stats.boundary("session-a", "end", {"reason": "clear"})
+    assert set(start) == {"type", "event_id", "phase", "session_id", "at", "labels"}
+    assert (start["phase"], start["labels"]) == ("start", {"folder": "tandem"})
     assert start["event_id"].startswith("session-a:start:")
-    assert set(end) == {"type", "event_id", "phase", "session_id", "at", "reason"}
-    assert (end["phase"], end["reason"]) == ("end", "other")
+    assert set(end) == {"type", "event_id", "phase", "session_id", "at"}
+    assert end["phase"] == "end"
 
 
 def test_turn_and_session_events_carry_labels(stats, labels, upstream, transcript, monkeypatch):

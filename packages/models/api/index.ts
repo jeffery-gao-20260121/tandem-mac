@@ -27,6 +27,23 @@ export const Conversation = zod.object({
 export type Conversation = zod.input<typeof Conversation>;
 export type ConversationOutput = zod.output<typeof Conversation>;
 
+export const PageConversation = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "ended": zod.iso.datetime({"offset":true}).describe('End of the last visible turn'),
+  "folder": zod.string().nullable().describe('Last folder of the working directory, null when not recorded'),
+  "session": zod.string().describe('Session ID'),
+  "started": zod.iso.datetime({"offset":true}).describe('Start of the first visible turn'),
+  "tokens": zod.int().describe('Tokens used by the model calls of the visible turns'),
+  "turns": zod.int().describe('Visible turns')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageConversation = zod.input<typeof PageConversation>;
+export type PageConversationOutput = zod.output<typeof PageConversation>;
+
 export const Problem = zod.object({
   "code": zod.string().describe('Error code'),
   "message": zod.string().describe('Human-readable message')
@@ -53,6 +70,20 @@ export const Person = zod.object({
 
 export type Person = zod.input<typeof Person>;
 export type PersonOutput = zod.output<typeof Person>;
+
+export const PagePerson = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "email": zod.string().describe('Email'),
+  "name": zod.string().describe('Name'),
+  "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PagePerson = zod.input<typeof PagePerson>;
+export type PagePersonOutput = zod.output<typeof PagePerson>;
 
 export const Call = zod.object({
   "input": zod.string().describe('Main input, truncated after 300 characters'),
@@ -118,6 +149,26 @@ export const Deletion = zod.object({
 export type Deletion = zod.input<typeof Deletion>;
 export type DeletionOutput = zod.output<typeof Deletion>;
 
+export const PageDeletion = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "email": zod.string().describe('Email of the member who asked to delete their data'),
+  "handled_at": zod.iso.datetime({"offset":true}).nullable().describe('Time it was handled, null while pending'),
+  "handler": zod.string().nullable().describe('Email of who handled it, null while pending'),
+  "id": zod.uuid().describe('Request ID'),
+  "name": zod.string().describe('Name of the member'),
+  "note": zod.string().nullable().describe('Note of the handler'),
+  "requested_at": zod.iso.datetime({"offset":true}).describe('Time of the request'),
+  "status": zod.enum(['pending', 'done', 'rejected']).describe('Pending, done or rejected'),
+  "unit": zod.string().nullable().describe('Slug path of the member\'s unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageDeletion = zod.input<typeof PageDeletion>;
+export type PageDeletionOutput = zod.output<typeof PageDeletion>;
+
 export const deletionPatchNoteMax = 500;
 
 
@@ -140,6 +191,22 @@ export const Silence = zod.object({
 export type Silence = zod.input<typeof Silence>;
 export type SilenceOutput = zod.output<typeof Silence>;
 
+export const PageSilence = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "detected_at": zod.iso.datetime({"offset":true}).describe('First daily check that found the member silent'),
+  "email": zod.string().describe('Email'),
+  "name": zod.string().describe('Name'),
+  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the member\'s last turn'),
+  "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageSilence = zod.input<typeof PageSilence>;
+export type PageSilenceOutput = zod.output<typeof PageSilence>;
+
 export const Token = zod.object({
   "client_version": zod.string().nullable().describe('Claude Code version reported by the last request'),
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
@@ -156,6 +223,63 @@ export const Token = zod.object({
 
 export type Token = zod.input<typeof Token>;
 export type TokenOutput = zod.output<typeof Token>;
+
+export const PageToken = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "client_version": zod.string().nullable().describe('Claude Code version reported by the last request'),
+  "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
+  "email": zod.string().describe('Email of the member the token belongs to'),
+  "hint": zod.string().describe('Last 4 characters of the token'),
+  "id": zod.uuid().describe('Token ID'),
+  "ip": zod.string().nullable().describe('IP address of the last request'),
+  "name": zod.string().describe('Name of the member'),
+  "plugin_version": zod.string().nullable().describe('Plugin version reported by the last request'),
+  "revoked_at": zod.iso.datetime({"offset":true}).nullable().describe('Revocation time, null while the token is valid'),
+  "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Last request of the plugin, null when the token was never used'),
+  "unit": zod.string().nullable().describe('Slug path of the member\'s unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageToken = zod.input<typeof PageToken>;
+export type PageTokenOutput = zod.output<typeof PageToken>;
+
+export const ReportingDay = zod.object({
+  "date": zod.iso.date().describe('Day'),
+  "tokens": zod.int().describe('Tokens that uploaded at least 1 turn that day'),
+  "users": zod.int().describe('Members whose tokens uploaded at least 1 turn that day')
+})
+
+export type ReportingDay = zod.input<typeof ReportingDay>;
+export type ReportingDayOutput = zod.output<typeof ReportingDay>;
+
+export const Span = zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+})
+
+export type Span = zod.input<typeof Span>;
+export type SpanOutput = zod.output<typeof Span>;
+
+export const Reporting = zod.object({
+  "days": zod.array(zod.object({
+  "date": zod.iso.date().describe('Day'),
+  "tokens": zod.int().describe('Tokens that uploaded at least 1 turn that day'),
+  "users": zod.int().describe('Members whose tokens uploaded at least 1 turn that day')
+})).describe('Each day of the range, oldest first'),
+  "range": zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+}).describe('Days of the range'),
+  "timezone": zod.string().describe('Time zone of the days: the report_timezone of the organization')
+})
+
+export type Reporting = zod.input<typeof Reporting>;
+export type ReportingOutput = zod.output<typeof Reporting>;
 
 export const passwordPasswordMin = 1;
 export const passwordPasswordMax = 1024;
@@ -195,6 +319,14 @@ export const Organization = zod.object({
 export type Organization = zod.input<typeof Organization>;
 export type OrganizationOutput = zod.output<typeof Organization>;
 
+export const Access = zod.object({
+  "permission": zod.string().describe('Permission'),
+  "scopes": zod.array(zod.string()).describe('organization when it covers the whole organization; otherwise unit:<slug path>, project:<slug>, self and reports, the caller\'s own unit written as unit:<slug path>')
+})
+
+export type Access = zod.input<typeof Access>;
+export type AccessOutput = zod.output<typeof Access>;
+
 export const Me = zod.object({
   "admin": zod.boolean().describe('Whether the signed-in person is the administrator: it alone uses the system area, and inside an organization it impersonates the member in member'),
   "confined": zod.boolean().describe('Whether the session is confined to its organization: it started through a one-time login link and cannot switch organization'),
@@ -223,7 +355,11 @@ export const Me = zod.object({
   "external_id": zod.string().nullable().describe('ID of the organization in the external application, null when not set'),
   "id": zod.uuid().describe('Organization ID'),
   "name": zod.string().describe('Name')
-})).describe('Organizations the session can enter: every organization for the administrator')
+})).describe('Organizations the session can enter: every organization for the administrator'),
+  "permissions": zod.array(zod.object({
+  "permission": zod.string().describe('Permission'),
+  "scopes": zod.array(zod.string()).describe('organization when it covers the whole organization; otherwise unit:<slug path>, project:<slug>, self and reports, the caller\'s own unit written as unit:<slug path>')
+})).describe('Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member; empty when no organization is selected. The website shows menus and buttons by them, the api decides')
 })
 
 export type Me = zod.input<typeof Me>;
@@ -243,8 +379,9 @@ export const Audit = zod.object({
 export type Audit = zod.input<typeof Audit>;
 export type AuditOutput = zod.output<typeof Audit>;
 
-export const AuditPage = zod.object({
-  "audits": zod.array(zod.object({
+export const PageAudit = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
   "action": zod.string().describe('<domain>.<resource>.<operation>, such as iam.units.move'),
   "actor": zod.string().describe('Email of a user, key:<id> for an API key, admin for the administrator, or system'),
   "at": zod.iso.datetime({"offset":true}).describe('Time of the action'),
@@ -253,12 +390,52 @@ export const AuditPage = zod.object({
   "organization": zod.uuid().nullable().describe('Organization the action concerns, null for actions on the system'),
   "target_id": zod.string().nullable().describe('ID of the object, such as an email or a unit ID'),
   "target_type": zod.string().nullable().describe('Type of the object, such as member or unit')
-})).describe('Entries of the page, latest first'),
-  "total": zod.int().describe('Entries that match the filters, on every page')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
 })
 
-export type AuditPage = zod.input<typeof AuditPage>;
-export type AuditPageOutput = zod.output<typeof AuditPage>;
+export type PageAudit = zod.input<typeof PageAudit>;
+export type PageAuditOutput = zod.output<typeof PageAudit>;
+
+export const ActionCount = zod.object({
+  "action": zod.string().describe('Action, such as iam.members.update'),
+  "count": zod.int().describe('Entries')
+})
+
+export type ActionCount = zod.input<typeof ActionCount>;
+export type ActionCountOutput = zod.output<typeof ActionCount>;
+
+export const DateCount = zod.object({
+  "count": zod.int().describe('Entries'),
+  "date": zod.iso.date().describe('Day in the time zone of the summary')
+})
+
+export type DateCount = zod.input<typeof DateCount>;
+export type DateCountOutput = zod.output<typeof DateCount>;
+
+export const AuditSummary = zod.object({
+  "actions": zod.array(zod.object({
+  "action": zod.string().describe('Action, such as iam.members.update'),
+  "count": zod.int().describe('Entries')
+})).describe('Entries by action in the range, most first'),
+  "days": zod.array(zod.object({
+  "count": zod.int().describe('Entries'),
+  "date": zod.iso.date().describe('Day in the time zone of the summary')
+})).describe('Entries of each day of the range, oldest first'),
+  "impersonations": zod.int().describe('Impersonations started or switched in the range: system.impersonations.start and system.impersonations.switch'),
+  "range": zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+}).describe('Days of the range'),
+  "timezone": zod.string().describe('Time zone of the days'),
+  "today": zod.int().describe('Entries today'),
+  "total": zod.int().describe('Entries in the range')
+})
+
+export type AuditSummary = zod.input<typeof AuditSummary>;
+export type AuditSummaryOutput = zod.output<typeof AuditSummary>;
 
 export const Binding = zod.object({
   "id": zod.int().describe('Binding ID'),
@@ -273,6 +450,25 @@ export const Binding = zod.object({
 
 export type Binding = zod.input<typeof Binding>;
 export type BindingOutput = zod.output<typeof Binding>;
+
+export const PageBinding = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "id": zod.int().describe('Binding ID'),
+  "name": zod.string().describe('Name of the member or the group'),
+  "permissions": zod.array(zod.string()).describe('Permissions of the role in effect on this scope for this principal'),
+  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "relation": zod.union([zod.literal('own'),zod.literal('inherited'),zod.literal('descendant'),zod.literal(null)]).nullable().describe('With node: own on the node, inherited from above it, or on a descendant; null without node'),
+  "role": zod.string().describe('Slug of the role'),
+  "scope": zod.string().describe('organization, unit:<slug path>, project:<slug>, or the relative self, unit and reports'),
+  "size": zod.int().nullable().describe('Members of the group, null for a user')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageBinding = zod.input<typeof PageBinding>;
+export type PageBindingOutput = zod.output<typeof PageBinding>;
 
 export const bindingInputPrincipalMax = 300;
 
@@ -299,14 +495,14 @@ export type Membership = zod.input<typeof Membership>;
 export type MembershipOutput = zod.output<typeof Membership>;
 
 export const Group = zod.object({
-  "bindings": zod.int().describe('Bindings granted to the group'),
+  "bindings": zod.int().describe('Bindings of the group'),
   "external_id": zod.string().nullable().describe('ID of the group at the identity provider'),
   "id": zod.int().describe('Group ID'),
   "members": zod.array(zod.object({
   "email": zod.string().describe('Email of the member'),
   "name": zod.string().describe('Name of the member'),
   "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
-})).describe('Members of the group'),
+})).describe('Members of the group; GET /api/iam/groups/{group}/members pages, sorts and searches them'),
   "name": zod.string().describe('Display name'),
   "slug": zod.string().describe('Slug, unique in the organization'),
   "source": zod.enum(['manual', 'synced']).describe('manual groups are edited on the website, synced ones come from SCIM')
@@ -314,6 +510,28 @@ export const Group = zod.object({
 
 export type Group = zod.input<typeof Group>;
 export type GroupOutput = zod.output<typeof Group>;
+
+export const PageGroup = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "bindings": zod.int().describe('Bindings of the group'),
+  "external_id": zod.string().nullable().describe('ID of the group at the identity provider'),
+  "id": zod.int().describe('Group ID'),
+  "members": zod.array(zod.object({
+  "email": zod.string().describe('Email of the member'),
+  "name": zod.string().describe('Name of the member'),
+  "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
+})).describe('Members of the group; GET /api/iam/groups/{group}/members pages, sorts and searches them'),
+  "name": zod.string().describe('Display name'),
+  "slug": zod.string().describe('Slug, unique in the organization'),
+  "source": zod.enum(['manual', 'synced']).describe('manual groups are edited on the website, synced ones come from SCIM')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageGroup = zod.input<typeof PageGroup>;
+export type PageGroupOutput = zod.output<typeof PageGroup>;
 
 export const groupInputNameMin = 1;
 export const groupInputNameMax = 200;
@@ -339,6 +557,20 @@ export const GroupPatch = zod.object({
 export type GroupPatch = zod.input<typeof GroupPatch>;
 export type GroupPatchOutput = zod.output<typeof GroupPatch>;
 
+export const PageMembership = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "email": zod.string().describe('Email of the member'),
+  "name": zod.string().describe('Name of the member'),
+  "source": zod.enum(['manual', 'synced']).describe('Who added the member: the website or SCIM')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageMembership = zod.input<typeof PageMembership>;
+export type PageMembershipOutput = zod.output<typeof PageMembership>;
+
 export const Key = zod.object({
   "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
   "creator": zod.string().nullable().describe('Email of the user who created the key, system for the command line, null when an API key created it'),
@@ -356,6 +588,29 @@ export const Key = zod.object({
 
 export type Key = zod.input<typeof Key>;
 export type KeyOutput = zod.output<typeof Key>;
+
+export const PageKey = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
+  "creator": zod.string().nullable().describe('Email of the user who created the key, system for the command line, null when an API key created it'),
+  "email": zod.string().nullable().describe('Member the key belongs to, only for user keys'),
+  "expires_at": zod.iso.datetime({"offset":true}).nullable().describe('Expiry time, null when the key does not expire'),
+  "hint": zod.string().describe('Last 4 characters of the key'),
+  "id": zod.uuid().describe('Key ID'),
+  "level": zod.enum(['system', 'organization', 'user']).describe('Level'),
+  "name": zod.string().describe('Name'),
+  "organization": zod.string().nullable().describe('Organization the key belongs to, null for system keys'),
+  "parent": zod.string().nullable().describe('ID of the API key that created this key'),
+  "permissions": zod.array(zod.string()).describe('Permissions carried by the key'),
+  "used_at": zod.iso.datetime({"offset":true}).nullable().describe('Last use, null when never used')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageKey = zod.input<typeof PageKey>;
+export type PageKeyOutput = zod.output<typeof PageKey>;
 
 export const keyInputExpiresInDaysMin = 1;
 export const keyInputExpiresInDaysMax = 365;
@@ -384,6 +639,28 @@ export const IssuedKey = zod.object({
 
 export type IssuedKey = zod.input<typeof IssuedKey>;
 export type IssuedKeyOutput = zod.output<typeof IssuedKey>;
+
+export const PageMember = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
+  "attributes": zod.record(zod.string(), zod.string()).describe('Extension attributes, not interpreted'),
+  "email": zod.string().describe('Lowercase email'),
+  "external_id": zod.string().nullable().describe('ID of the member in the external application or identity provider'),
+  "groups": zod.array(zod.string()).describe('Slugs of the groups the member belongs to'),
+  "manager": zod.string().nullable().describe('Email of the manager, null when none'),
+  "name": zod.string().describe('Name'),
+  "source": zod.enum(['manual', 'external', 'synced']).describe('Who maintains the member: the website, an external application or SCIM'),
+  "status": zod.enum(['active', 'inactive']).describe('Active or inactive'),
+  "timezone": zod.string().describe('IANA time zone'),
+  "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageMember = zod.input<typeof PageMember>;
+export type PageMemberOutput = zod.output<typeof PageMember>;
 
 export const importInputCsvMin = 1;
 
@@ -507,6 +784,21 @@ export const Principal = zod.object({
 export type Principal = zod.input<typeof Principal>;
 export type PrincipalOutput = zod.output<typeof Principal>;
 
+export const PagePrincipal = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "name": zod.string().describe('Name of the member or the group'),
+  "principal": zod.string().describe('user:<email> or group:<slug>'),
+  "size": zod.int().nullable().describe('Members of the group, null for a user'),
+  "unit": zod.string().nullable().describe('Slug path of the member\'s unit, null for groups and unassigned members')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PagePrincipal = zod.input<typeof PagePrincipal>;
+export type PagePrincipalOutput = zod.output<typeof PagePrincipal>;
+
 export const rulePriorityMin = 0;
 export const rulePriorityMax = 10000;
 
@@ -541,6 +833,34 @@ export const Project = zod.object({
 
 export type Project = zod.input<typeof Project>;
 export type ProjectOutput = zod.output<typeof Project>;
+
+export const pageProjectItemsItemRulesItemPriorityMin = 0;
+export const pageProjectItemsItemRulesItemPriorityMax = 10000;
+
+
+export const PageProject = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "archived_at": zod.iso.datetime({"offset":true}).nullable().describe('Archive time; turns started after it are not attributed to the project'),
+  "budget": zod.number().nullable().describe('Monthly budget in USD, a soft limit'),
+  "id": zod.int().describe('Project ID'),
+  "kind": zod.string().describe('Kind, free text such as customer or product; display only'),
+  "name": zod.string().describe('Display name'),
+  "rules": zod.array(zod.object({
+  "priority": zod.int().min(pageProjectItemsItemRulesItemPriorityMin).max(pageProjectItemsItemRulesItemPriorityMax).describe('Lower numbers are tried first, 100 by default'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key to pattern; every key must match; * matches any characters, case is ignored')
+})).describe('Attribution rules by priority'),
+  "slug": zod.string().describe('Slug, unique in the organization; what .tandem.json names'),
+  "spent": zod.number().nullable().describe('Estimated cost of this month\'s turns attributed to the project, in its report_timezone; null unless your tandem.reports.read covers the project'),
+  "status": zod.enum(['active', 'archived']).describe('Active or archived'),
+  "unit": zod.string().nullable().describe('Slug path of the owning unit, null when the organization owns it')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageProject = zod.input<typeof PageProject>;
+export type PageProjectOutput = zod.output<typeof PageProject>;
 
 export const projectInputBudgetMin = 0;
 export const projectInputBudgetMax = 9999999999;
@@ -613,15 +933,15 @@ export type LabelTypeOutput = zod.output<typeof LabelType>;
 
 export const Permission = zod.object({
   "name": zod.string().describe('Permission, such as iam.units.write; display name is permission.<name>'),
-  "principals": zod.array(zod.string()).describe('Principals it can be granted to: user, group and key'),
-  "scopes": zod.array(zod.string()).describe('Scope types it can be granted on: organization, unit, project, self, reports, or system for the system area')
+  "principals": zod.array(zod.string()).describe('Principals it can be bound to: user, group and key'),
+  "scopes": zod.array(zod.string()).describe('Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area')
 })
 
 export type Permission = zod.input<typeof Permission>;
 export type PermissionOutput = zod.output<typeof Permission>;
 
 export const Preset = zod.object({
-  "implicit": zod.boolean().describe('Implied on every member\'s self and not grantable, true for the member role'),
+  "implicit": zod.boolean().describe('Implied on every member\'s self and not bindable, true for the member role'),
   "permissions": zod.array(zod.string()).describe('Permissions of the role'),
   "slug": zod.string().describe('Role slug')
 })
@@ -639,6 +959,7 @@ export type ScopeType = zod.input<typeof ScopeType>;
 export type ScopeTypeOutput = zod.output<typeof ScopeType>;
 
 export const SettingType = zod.object({
+  "category": zod.enum(['plugin', 'reports']).describe('plugin settings reach the plugin through /v1/config and start from the member of the token; reports settings start from the chosen report scope'),
   "default": zod.unknown().describe('Value when no node on the chain sets it'),
   "exclusive_minimum": zod.boolean().describe('Whether the minimum itself is excluded'),
   "key": zod.string().describe('Setting key'),
@@ -661,11 +982,11 @@ export const Registry = zod.object({
 })).describe('Labels kept on business records'),
   "permissions": zod.array(zod.object({
   "name": zod.string().describe('Permission, such as iam.units.write; display name is permission.<name>'),
-  "principals": zod.array(zod.string()).describe('Principals it can be granted to: user, group and key'),
-  "scopes": zod.array(zod.string()).describe('Scope types it can be granted on: organization, unit, project, self, reports, or system for the system area')
+  "principals": zod.array(zod.string()).describe('Principals it can be bound to: user, group and key'),
+  "scopes": zod.array(zod.string()).describe('Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area')
 })).describe('Every permission, written <domain>.<resource>.<action>'),
   "roles": zod.array(zod.object({
-  "implicit": zod.boolean().describe('Implied on every member\'s self and not grantable, true for the member role'),
+  "implicit": zod.boolean().describe('Implied on every member\'s self and not bindable, true for the member role'),
   "permissions": zod.array(zod.string()).describe('Permissions of the role'),
   "slug": zod.string().describe('Role slug')
 })).describe('Predefined roles; display names are role.<slug> in the language packs'),
@@ -675,6 +996,7 @@ export const Registry = zod.object({
   "relative": zod.boolean().describe('Without a value the scope is resolved from the caller: self, reports, and unit for the caller\'s unit')
 })).describe('Scope types a binding can use'),
   "settings": zod.array(zod.object({
+  "category": zod.enum(['plugin', 'reports']).describe('plugin settings reach the plugin through /v1/config and start from the member of the token; reports settings start from the chosen report scope'),
   "default": zod.unknown().describe('Value when no node on the chain sets it'),
   "exclusive_minimum": zod.boolean().describe('Whether the minimum itself is excluded'),
   "key": zod.string().describe('Setting key'),
@@ -693,7 +1015,7 @@ export const Role = zod.object({
   "base": zod.string().nullable().describe('Predefined role the custom role started from'),
   "bindings": zod.int().describe('Bindings that use the role'),
   "description": zod.string().describe('Description of a custom role'),
-  "implicit": zod.boolean().describe('Implied on every member\'s self and not grantable'),
+  "implicit": zod.boolean().describe('Implied on every member\'s self and not bindable'),
   "name": zod.string().describe('Name of a custom role; empty for predefined roles, whose names are role.<slug> in the language packs'),
   "permissions": zod.array(zod.string()).describe('Permissions of the role'),
   "predefined": zod.boolean().describe('Whether the role is predefined and read-only'),
@@ -702,6 +1024,25 @@ export const Role = zod.object({
 
 export type Role = zod.input<typeof Role>;
 export type RoleOutput = zod.output<typeof Role>;
+
+export const PageRole = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "base": zod.string().nullable().describe('Predefined role the custom role started from'),
+  "bindings": zod.int().describe('Bindings that use the role'),
+  "description": zod.string().describe('Description of a custom role'),
+  "implicit": zod.boolean().describe('Implied on every member\'s self and not bindable'),
+  "name": zod.string().describe('Name of a custom role; empty for predefined roles, whose names are role.<slug> in the language packs'),
+  "permissions": zod.array(zod.string()).describe('Permissions of the role'),
+  "predefined": zod.boolean().describe('Whether the role is predefined and read-only'),
+  "slug": zod.string().describe('Role slug')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageRole = zod.input<typeof PageRole>;
+export type PageRoleOutput = zod.output<typeof PageRole>;
 
 export const roleInputBaseRegExp = new RegExp('^[a-z0-9-]{1,64}$');
 export const roleInputDescriptionMax = 1000;
@@ -856,24 +1197,6 @@ export const Switch = zod.object({
 export type Switch = zod.input<typeof Switch>;
 export type SwitchOutput = zod.output<typeof Switch>;
 
-export const Access = zod.object({
-  "permission": zod.string().describe('Permission'),
-  "scopes": zod.array(zod.string()).describe('organization when it covers the whole organization; otherwise unit:<slug path>, project:<slug>, self and reports, the caller\'s own unit written as unit:<slug path>')
-})
-
-export type Access = zod.input<typeof Access>;
-export type AccessOutput = zod.output<typeof Access>;
-
-export const Permissions = zod.object({
-  "permissions": zod.array(zod.object({
-  "permission": zod.string().describe('Permission'),
-  "scopes": zod.array(zod.string()).describe('organization when it covers the whole organization; otherwise unit:<slug path>, project:<slug>, self and reports, the caller\'s own unit written as unit:<slug path>')
-})).describe('Permissions with at least one scope, in registry order')
-})
-
-export type Permissions = zod.input<typeof Permissions>;
-export type PermissionsOutput = zod.output<typeof Permissions>;
-
 export const Category = zod.object({
   "calls": zod.int().describe('Calls in the range'),
   "category": zod.enum(['read', 'edit', 'shell', 'web', 'mcp', 'skill', 'agent', 'other']).describe('Tool category'),
@@ -921,7 +1244,7 @@ export type Folder = zod.input<typeof Folder>;
 export type FolderOutput = zod.output<typeof Folder>;
 
 export const Bucket = zod.object({
-  "count": zod.int().describe('Sessions or people whose value falls in the bucket'),
+  "count": zod.int().describe('Sessions or members whose value falls in the bucket'),
   "from": zod.int().describe('Smallest value in the bucket'),
   "to": zod.int().nullable().describe('Largest value in the bucket, null for the last bucket')
 })
@@ -938,15 +1261,6 @@ export const Model = zod.object({
 
 export type Model = zod.input<typeof Model>;
 export type ModelOutput = zod.output<typeof Model>;
-
-export const Span = zod.object({
-  "elapsed": zod.int().describe('Days of the range up to today, today included'),
-  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
-  "to": zod.iso.date().describe('Last day of the range, included')
-})
-
-export type Span = zod.input<typeof Span>;
-export type SpanOutput = zod.output<typeof Span>;
 
 export const Records = zod.object({
   "busiest": zod.object({
@@ -1001,7 +1315,7 @@ export const Report = zod.object({
 })).describe('Turns by folder label in the range'),
   "hours": zod.array(zod.array(zod.int()).min(reportHoursItemMin).max(reportHoursItemMax)).min(reportHoursMin).max(reportHoursMax).describe('Turns in the range by weekday, Monday first, and by hour of the day'),
   "lengths": zod.array(zod.object({
-  "count": zod.int().describe('Sessions or people whose value falls in the bucket'),
+  "count": zod.int().describe('Sessions or members whose value falls in the bucket'),
   "from": zod.int().describe('Smallest value in the bucket'),
   "to": zod.int().nullable().describe('Largest value in the bucket, null for the last bucket')
 })).describe('Sessions with turns in the range by those turns: 1, 2-3, 4-7, 8-15, 16-31, 32-63, 64 or more'),
@@ -1060,8 +1374,37 @@ export const Share = zod.object({
 export type Share = zod.input<typeof Share>;
 export type ShareOutput = zod.output<typeof Share>;
 
+export const PageShare = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "created_at": zod.iso.datetime({"offset":true}).describe('Time of the latest sharing'),
+  "email": zod.string().describe('Email of the member who shared the report'),
+  "id": zod.uuid().describe('Share ID'),
+  "manager_email": zod.string().describe('Email of the manager who receives it'),
+  "manager_name": zod.string().describe('Name of the manager'),
+  "name": zod.string().describe('Name of the member who shared the report'),
+  "read_at": zod.iso.datetime({"offset":true}).nullable().describe('Time the manager first opened it, null while unread'),
+  "week_start": zod.iso.date().describe('Monday of the week')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageShare = zod.input<typeof PageShare>;
+export type PageShareOutput = zod.output<typeof PageShare>;
+
+export const SessionDay = zod.object({
+  "date": zod.iso.date().describe('Day in the time zone of the member'),
+  "sessions": zod.int().describe('Sessions with turns that day, on every page'),
+  "turns": zod.int().describe('Turns that day, on every page')
+})
+
+export type SessionDay = zod.input<typeof SessionDay>;
+export type SessionDayOutput = zod.output<typeof SessionDay>;
+
 export const SessionItem = zod.object({
   "cost": zod.number().describe('Estimated cost of those turns in USD'),
+  "date": zod.iso.date().describe('Day in the time zone of the member; a session used on two days is listed on both'),
   "folder": zod.string().nullable().describe('Folder label of the session, null when not recorded'),
   "session": zod.string().describe('Session ID'),
   "started_at": zod.iso.datetime({"offset":true}).describe('Start of the session\'s first turn that day'),
@@ -1072,38 +1415,24 @@ export const SessionItem = zod.object({
 export type SessionItem = zod.input<typeof SessionItem>;
 export type SessionItemOutput = zod.output<typeof SessionItem>;
 
-export const SessionDay = zod.object({
-  "date": zod.iso.date().describe('Day in the time zone of the member'),
-  "items": zod.array(zod.object({
-  "cost": zod.number().describe('Estimated cost of those turns in USD'),
-  "folder": zod.string().nullable().describe('Folder label of the session, null when not recorded'),
-  "session": zod.string().describe('Session ID'),
-  "started_at": zod.iso.datetime({"offset":true}).describe('Start of the session\'s first turn that day'),
-  "tokens": zod.int().describe('Tokens of those turns'),
-  "turns": zod.int().describe('Turns of the session that day')
-})).describe('Sessions of the day on this page, latest first'),
-  "sessions": zod.int().describe('Sessions with turns that day, on every page'),
-  "turns": zod.int().describe('Turns that day, on every page')
-})
-
-export type SessionDay = zod.input<typeof SessionDay>;
-export type SessionDayOutput = zod.output<typeof SessionDay>;
-
 export const SessionPage = zod.object({
   "days": zod.array(zod.object({
   "date": zod.iso.date().describe('Day in the time zone of the member'),
+  "sessions": zod.int().describe('Sessions with turns that day, on every page'),
+  "turns": zod.int().describe('Turns that day, on every page')
+})).describe('Totals of the days that appear on this page'),
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
   "items": zod.array(zod.object({
   "cost": zod.number().describe('Estimated cost of those turns in USD'),
+  "date": zod.iso.date().describe('Day in the time zone of the member; a session used on two days is listed on both'),
   "folder": zod.string().nullable().describe('Folder label of the session, null when not recorded'),
   "session": zod.string().describe('Session ID'),
   "started_at": zod.iso.datetime({"offset":true}).describe('Start of the session\'s first turn that day'),
   "tokens": zod.int().describe('Tokens of those turns'),
   "turns": zod.int().describe('Turns of the session that day')
-})).describe('Sessions of the day on this page, latest first'),
-  "sessions": zod.int().describe('Sessions with turns that day, on every page'),
-  "turns": zod.int().describe('Turns that day, on every page')
-})).describe('Days on this page, latest first'),
-  "total": zod.int().describe('Session days in the range; a session used on two days counts on both')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
 })
 
 export type SessionPage = zod.input<typeof SessionPage>;
@@ -1155,7 +1484,8 @@ export type Segments = zod.input<typeof Segments>;
 export type SegmentsOutput = zod.output<typeof Segments>;
 
 export const List = zod.object({
-  "members": zod.array(zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
   "active_days": zod.int().describe('Days with turns in the range'),
   "connectors": zod.array(zod.string()).describe('The 3 most called MCP servers in the range'),
@@ -1171,7 +1501,8 @@ export const List = zod.object({
   "tokens": zod.int().describe('Tokens in the range'),
   "turns": zod.int().describe('Turns in the range'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
-})).describe('Members of the scope'),
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
   "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
   "range": zod.object({
   "elapsed": zod.int().describe('Days of the range up to today, today included'),
@@ -1184,14 +1515,16 @@ export const List = zod.object({
   "idle": zod.int().describe('Members on the idle list'),
   "low": zod.int().describe('Members on the low list')
 }).describe('Sizes of the three lists'),
-  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it')
+  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
+  "total": zod.int().describe('Items that match the filters and the search')
 })
 
 export type List = zod.input<typeof List>;
 export type ListOutput = zod.output<typeof List>;
 
 export const Activities = zod.object({
-  "members": zod.array(zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
   "active_days": zod.int().describe('Days with turns in the range'),
   "connectors": zod.array(zod.string()).describe('The 3 most called MCP servers in the range'),
@@ -1207,7 +1540,8 @@ export const Activities = zod.object({
   "tokens": zod.int().describe('Tokens in the range'),
   "turns": zod.int().describe('Turns in the range'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
-})).describe('Members of the scope'),
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
   "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
   "range": zod.object({
   "elapsed": zod.int().describe('Days of the range up to today, today included'),
@@ -1215,7 +1549,8 @@ export const Activities = zod.object({
   "to": zod.iso.date().describe('Last day of the range, included')
 }).describe('Days of the range'),
   "scope": zod.string().describe('Scope of the report: organization, unit:<slug path>, project:<slug> or reports'),
-  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it')
+  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
+  "total": zod.int().describe('Items that match the filters and the search')
 })
 
 export type Activities = zod.input<typeof Activities>;
@@ -1224,8 +1559,8 @@ export type ActivitiesOutput = zod.output<typeof Activities>;
 export const Rank = zod.object({
   "count": zod.int().describe('Calls in the range for skills and MCP servers, turns for folders'),
   "name": zod.string().describe('Skill, MCP server or folder'),
-  "people": zod.int().describe('People who used it in the range'),
-  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment')
+  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment'),
+  "users": zod.int().describe('Members who used it in the range')
 })
 
 export type Rank = zod.input<typeof Rank>;
@@ -1252,14 +1587,14 @@ export const Overview = zod.object({
   "connectors": zod.array(zod.object({
   "count": zod.int().describe('Calls in the range for skills and MCP servers, turns for folders'),
   "name": zod.string().describe('Skill, MCP server or folder'),
-  "people": zod.int().describe('People who used it in the range'),
-  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment')
+  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment'),
+  "users": zod.int().describe('Members who used it in the range')
 })).describe('The 10 most called MCP servers in the range'),
   "distribution": zod.array(zod.object({
-  "count": zod.int().describe('Sessions or people whose value falls in the bucket'),
+  "count": zod.int().describe('Sessions or members whose value falls in the bucket'),
   "from": zod.int().describe('Smallest value in the bucket'),
   "to": zod.int().nullable().describe('Largest value in the bucket, null for the last bucket')
-})).describe('Seats and the people with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more'),
+})).describe('Seats and the members with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more'),
   "figures": zod.array(zod.object({
   "name": zod.enum(['turns', 'active_days', 'sessions', 'tokens', 'cost', 'turns_per_session', 'cache_hit_rate', 'tool_success_rate', 'interruption_rate', 'subagents', 'input', 'output', 'cache_read', 'cache_write', 'users', 'new_users', 'active_rate', 'coverage', 'active_days_per_user', 'cost_per_user']).describe('Metric, defined in the statistics rules of the service layer'),
   "previous": zod.number().nullable().describe('Value over the period of the same length right before the range, up to the same moment; null for a rate whose denominator is 0'),
@@ -1269,8 +1604,8 @@ export const Overview = zod.object({
   "folders": zod.array(zod.object({
   "count": zod.int().describe('Calls in the range for skills and MCP servers, turns for folders'),
   "name": zod.string().describe('Skill, MCP server or folder'),
-  "people": zod.int().describe('People who used it in the range'),
-  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment')
+  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment'),
+  "users": zod.int().describe('Members who used it in the range')
 })).describe('The 10 folders with the most turns in the range, turns without a folder left out'),
   "funnel": zod.object({
   "active": zod.int().describe('Bound seats with at least one turn in the range'),
@@ -1295,8 +1630,8 @@ export const Overview = zod.object({
   "skills": zod.array(zod.object({
   "count": zod.int().describe('Calls in the range for skills and MCP servers, turns for folders'),
   "name": zod.string().describe('Skill, MCP server or folder'),
-  "people": zod.int().describe('People who used it in the range'),
-  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment')
+  "previous": zod.int().describe('The same in the period of the same length right before the range, up to the same moment'),
+  "users": zod.int().describe('Members who used it in the range')
 })).describe('The 10 most called skills in the range'),
   "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
   "weeks": zod.array(zod.iso.date()).describe('Mondays of the 12 weeks ending with the last week of the range, oldest first; every series follows them')
@@ -1338,8 +1673,8 @@ export type Spending = zod.input<typeof Spending>;
 export type SpendingOutput = zod.output<typeof Spending>;
 
 export const Spendings = zod.object({
-  "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
-  "projects": zod.array(zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
   "budget": zod.number().nullable().describe('Monthly budget; null without one or unless your tandem.reports.read covers the project'),
   "cost": zod.number().describe('Estimated cost in the range in USD'),
   "over": zod.boolean().describe('Whether spent exceeds the budget'),
@@ -1355,7 +1690,9 @@ export const Spendings = zod.object({
   "tokens": zod.int().describe('Tokens in the range'),
   "turns": zod.int().describe('Turns in the range'),
   "users": zod.int().describe('Members with turns attributed to it in the range')
-})).describe('Projects by estimated cost, unattributed last'),
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
   "range": zod.object({
   "elapsed": zod.int().describe('Days of the range up to today, today included'),
   "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
@@ -1363,6 +1700,7 @@ export const Spendings = zod.object({
 }).describe('Days of the range'),
   "scope": zod.string().describe('Scope of the report: organization, unit:<slug path>, project:<slug> or reports'),
   "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
+  "total": zod.int().describe('Items that match the filters and the search'),
   "weeks": zod.array(zod.iso.date()).describe('Mondays of the 12 weeks ending with the last week of the range')
 })
 
@@ -1412,8 +1750,8 @@ export const Branch = zod.object({
   "children": zod.boolean().describe('Whether the unit has child units to drill into'),
   "cost": zod.number().describe('Estimated cost of the range in USD'),
   "cost_per_user": zod.number().nullable().describe('Estimated cost divided by users, null without users'),
+  "members": zod.int().describe('Active members'),
   "name": zod.string().nullable().describe('Display name of the unit, null for unassigned'),
-  "people": zod.int().describe('Active members'),
   "seats": zod.int().describe('Active members with a Claude account'),
   "skills": zod.array(zod.string()).describe('The 3 most called skills in the range'),
   "tokens": zod.int().describe('Tokens in the range'),
@@ -1428,21 +1766,14 @@ export type Branch = zod.input<typeof Branch>;
 export type BranchOutput = zod.output<typeof Branch>;
 
 export const Breakdown = zod.object({
-  "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
-  "range": zod.object({
-  "elapsed": zod.int().describe('Days of the range up to today, today included'),
-  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
-  "to": zod.iso.date().describe('Last day of the range, included')
-}).describe('Days of the range'),
-  "scope": zod.string().describe('Scope of the report: organization, unit:<slug path>, project:<slug> or reports'),
-  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
-  "units": zod.array(zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
   "active_rate": zod.number().nullable().describe('Seats with turns in the range divided by seats, null without seats'),
   "children": zod.boolean().describe('Whether the unit has child units to drill into'),
   "cost": zod.number().describe('Estimated cost of the range in USD'),
   "cost_per_user": zod.number().nullable().describe('Estimated cost divided by users, null without users'),
+  "members": zod.int().describe('Active members'),
   "name": zod.string().nullable().describe('Display name of the unit, null for unassigned'),
-  "people": zod.int().describe('Active members'),
   "seats": zod.int().describe('Active members with a Claude account'),
   "skills": zod.array(zod.string()).describe('The 3 most called skills in the range'),
   "tokens": zod.int().describe('Tokens in the range'),
@@ -1451,22 +1782,84 @@ export const Breakdown = zod.object({
   "type": zod.enum(['unit', 'direct', 'unassigned']).describe('unit: a unit with its descendants; direct: the members of the chosen unit itself; unassigned: members without a unit'),
   "unit": zod.string().nullable().describe('Slug path of the unit, null for unassigned'),
   "users": zod.int().describe('Members with at least one turn in the range')
-})).describe('Organization scope: top-level units, then unassigned; unit scope: child units, then the direct members; project and reports scopes: the members\' top-level units, then unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
+  "range": zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+}).describe('Days of the range'),
+  "scope": zod.string().describe('Scope of the report: organization, unit:<slug path>, project:<slug> or reports'),
+  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
+  "total": zod.int().describe('Items that match the filters and the search')
 })
 
 export type Breakdown = zod.input<typeof Breakdown>;
 export type BreakdownOutput = zod.output<typeof Breakdown>;
 
+export const Consumption = zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+})
+
+export type Consumption = zod.input<typeof Consumption>;
+export type ConsumptionOutput = zod.output<typeof Consumption>;
+
 export const OrganizationSummary = zod.object({
   "active": zod.boolean().describe('Whether the organization is enabled'),
   "external_id": zod.string().nullable().describe('ID of the organization in the external application, null when not set'),
   "id": zod.uuid().describe('Organization ID'),
-  "members": zod.int().describe('Active members'),
-  "name": zod.string().describe('Name')
+  "members": zod.int().describe('Active members now'),
+  "name": zod.string().describe('Name'),
+  "previous": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption in the period of the same length right before the range, up to the same moment'),
+  "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Start of the latest turn of the organization, null when it has none'),
+  "usage": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption in the range')
 })
 
 export type OrganizationSummary = zod.input<typeof OrganizationSummary>;
 export type OrganizationSummaryOutput = zod.output<typeof OrganizationSummary>;
+
+export const PageOrganizationSummary = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "active": zod.boolean().describe('Whether the organization is enabled'),
+  "external_id": zod.string().nullable().describe('ID of the organization in the external application, null when not set'),
+  "id": zod.uuid().describe('Organization ID'),
+  "members": zod.int().describe('Active members now'),
+  "name": zod.string().describe('Name'),
+  "previous": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption in the period of the same length right before the range, up to the same moment'),
+  "seen_at": zod.iso.datetime({"offset":true}).nullable().describe('Start of the latest turn of the organization, null when it has none'),
+  "usage": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption in the range')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageOrganizationSummary = zod.input<typeof PageOrganizationSummary>;
+export type PageOrganizationSummaryOutput = zod.output<typeof PageOrganizationSummary>;
 
 export const organizationInputAdminMax = 320;
 
@@ -1508,6 +1901,99 @@ export const Candidate = zod.object({
 export type Candidate = zod.input<typeof Candidate>;
 export type CandidateOutput = zod.output<typeof Candidate>;
 
+export const PageCandidate = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "admin": zod.boolean().describe('Whether the member holds the admin role on the organization, directly or through a group'),
+  "email": zod.string().describe('Email of the active member'),
+  "name": zod.string().describe('Name'),
+  "unit": zod.string().nullable().describe('Slug path of the unit, null when unassigned')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageCandidate = zod.input<typeof PageCandidate>;
+export type PageCandidateOutput = zod.output<typeof PageCandidate>;
+
+export const Daily = zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "date": zod.iso.date().describe('Day in the time zone of the overview'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+})
+
+export type Daily = zod.input<typeof Daily>;
+export type DailyOutput = zod.output<typeof Daily>;
+
+export const Tally = zod.object({
+  "active": zod.int().describe('Active ones: enabled organizations, or active members of enabled organizations'),
+  "total": zod.int().describe('All of them')
+})
+
+export type Tally = zod.input<typeof Tally>;
+export type TallyOutput = zod.output<typeof Tally>;
+
+export const Mix = zod.object({
+  "cost": zod.number().describe('Estimated cost of the model in USD; usage without a price counts 0'),
+  "model": zod.string().describe('Model ID'),
+  "tokens": zod.int().describe('Tokens of the model'),
+  "turns": zod.int().describe('Turns that used the model'),
+  "unpriced": zod.boolean().describe('Whether some usage of the model in the range has no price')
+})
+
+export type Mix = zod.input<typeof Mix>;
+export type MixOutput = zod.output<typeof Mix>;
+
+export const Platform = zod.object({
+  "days": zod.array(zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "date": zod.iso.date().describe('Day in the time zone of the overview'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+})).describe('Consumption of each day of the range, oldest first'),
+  "holders": zod.int().describe('Active members of enabled organizations with an unrevoked plugin token now'),
+  "members": zod.object({
+  "active": zod.int().describe('Active ones: enabled organizations, or active members of enabled organizations'),
+  "total": zod.int().describe('All of them')
+}).describe('Member records now across organizations; a person in two organizations counts twice'),
+  "models": zod.array(zod.object({
+  "cost": zod.number().describe('Estimated cost of the model in USD; usage without a price counts 0'),
+  "model": zod.string().describe('Model ID'),
+  "tokens": zod.int().describe('Tokens of the model'),
+  "turns": zod.int().describe('Turns that used the model'),
+  "unpriced": zod.boolean().describe('Whether some usage of the model in the range has no price')
+})).describe('Models used in the range, by tokens'),
+  "organizations": zod.object({
+  "active": zod.int().describe('Active ones: enabled organizations, or active members of enabled organizations'),
+  "total": zod.int().describe('All of them')
+}).describe('Organizations now'),
+  "previous": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption in the period of the same length right before the range, up to the same moment'),
+  "range": zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+}).describe('Days of the range'),
+  "timezone": zod.string().describe('Time zone of the days: the default report_timezone of the registry'),
+  "unpriced": zod.int().describe('Models with usage in the range that has no price; set prices under /api/system/prices'),
+  "usage": zod.object({
+  "cost": zod.number().describe('Estimated cost in USD; usage without a price counts 0'),
+  "tokens": zod.int().describe('Tokens: input, output, cache read and cache write'),
+  "turns": zod.int().describe('Turns'),
+  "users": zod.int().describe('Members with at least 1 turn; a member of two organizations counts twice')
+}).describe('Consumption of every organization in the range')
+})
+
+export type Platform = zod.input<typeof Platform>;
+export type PlatformOutput = zod.output<typeof Platform>;
+
 export const priceCacheReadMin = 0;
 export const priceCacheReadMax = 999999;
 
@@ -1537,6 +2023,40 @@ export const Price = zod.object({
 export type Price = zod.input<typeof Price>;
 export type PriceOutput = zod.output<typeof Price>;
 
+export const pagePriceItemsItemCacheReadMin = 0;
+export const pagePriceItemsItemCacheReadMax = 999999;
+
+export const pagePriceItemsItemCacheWrite1hMin = 0;
+export const pagePriceItemsItemCacheWrite1hMax = 999999;
+
+export const pagePriceItemsItemCacheWrite5mMin = 0;
+export const pagePriceItemsItemCacheWrite5mMax = 999999;
+
+export const pagePriceItemsItemInputMin = 0;
+export const pagePriceItemsItemInputMax = 999999;
+
+export const pagePriceItemsItemOutputMin = 0;
+export const pagePriceItemsItemOutputMax = 999999;
+
+
+export const PagePrice = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "cache_read": zod.number().min(pagePriceItemsItemCacheReadMin).max(pagePriceItemsItemCacheReadMax).describe('USD per million tokens read from the cache'),
+  "cache_write_1h": zod.number().min(pagePriceItemsItemCacheWrite1hMin).max(pagePriceItemsItemCacheWrite1hMax).describe('USD per million tokens written to the 1-hour cache'),
+  "cache_write_5m": zod.number().min(pagePriceItemsItemCacheWrite5mMin).max(pagePriceItemsItemCacheWrite5mMax).describe('USD per million tokens written to the 5-minute cache'),
+  "effective": zod.iso.date().describe('First day the price applies, in UTC'),
+  "input": zod.number().min(pagePriceItemsItemInputMin).max(pagePriceItemsItemInputMax).describe('USD per million input tokens'),
+  "model": zod.string().describe('Model ID'),
+  "output": zod.number().min(pagePriceItemsItemOutputMin).max(pagePriceItemsItemOutputMax).describe('USD per million output tokens')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PagePrice = zod.input<typeof PagePrice>;
+export type PagePriceOutput = zod.output<typeof PagePrice>;
+
 export const Period = zod.object({
   "from": zod.iso.date().describe('First day, in UTC'),
   "to": zod.iso.date().describe('Last day, in UTC, included')
@@ -1560,6 +2080,20 @@ export const Unpriced = zod.object({
 
 export type Unpriced = zod.input<typeof Unpriced>;
 export type UnpricedOutput = zod.output<typeof Unpriced>;
+
+export const PageUnpriced = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "model": zod.string().describe('Model ID'),
+  "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest such turn'),
+  "turns": zod.int().describe('Turns that used the model and have no estimated cost')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageUnpriced = zod.input<typeof PageUnpriced>;
+export type PageUnpricedOutput = zod.output<typeof PageUnpriced>;
 
 export const ratesCacheReadMin = 0;
 export const ratesCacheReadMax = 999999;
@@ -1587,13 +2121,80 @@ export const Rates = zod.object({
 
 export type Rates = zod.input<typeof Rates>;
 export type RatesOutput = zod.output<typeof Rates>;
+export const listConversationsParamsDaysDefault = 7;
+export const listConversationsParamsLimitDefault = 50;
+export const listConversationsParamsLimitMin = 1;
+export const listConversationsParamsLimitMax = 200;
+
+export const listConversationsParamsCursorMax = 512;
+
+export const listConversationsParamsFormatDefault = `json`;
+export const listConversationsParamsSortDefault = `-started`;
+export const listConversationsParamsQMax = 200;
+
+
 export const ListConversationsParams = zod.object({
-  "email": zod.email().describe('Email of the member'),
-  "period": zod.enum(['day', 'week', 'month', 'quarter']).describe('The last day, week, 30 days or 90 days')
+  "email": zod.email().describe('Email of the member; Langfuse is read one member at a time'),
+  "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listConversationsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days; Langfuse is read for at most 90 days'),
+  "limit": zod.int().min(listConversationsParamsLimitMin).max(listConversationsParamsLimitMax).default(listConversationsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listConversationsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listConversationsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['started', '-started', 'turns', '-turns', 'tokens', '-tokens']).default(listConversationsParamsSortDefault).describe('Field to sort by, - in front for descending; the session breaks ties'),
+  "q": zod.string().max(listConversationsParamsQMax).optional().describe('Case-insensitive search in folder, session; Langfuse cannot search the content, so q does not either'),
+  "folder": zod.array(zod.string()).optional().describe('Folders')
 })
 
 export type ListConversationsParams = zod.input<typeof ListConversationsParams>;
 export type ListConversationsParamsOutput = zod.output<typeof ListConversationsParams>;
+
+export const listConversationMembersParamsLimitDefault = 50;
+export const listConversationMembersParamsLimitMin = 1;
+export const listConversationMembersParamsLimitMax = 200;
+
+export const listConversationMembersParamsCursorMax = 512;
+
+export const listConversationMembersParamsFormatDefault = `json`;
+export const listConversationMembersParamsSortDefault = `name`;
+export const listConversationMembersParamsQMax = 200;
+
+
+export const ListConversationMembersParams = zod.object({
+  "limit": zod.int().min(listConversationMembersParamsLimitMin).max(listConversationMembersParamsLimitMax).default(listConversationMembersParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listConversationMembersParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listConversationMembersParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email']).default(listConversationMembersParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(listConversationMembersParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only members of these units and the units below them')
+})
+
+export type ListConversationMembersParams = zod.input<typeof ListConversationMembersParams>;
+export type ListConversationMembersParamsOutput = zod.output<typeof ListConversationMembersParams>;
+
+export const listAdminDeletionsParamsLimitDefault = 50;
+export const listAdminDeletionsParamsLimitMin = 1;
+export const listAdminDeletionsParamsLimitMax = 200;
+
+export const listAdminDeletionsParamsCursorMax = 512;
+
+export const listAdminDeletionsParamsFormatDefault = `json`;
+export const listAdminDeletionsParamsSortDefault = `-requested_at`;
+export const listAdminDeletionsParamsQMax = 200;
+
+
+export const ListAdminDeletionsParams = zod.object({
+  "limit": zod.int().min(listAdminDeletionsParamsLimitMin).max(listAdminDeletionsParamsLimitMax).default(listAdminDeletionsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listAdminDeletionsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listAdminDeletionsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['requested_at', '-requested_at', 'handled_at', '-handled_at', 'name', '-name']).default(listAdminDeletionsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listAdminDeletionsParamsQMax).optional().describe('Case-insensitive search in name, email, note'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only requests of members of these units and the units below them'),
+  "status": zod.array(zod.enum(['pending', 'done', 'rejected'])).optional().describe('pending, done, rejected'),
+  "handled_at_from": zod.iso.datetime({"offset":true}).optional().describe('Only requests handled at or after this time (ISO 8601)'),
+  "handled_at_to": zod.iso.datetime({"offset":true}).optional().describe('Only requests handled before this time (ISO 8601)')
+})
+
+export type ListAdminDeletionsParams = zod.input<typeof ListAdminDeletionsParams>;
+export type ListAdminDeletionsParamsOutput = zod.output<typeof ListAdminDeletionsParams>;
 
 export const resolveAdminDeletionBodyNoteMax = 500;
 
@@ -1606,6 +2207,65 @@ export const ResolveAdminDeletionBody = zod.object({
 export type ResolveAdminDeletionBody = zod.input<typeof ResolveAdminDeletionBody>;
 export type ResolveAdminDeletionBodyOutput = zod.output<typeof ResolveAdminDeletionBody>;
 
+export const listAdminSilencesParamsLimitDefault = 50;
+export const listAdminSilencesParamsLimitMin = 1;
+export const listAdminSilencesParamsLimitMax = 200;
+
+export const listAdminSilencesParamsCursorMax = 512;
+
+export const listAdminSilencesParamsFormatDefault = `json`;
+export const listAdminSilencesParamsSortDefault = `seen_at`;
+export const listAdminSilencesParamsQMax = 200;
+
+
+export const ListAdminSilencesParams = zod.object({
+  "limit": zod.int().min(listAdminSilencesParamsLimitMin).max(listAdminSilencesParamsLimitMax).default(listAdminSilencesParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listAdminSilencesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listAdminSilencesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'seen_at', '-seen_at', 'detected_at', '-detected_at']).default(listAdminSilencesParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(listAdminSilencesParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only members of these units and the units below them')
+})
+
+export type ListAdminSilencesParams = zod.input<typeof ListAdminSilencesParams>;
+export type ListAdminSilencesParamsOutput = zod.output<typeof ListAdminSilencesParams>;
+
+export const listAdminTokensParamsLimitDefault = 50;
+export const listAdminTokensParamsLimitMin = 1;
+export const listAdminTokensParamsLimitMax = 200;
+
+export const listAdminTokensParamsCursorMax = 512;
+
+export const listAdminTokensParamsFormatDefault = `json`;
+export const listAdminTokensParamsSortDefault = `name`;
+export const listAdminTokensParamsQMax = 200;
+
+
+export const ListAdminTokensParams = zod.object({
+  "limit": zod.int().min(listAdminTokensParamsLimitMin).max(listAdminTokensParamsLimitMax).default(listAdminTokensParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listAdminTokensParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listAdminTokensParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email', 'unit', '-unit', 'created_at', '-created_at', 'seen_at', '-seen_at', 'plugin_version', '-plugin_version', 'client_version', '-client_version']).default(listAdminTokensParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listAdminTokensParamsQMax).optional().describe('Case-insensitive search in name, email, hint, ip'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only tokens of members of these units and the units below them'),
+  "state": zod.array(zod.enum(['active', 'revoked'])).optional().describe('active, revoked'),
+  "plugin_version": zod.array(zod.string()).optional().describe('Plugin versions'),
+  "client_version": zod.array(zod.string()).optional().describe('Claude Code versions'),
+  "seen_at_from": zod.iso.datetime({"offset":true}).optional().describe('Only tokens that last reported at or after this time (ISO 8601)'),
+  "seen_at_to": zod.iso.datetime({"offset":true}).optional().describe('Only tokens that last reported before this time (ISO 8601)')
+})
+
+export type ListAdminTokensParams = zod.input<typeof ListAdminTokensParams>;
+export type ListAdminTokensParamsOutput = zod.output<typeof ListAdminTokensParams>;
+
+export const getTokenReportingParamsDaysDefault = 30;
+export const GetTokenReportingParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(getTokenReportingParamsDaysDefault).describe('The last 7, 30 or 90 days, today included, in the default report_timezone of the registry')
+})
+
+export type GetTokenReportingParams = zod.input<typeof GetTokenReportingParams>;
+export type GetTokenReportingParamsOutput = zod.output<typeof GetTokenReportingParams>;
+
 export const loginAdminBodyPasswordMin = 1;
 export const loginAdminBodyPasswordMax = 1024;
 
@@ -1617,33 +2277,64 @@ export const LoginAdminBody = zod.object({
 export type LoginAdminBody = zod.input<typeof LoginAdminBody>;
 export type LoginAdminBodyOutput = zod.output<typeof LoginAdminBody>;
 
-export const listAuditsParamsActorMax = 300;
+export const listAuditsParamsLimitDefault = 50;
+export const listAuditsParamsLimitMin = 1;
+export const listAuditsParamsLimitMax = 200;
 
-export const listAuditsParamsActionRegExp = new RegExp('^[a-z]+(\\.[a-z]+){0,2}$');
-export const listAuditsParamsTargetMax = 300;
+export const listAuditsParamsCursorMax = 512;
+
+export const listAuditsParamsFormatDefault = `json`;
+export const listAuditsParamsSortDefault = `-at`;
+export const listAuditsParamsQMax = 200;
 
 export const listAuditsParamsDaysDefault = 7;
-export const listAuditsParamsPageDefault = 1;
-export const listAuditsParamsPageMin = 1;
-
-
 export const ListAuditsParams = zod.object({
-  "actor": zod.string().max(listAuditsParamsActorMax).optional().describe('Email of a user, key:<id> for an API key, admin for the administrator, or system'),
-  "action": zod.string().regex(listAuditsParamsActionRegExp).optional().describe('Action such as iam.bindings.create, or a prefix such as iam.bindings'),
-  "target": zod.string().max(listAuditsParamsTargetMax).optional().describe('ID of the object, such as an email'),
-  "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listAuditsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days'),
-  "page": zod.int().min(listAuditsParamsPageMin).default(listAuditsParamsPageDefault).describe('Page of 50 entries, latest first, starting at 1')
+  "limit": zod.int().min(listAuditsParamsLimitMin).max(listAuditsParamsLimitMax).default(listAuditsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listAuditsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listAuditsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['at', '-at', 'actor', '-actor', 'action', '-action']).default(listAuditsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id'),
+  "actor": zod.array(zod.string()).optional().describe('Emails of users, key:<id> for API keys, admin for the administrator, or system'),
+  "action": zod.array(zod.string()).optional().describe('Actions such as iam.bindings.create, or prefixes such as iam.bindings'),
+  "target_type": zod.array(zod.string()).optional().describe('Types of the object, such as member or unit'),
+  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as an email'),
+  "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listAuditsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days')
 })
 
 export type ListAuditsParams = zod.input<typeof ListAuditsParams>;
 export type ListAuditsParamsOutput = zod.output<typeof ListAuditsParams>;
 
-export const listBindingsParamsRoleRegExp = new RegExp('^[a-z0-9-]{1,64}$');
+export const getAuditSummaryParamsDaysDefault = 30;
+export const GetAuditSummaryParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(getAuditSummaryParamsDaysDefault).describe('The last 7, 30 or 90 days, today included, in the default report_timezone of the registry')
+})
+
+export type GetAuditSummaryParams = zod.input<typeof GetAuditSummaryParams>;
+export type GetAuditSummaryParamsOutput = zod.output<typeof GetAuditSummaryParams>;
+
+export const listBindingsParamsLimitDefault = 50;
+export const listBindingsParamsLimitMin = 1;
+export const listBindingsParamsLimitMax = 200;
+
+export const listBindingsParamsCursorMax = 512;
+
+export const listBindingsParamsFormatDefault = `json`;
+export const listBindingsParamsQMax = 200;
+
 
 export const ListBindingsParams = zod.object({
   "node": zod.string().optional().describe('organization, unit:<slug path> or project:<slug>: only bindings on it, above it and below it, each marked with its relation'),
-  "principal": zod.string().optional().describe('Only bindings of user:<email> or group:<slug>'),
-  "role": zod.string().regex(listBindingsParamsRoleRegExp).optional().describe('Only bindings of this role')
+  "limit": zod.int().min(listBindingsParamsLimitMin).max(listBindingsParamsLimitMax).default(listBindingsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listBindingsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listBindingsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['principal', '-principal', 'name', '-name', 'role', '-role', 'scope', '-scope']).optional().describe('Field to sort by, - in front for descending; in creation order when omitted'),
+  "q": zod.string().max(listBindingsParamsQMax).optional().describe('Case-insensitive search in principal, name, scope'),
+  "principal": zod.array(zod.string()).optional().describe('user:<email> or group:<slug>'),
+  "role": zod.array(zod.string()).optional().describe('Role slugs'),
+  "scope": zod.array(zod.string()).optional().describe('Scopes such as unit:rd'),
+  "scope_type": zod.array(zod.enum(['organization', 'unit', 'project', 'self', 'reports'])).optional().describe('Type of the scope'),
+  "principal_type": zod.array(zod.enum(['user', 'group'])).optional().describe('user, group'),
+  "relation": zod.array(zod.enum(['own', 'inherited', 'descendant'])).optional().describe('With node only: own, inherited, descendant')
 })
 
 export type ListBindingsParams = zod.input<typeof ListBindingsParams>;
@@ -1663,6 +2354,29 @@ export const CreateBindingBody = zod.object({
 
 export type CreateBindingBody = zod.input<typeof CreateBindingBody>;
 export type CreateBindingBodyOutput = zod.output<typeof CreateBindingBody>;
+
+export const listGroupsParamsLimitDefault = 50;
+export const listGroupsParamsLimitMin = 1;
+export const listGroupsParamsLimitMax = 200;
+
+export const listGroupsParamsCursorMax = 512;
+
+export const listGroupsParamsFormatDefault = `json`;
+export const listGroupsParamsSortDefault = `name`;
+export const listGroupsParamsQMax = 200;
+
+
+export const ListGroupsParams = zod.object({
+  "limit": zod.int().min(listGroupsParamsLimitMin).max(listGroupsParamsLimitMax).default(listGroupsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listGroupsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listGroupsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'slug', '-slug', 'members', '-members', 'bindings', '-bindings']).default(listGroupsParamsSortDefault).describe('Field to sort by, - in front for descending; the slug breaks ties'),
+  "q": zod.string().max(listGroupsParamsQMax).optional().describe('Case-insensitive search in name, slug'),
+  "source": zod.array(zod.enum(['manual', 'synced'])).optional().describe('manual, synced')
+})
+
+export type ListGroupsParams = zod.input<typeof ListGroupsParams>;
+export type ListGroupsParamsOutput = zod.output<typeof ListGroupsParams>;
 
 export const createGroupBodyNameMin = 1;
 export const createGroupBodyNameMax = 200;
@@ -1688,6 +2402,53 @@ export const RenameGroupBody = zod.object({
 export type RenameGroupBody = zod.input<typeof RenameGroupBody>;
 export type RenameGroupBodyOutput = zod.output<typeof RenameGroupBody>;
 
+export const listGroupMembersParamsLimitDefault = 50;
+export const listGroupMembersParamsLimitMin = 1;
+export const listGroupMembersParamsLimitMax = 200;
+
+export const listGroupMembersParamsCursorMax = 512;
+
+export const listGroupMembersParamsFormatDefault = `json`;
+export const listGroupMembersParamsSortDefault = `name`;
+export const listGroupMembersParamsQMax = 200;
+
+
+export const ListGroupMembersParams = zod.object({
+  "limit": zod.int().min(listGroupMembersParamsLimitMin).max(listGroupMembersParamsLimitMax).default(listGroupMembersParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listGroupMembersParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listGroupMembersParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email']).default(listGroupMembersParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(listGroupMembersParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "source": zod.array(zod.enum(['manual', 'synced'])).optional().describe('manual, synced')
+})
+
+export type ListGroupMembersParams = zod.input<typeof ListGroupMembersParams>;
+export type ListGroupMembersParamsOutput = zod.output<typeof ListGroupMembersParams>;
+
+export const listIamKeysParamsLimitDefault = 50;
+export const listIamKeysParamsLimitMin = 1;
+export const listIamKeysParamsLimitMax = 200;
+
+export const listIamKeysParamsCursorMax = 512;
+
+export const listIamKeysParamsFormatDefault = `json`;
+export const listIamKeysParamsSortDefault = `-created_at`;
+export const listIamKeysParamsQMax = 200;
+
+
+export const ListIamKeysParams = zod.object({
+  "limit": zod.int().min(listIamKeysParamsLimitMin).max(listIamKeysParamsLimitMax).default(listIamKeysParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listIamKeysParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listIamKeysParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listIamKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listIamKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
+  "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
+})
+
+export type ListIamKeysParams = zod.input<typeof ListIamKeysParams>;
+export type ListIamKeysParamsOutput = zod.output<typeof ListIamKeysParams>;
+
 export const createIamKeyBodyExpiresInDaysMin = 1;
 export const createIamKeyBodyExpiresInDaysMax = 365;
 
@@ -1706,13 +2467,28 @@ export const CreateIamKeyBody = zod.object({
 export type CreateIamKeyBody = zod.input<typeof CreateIamKeyBody>;
 export type CreateIamKeyBodyOutput = zod.output<typeof CreateIamKeyBody>;
 
-export const listMembersParamsUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
+export const listMembersParamsLimitDefault = 50;
+export const listMembersParamsLimitMin = 1;
+export const listMembersParamsLimitMax = 200;
+
+export const listMembersParamsCursorMax = 512;
+
+export const listMembersParamsFormatDefault = `json`;
+export const listMembersParamsSortDefault = `name`;
+export const listMembersParamsQMax = 200;
+
 
 export const ListMembersParams = zod.object({
-  "unit": zod.string().regex(listMembersParamsUnitRegExp).optional().describe('Only members of this unit and its descendants'),
+  "limit": zod.int().min(listMembersParamsLimitMin).max(listMembersParamsLimitMax).default(listMembersParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listMembersParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listMembersParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email', 'unit', '-unit', 'status', '-status', 'account', '-account', 'source', '-source']).default(listMembersParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(listMembersParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only members of these units and the units below them'),
   "unassigned": zod.boolean().optional().describe('Only unassigned members'),
-  "status": zod.enum(['active', 'inactive']).optional().describe('Only members with this status'),
-  "source": zod.enum(['manual', 'external', 'synced']).optional().describe('Only members from this source')
+  "status": zod.array(zod.enum(['active', 'inactive'])).optional().describe('active, inactive'),
+  "source": zod.array(zod.enum(['manual', 'external', 'synced'])).optional().describe('manual, external, synced'),
+  "account": zod.array(zod.enum(['none', 'team', 'api'])).optional().describe('none, team, api')
 })
 
 export type ListMembersParams = zod.input<typeof ListMembersParams>;
@@ -1760,21 +2536,49 @@ export const SaveMemberBody = zod.object({
 export type SaveMemberBody = zod.input<typeof SaveMemberBody>;
 export type SaveMemberBodyOutput = zod.output<typeof SaveMemberBody>;
 
-export const listPrincipalsParamsQueryMax = 200;
+export const listPrincipalsParamsLimitDefault = 50;
+export const listPrincipalsParamsLimitMin = 1;
+export const listPrincipalsParamsLimitMax = 200;
+
+export const listPrincipalsParamsCursorMax = 512;
+
+export const listPrincipalsParamsFormatDefault = `json`;
+export const listPrincipalsParamsSortDefault = `name`;
+export const listPrincipalsParamsQMax = 200;
 
 
 export const ListPrincipalsParams = zod.object({
-  "query": zod.string().max(listPrincipalsParamsQueryMax).optional().describe('Part of a name, email or group slug')
+  "limit": zod.int().min(listPrincipalsParamsLimitMin).max(listPrincipalsParamsLimitMax).default(listPrincipalsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listPrincipalsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listPrincipalsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'principal', '-principal']).default(listPrincipalsParamsSortDefault).describe('Field to sort by, - in front for descending; the principal breaks ties'),
+  "q": zod.string().max(listPrincipalsParamsQMax).optional().describe('Case-insensitive search in name, principal'),
+  "type": zod.array(zod.enum(['user', 'group'])).optional().describe('user, group')
 })
 
 export type ListPrincipalsParams = zod.input<typeof ListPrincipalsParams>;
 export type ListPrincipalsParamsOutput = zod.output<typeof ListPrincipalsParams>;
 
-export const listProjectsParamsUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
+export const listProjectsParamsLimitDefault = 50;
+export const listProjectsParamsLimitMin = 1;
+export const listProjectsParamsLimitMax = 200;
+
+export const listProjectsParamsCursorMax = 512;
+
+export const listProjectsParamsFormatDefault = `json`;
+export const listProjectsParamsSortDefault = `name`;
+export const listProjectsParamsQMax = 200;
+
 
 export const ListProjectsParams = zod.object({
-  "unit": zod.string().regex(listProjectsParamsUnitRegExp).optional().describe('Only projects owned by this unit'),
-  "status": zod.enum(['active', 'archived']).optional().describe('Only projects with this status')
+  "limit": zod.int().min(listProjectsParamsLimitMin).max(listProjectsParamsLimitMax).default(listProjectsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listProjectsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listProjectsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'slug', '-slug', 'kind', '-kind', 'unit', '-unit', 'budget', '-budget', 'spent', '-spent']).default(listProjectsParamsSortDefault).describe('Field to sort by, - in front for descending; the slug breaks ties'),
+  "q": zod.string().max(listProjectsParamsQMax).optional().describe('Case-insensitive search in name, slug, kind'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only projects owned by these units'),
+  "status": zod.array(zod.enum(['active', 'archived'])).optional().describe('active, archived'),
+  "kind": zod.array(zod.string()).optional().describe('Kinds such as 客户')
 })
 
 export type ListProjectsParams = zod.input<typeof ListProjectsParams>;
@@ -1838,6 +2642,28 @@ export const SaveProjectRulesBody = zod.object({
 
 export type SaveProjectRulesBody = zod.input<typeof SaveProjectRulesBody>;
 export type SaveProjectRulesBodyOutput = zod.output<typeof SaveProjectRulesBody>;
+
+export const listRolesParamsLimitDefault = 50;
+export const listRolesParamsLimitMin = 1;
+export const listRolesParamsLimitMax = 200;
+
+export const listRolesParamsCursorMax = 512;
+
+export const listRolesParamsFormatDefault = `json`;
+export const listRolesParamsQMax = 200;
+
+
+export const ListRolesParams = zod.object({
+  "limit": zod.int().min(listRolesParamsLimitMin).max(listRolesParamsLimitMax).default(listRolesParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listRolesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listRolesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['slug', '-slug', 'permissions', '-permissions', 'bindings', '-bindings']).optional().describe('Field to sort by, - in front for descending; predefined roles in their fixed order and then custom ones by slug when omitted'),
+  "q": zod.string().max(listRolesParamsQMax).optional().describe('Case-insensitive search in slug, name, description'),
+  "predefined": zod.array(zod.enum(['true', 'false'])).optional().describe('true for predefined roles, false for custom ones')
+})
+
+export type ListRolesParams = zod.input<typeof ListRolesParams>;
+export type ListRolesParamsOutput = zod.output<typeof ListRolesParams>;
 
 export const createRoleBodyBaseRegExp = new RegExp('^[a-z0-9-]{1,64}$');
 export const createRoleBodyDescriptionMax = 1000;
@@ -1940,6 +2766,30 @@ export const UpdateUnitBody = zod.object({
 export type UpdateUnitBody = zod.input<typeof UpdateUnitBody>;
 export type UpdateUnitBodyOutput = zod.output<typeof UpdateUnitBody>;
 
+export const listMyKeysParamsLimitDefault = 50;
+export const listMyKeysParamsLimitMin = 1;
+export const listMyKeysParamsLimitMax = 200;
+
+export const listMyKeysParamsCursorMax = 512;
+
+export const listMyKeysParamsFormatDefault = `json`;
+export const listMyKeysParamsSortDefault = `-created_at`;
+export const listMyKeysParamsQMax = 200;
+
+
+export const ListMyKeysParams = zod.object({
+  "limit": zod.int().min(listMyKeysParamsLimitMin).max(listMyKeysParamsLimitMax).default(listMyKeysParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listMyKeysParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listMyKeysParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listMyKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listMyKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
+  "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
+})
+
+export type ListMyKeysParams = zod.input<typeof ListMyKeysParams>;
+export type ListMyKeysParamsOutput = zod.output<typeof ListMyKeysParams>;
+
 export const createMyKeyBodyExpiresInDaysMin = 1;
 export const createMyKeyBodyExpiresInDaysMax = 365;
 
@@ -1977,40 +2827,128 @@ export const GetMyReportParams = zod.object({
 export type GetMyReportParams = zod.input<typeof GetMyReportParams>;
 export type GetMyReportParamsOutput = zod.output<typeof GetMyReportParams>;
 
+export const listSentSharesParamsLimitDefault = 50;
+export const listSentSharesParamsLimitMin = 1;
+export const listSentSharesParamsLimitMax = 200;
+
+export const listSentSharesParamsCursorMax = 512;
+
+export const listSentSharesParamsFormatDefault = `json`;
+export const listSentSharesParamsSortDefault = `-created_at`;
+export const listSentSharesParamsQMax = 200;
+
+
+export const ListSentSharesParams = zod.object({
+  "limit": zod.int().min(listSentSharesParamsLimitMin).max(listSentSharesParamsLimitMax).default(listSentSharesParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSentSharesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSentSharesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['week_start', '-week_start', 'created_at', '-created_at', 'name', '-name']).default(listSentSharesParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listSentSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name, manager_email'),
+  "state": zod.array(zod.enum(['read', 'unread'])).optional().describe('read, unread')
+})
+
+export type ListSentSharesParams = zod.input<typeof ListSentSharesParams>;
+export type ListSentSharesParamsOutput = zod.output<typeof ListSentSharesParams>;
+
 export const listMySessionsParamsRangeDefault = `week`;
-export const listMySessionsParamsPageDefault = 1;
-export const listMySessionsParamsPageMin = 1;
+export const listMySessionsParamsLimitDefault = 50;
+export const listMySessionsParamsLimitMin = 1;
+export const listMySessionsParamsLimitMax = 200;
+
+export const listMySessionsParamsCursorMax = 512;
+
+export const listMySessionsParamsFormatDefault = `json`;
+export const listMySessionsParamsSortDefault = `-started_at`;
+export const listMySessionsParamsQMax = 200;
 
 
 export const ListMySessionsParams = zod.object({
   "range": zod.enum(['week', 'previous', 'recent']).default(listMySessionsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
-  "page": zod.int().min(listMySessionsParamsPageMin).default(listMySessionsParamsPageDefault).describe('Page of 50 session days, starting at 1')
+  "limit": zod.int().min(listMySessionsParamsLimitMin).max(listMySessionsParamsLimitMax).default(listMySessionsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listMySessionsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listMySessionsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['started_at', '-started_at', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost']).default(listMySessionsParamsSortDefault).describe('Field to sort by, - in front for descending; the session breaks ties'),
+  "q": zod.string().max(listMySessionsParamsQMax).optional().describe('Case-insensitive search in folder, session'),
+  "folder": zod.array(zod.string()).optional().describe('Folders')
 })
 
 export type ListMySessionsParams = zod.input<typeof ListMySessionsParams>;
 export type ListMySessionsParamsOutput = zod.output<typeof ListMySessionsParams>;
 
-export const exportOrgReportParamsScopeMax = 800;
+export const listReceivedSharesParamsLimitDefault = 50;
+export const listReceivedSharesParamsLimitMin = 1;
+export const listReceivedSharesParamsLimitMax = 200;
 
-export const exportOrgReportParamsProjectRegExp = new RegExp('^([a-z0-9-]{1,64})$');
-export const exportOrgReportParamsRangeDefault = `week`;
-export const ExportOrgReportParams = zod.object({
-  "scope": zod.string().max(exportOrgReportParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
-  "project": zod.string().regex(exportOrgReportParamsProjectRegExp).optional().describe('Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope'),
-  "range": zod.enum(['week', 'previous', 'recent']).default(exportOrgReportParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
-  "view": zod.enum(['members', 'units', 'projects', 'lists']).describe('Table to export: members, units and projects use range, lists uses kind'),
-  "kind": zod.enum(['heavy', 'low', 'idle']).optional().describe('List to export when view is lists')
+export const listReceivedSharesParamsCursorMax = 512;
+
+export const listReceivedSharesParamsFormatDefault = `json`;
+export const listReceivedSharesParamsSortDefault = `-created_at`;
+export const listReceivedSharesParamsQMax = 200;
+
+
+export const ListReceivedSharesParams = zod.object({
+  "limit": zod.int().min(listReceivedSharesParamsLimitMin).max(listReceivedSharesParamsLimitMax).default(listReceivedSharesParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listReceivedSharesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listReceivedSharesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['week_start', '-week_start', 'created_at', '-created_at', 'name', '-name']).default(listReceivedSharesParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listReceivedSharesParamsQMax).optional().describe('Case-insensitive search in name, email, manager_name, manager_email'),
+  "state": zod.array(zod.enum(['read', 'unread'])).optional().describe('read, unread')
 })
 
-export type ExportOrgReportParams = zod.input<typeof ExportOrgReportParams>;
-export type ExportOrgReportParamsOutput = zod.output<typeof ExportOrgReportParams>;
+export type ListReceivedSharesParams = zod.input<typeof ListReceivedSharesParams>;
+export type ListReceivedSharesParamsOutput = zod.output<typeof ListReceivedSharesParams>;
+
+export const listMyTokensParamsLimitDefault = 50;
+export const listMyTokensParamsLimitMin = 1;
+export const listMyTokensParamsLimitMax = 200;
+
+export const listMyTokensParamsCursorMax = 512;
+
+export const listMyTokensParamsFormatDefault = `json`;
+export const listMyTokensParamsSortDefault = `name`;
+export const listMyTokensParamsQMax = 200;
+
+
+export const ListMyTokensParams = zod.object({
+  "limit": zod.int().min(listMyTokensParamsLimitMin).max(listMyTokensParamsLimitMax).default(listMyTokensParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listMyTokensParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listMyTokensParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email', 'unit', '-unit', 'created_at', '-created_at', 'seen_at', '-seen_at', 'plugin_version', '-plugin_version', 'client_version', '-client_version']).default(listMyTokensParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listMyTokensParamsQMax).optional().describe('Case-insensitive search in name, email, hint, ip'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only tokens of members of these units and the units below them'),
+  "state": zod.array(zod.enum(['active', 'revoked'])).optional().describe('active, revoked'),
+  "plugin_version": zod.array(zod.string()).optional().describe('Plugin versions'),
+  "client_version": zod.array(zod.string()).optional().describe('Claude Code versions'),
+  "seen_at_from": zod.iso.datetime({"offset":true}).optional().describe('Only tokens that last reported at or after this time (ISO 8601)'),
+  "seen_at_to": zod.iso.datetime({"offset":true}).optional().describe('Only tokens that last reported before this time (ISO 8601)')
+})
+
+export type ListMyTokensParams = zod.input<typeof ListMyTokensParams>;
+export type ListMyTokensParamsOutput = zod.output<typeof ListMyTokensParams>;
 
 export const getOrgListParamsScopeMax = 800;
+
+export const getOrgListParamsLimitDefault = 50;
+export const getOrgListParamsLimitMin = 1;
+export const getOrgListParamsLimitMax = 200;
+
+export const getOrgListParamsCursorMax = 512;
+
+export const getOrgListParamsFormatDefault = `json`;
+export const getOrgListParamsSortDefault = `-turns`;
+export const getOrgListParamsQMax = 200;
 
 
 export const GetOrgListParams = zod.object({
   "scope": zod.string().max(getOrgListParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
-  "kind": zod.enum(['heavy', 'low', 'idle']).describe('heavy: users whose turns this week put them in the top heavy_user_ratio; low: seats with fewer than low_usage_turns turns this week; idle: seats without a turn in the last 7×24 hours')
+  "kind": zod.enum(['heavy', 'low', 'idle']).describe('heavy: users whose turns this week put them in the top heavy_user_ratio; low: seats with fewer than low_usage_turns turns this week; idle: seats without a turn in the last 7×24 hours'),
+  "limit": zod.int().min(getOrgListParamsLimitMin).max(getOrgListParamsLimitMax).default(getOrgListParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(getOrgListParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(getOrgListParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'unit', '-unit', 'active_days', '-active_days', 'sessions', '-sessions', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost', 'seen_at', '-seen_at']).default(getOrgListParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(getOrgListParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only members of these units and the units below them'),
+  "account": zod.array(zod.enum(['none', 'team', 'api'])).optional().describe('none, team, api')
 })
 
 export type GetOrgListParams = zod.input<typeof GetOrgListParams>;
@@ -2020,10 +2958,30 @@ export const listOrgMembersParamsScopeMax = 800;
 
 export const listOrgMembersParamsProjectRegExp = new RegExp('^([a-z0-9-]{1,64})$');
 export const listOrgMembersParamsRangeDefault = `week`;
+export const listOrgMembersParamsLimitDefault = 50;
+export const listOrgMembersParamsLimitMin = 1;
+export const listOrgMembersParamsLimitMax = 200;
+
+export const listOrgMembersParamsCursorMax = 512;
+
+export const listOrgMembersParamsFormatDefault = `json`;
+export const listOrgMembersParamsSortDefault = `-turns`;
+export const listOrgMembersParamsQMax = 200;
+
+
 export const ListOrgMembersParams = zod.object({
   "scope": zod.string().max(listOrgMembersParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
   "project": zod.string().regex(listOrgMembersParamsProjectRegExp).optional().describe('Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope'),
-  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgMembersParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00')
+  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgMembersParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
+  "limit": zod.int().min(listOrgMembersParamsLimitMin).max(listOrgMembersParamsLimitMax).default(listOrgMembersParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listOrgMembersParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listOrgMembersParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'unit', '-unit', 'active_days', '-active_days', 'sessions', '-sessions', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost', 'seen_at', '-seen_at']).default(listOrgMembersParamsSortDefault).describe('Field to sort by, - in front for descending; the email breaks ties'),
+  "q": zod.string().max(listOrgMembersParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "unit": zod.array(zod.string()).optional().describe('Slug paths: only members of these units and the units below them'),
+  "account": zod.array(zod.enum(['none', 'team', 'api'])).optional().describe('none, team, api'),
+  "status": zod.array(zod.enum(['active', 'inactive'])).optional().describe('active, inactive'),
+  "plugin": zod.array(zod.enum(['unbound', 'normal', 'silent', 'stale'])).optional().describe('unbound, normal, silent, stale')
 })
 
 export type ListOrgMembersParams = zod.input<typeof ListOrgMembersParams>;
@@ -2043,14 +3001,26 @@ export type GetOrgMemberReportParamsOutput = zod.output<typeof GetOrgMemberRepor
 export const listOrgMemberSessionsParamsScopeMax = 800;
 
 export const listOrgMemberSessionsParamsRangeDefault = `week`;
-export const listOrgMemberSessionsParamsPageDefault = 1;
-export const listOrgMemberSessionsParamsPageMin = 1;
+export const listOrgMemberSessionsParamsLimitDefault = 50;
+export const listOrgMemberSessionsParamsLimitMin = 1;
+export const listOrgMemberSessionsParamsLimitMax = 200;
+
+export const listOrgMemberSessionsParamsCursorMax = 512;
+
+export const listOrgMemberSessionsParamsFormatDefault = `json`;
+export const listOrgMemberSessionsParamsSortDefault = `-started_at`;
+export const listOrgMemberSessionsParamsQMax = 200;
 
 
 export const ListOrgMemberSessionsParams = zod.object({
   "scope": zod.string().max(listOrgMemberSessionsParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
   "range": zod.enum(['week', 'previous', 'recent']).default(listOrgMemberSessionsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
-  "page": zod.int().min(listOrgMemberSessionsParamsPageMin).default(listOrgMemberSessionsParamsPageDefault).describe('Page of 50 session days, starting at 1')
+  "limit": zod.int().min(listOrgMemberSessionsParamsLimitMin).max(listOrgMemberSessionsParamsLimitMax).default(listOrgMemberSessionsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listOrgMemberSessionsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listOrgMemberSessionsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['started_at', '-started_at', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost']).default(listOrgMemberSessionsParamsSortDefault).describe('Field to sort by, - in front for descending; the session breaks ties'),
+  "q": zod.string().max(listOrgMemberSessionsParamsQMax).optional().describe('Case-insensitive search in folder, session'),
+  "folder": zod.array(zod.string()).optional().describe('Folders')
 })
 
 export type ListOrgMemberSessionsParams = zod.input<typeof ListOrgMemberSessionsParams>;
@@ -2072,9 +3042,25 @@ export type GetOrgOverviewParamsOutput = zod.output<typeof GetOrgOverviewParams>
 export const listOrgProjectsParamsScopeMax = 800;
 
 export const listOrgProjectsParamsRangeDefault = `week`;
+export const listOrgProjectsParamsLimitDefault = 50;
+export const listOrgProjectsParamsLimitMin = 1;
+export const listOrgProjectsParamsLimitMax = 200;
+
+export const listOrgProjectsParamsCursorMax = 512;
+
+export const listOrgProjectsParamsFormatDefault = `json`;
+export const listOrgProjectsParamsQMax = 200;
+
+
 export const ListOrgProjectsParams = zod.object({
   "scope": zod.string().max(listOrgProjectsParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
-  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgProjectsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00')
+  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgProjectsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
+  "limit": zod.int().min(listOrgProjectsParamsLimitMin).max(listOrgProjectsParamsLimitMax).default(listOrgProjectsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listOrgProjectsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listOrgProjectsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'users', '-users', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost', 'spent', '-spent']).optional().describe('Field to sort by, - in front for descending; by estimated cost with unattributed turns last when omitted'),
+  "q": zod.string().max(listOrgProjectsParamsQMax).optional().describe('Case-insensitive search in the project name and slug'),
+  "kind": zod.array(zod.string()).optional().describe('Kinds of the projects')
 })
 
 export type ListOrgProjectsParams = zod.input<typeof ListOrgProjectsParams>;
@@ -2084,36 +3070,89 @@ export const listOrgUnitsParamsScopeMax = 800;
 
 export const listOrgUnitsParamsProjectRegExp = new RegExp('^([a-z0-9-]{1,64})$');
 export const listOrgUnitsParamsRangeDefault = `week`;
+export const listOrgUnitsParamsLimitDefault = 50;
+export const listOrgUnitsParamsLimitMin = 1;
+export const listOrgUnitsParamsLimitMax = 200;
+
+export const listOrgUnitsParamsCursorMax = 512;
+
+export const listOrgUnitsParamsFormatDefault = `json`;
+export const listOrgUnitsParamsQMax = 200;
+
+
 export const ListOrgUnitsParams = zod.object({
   "scope": zod.string().max(listOrgUnitsParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
   "project": zod.string().regex(listOrgUnitsParamsProjectRegExp).optional().describe('Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope'),
-  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgUnitsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00')
+  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgUnitsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
+  "limit": zod.int().min(listOrgUnitsParamsLimitMin).max(listOrgUnitsParamsLimitMax).default(listOrgUnitsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listOrgUnitsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listOrgUnitsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'members', '-members', 'users', '-users', 'active_rate', '-active_rate', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost']).optional().describe('Field to sort by, - in front for descending; units by tree order, then direct members and unassigned members, when omitted'),
+  "q": zod.string().max(listOrgUnitsParamsQMax).optional().describe('Case-insensitive search in name, unit')
 })
 
 export type ListOrgUnitsParams = zod.input<typeof ListOrgUnitsParams>;
 export type ListOrgUnitsParamsOutput = zod.output<typeof ListOrgUnitsParams>;
 
-export const listSystemAuditsParamsActorMax = 300;
+export const listSystemAuditsParamsLimitDefault = 50;
+export const listSystemAuditsParamsLimitMin = 1;
+export const listSystemAuditsParamsLimitMax = 200;
 
-export const listSystemAuditsParamsActionRegExp = new RegExp('^[a-z]+(\\.[a-z]+){0,2}$');
-export const listSystemAuditsParamsTargetMax = 300;
+export const listSystemAuditsParamsCursorMax = 512;
+
+export const listSystemAuditsParamsFormatDefault = `json`;
+export const listSystemAuditsParamsSortDefault = `-at`;
+export const listSystemAuditsParamsQMax = 200;
 
 export const listSystemAuditsParamsDaysDefault = 7;
-export const listSystemAuditsParamsPageDefault = 1;
-export const listSystemAuditsParamsPageMin = 1;
-
-
 export const ListSystemAuditsParams = zod.object({
-  "actor": zod.string().max(listSystemAuditsParamsActorMax).optional().describe('Email of a user, key:<id> for an API key, admin for the administrator, or system'),
-  "action": zod.string().regex(listSystemAuditsParamsActionRegExp).optional().describe('Action such as iam.bindings.create, or a prefix such as iam.bindings'),
-  "target": zod.string().max(listSystemAuditsParamsTargetMax).optional().describe('ID of the object, such as an email'),
+  "limit": zod.int().min(listSystemAuditsParamsLimitMin).max(listSystemAuditsParamsLimitMax).default(listSystemAuditsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemAuditsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemAuditsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['at', '-at', 'actor', '-actor', 'action', '-action']).default(listSystemAuditsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listSystemAuditsParamsQMax).optional().describe('Case-insensitive search in actor, action, target_id'),
+  "actor": zod.array(zod.string()).optional().describe('Emails of users, key:<id> for API keys, admin for the administrator, or system'),
+  "action": zod.array(zod.string()).optional().describe('Actions such as iam.bindings.create, or prefixes such as iam.bindings'),
+  "target_type": zod.array(zod.string()).optional().describe('Types of the object, such as member or unit'),
+  "target_id": zod.array(zod.string()).optional().describe('IDs of the object, such as an email'),
   "days": zod.union([zod.literal(1),zod.literal(7),zod.literal(30),zod.literal(90)]).default(listSystemAuditsParamsDaysDefault).describe('The last 1, 7, 30 or 90 days'),
-  "page": zod.int().min(listSystemAuditsParamsPageMin).default(listSystemAuditsParamsPageDefault).describe('Page of 50 entries, latest first, starting at 1'),
-  "organization": zod.uuid().optional().describe('Only the entries about this organization')
+  "organization": zod.array(zod.string()).optional().describe('Only the entries about these organization IDs')
 })
 
 export type ListSystemAuditsParams = zod.input<typeof ListSystemAuditsParams>;
 export type ListSystemAuditsParamsOutput = zod.output<typeof ListSystemAuditsParams>;
+
+export const getSystemAuditSummaryParamsDaysDefault = 30;
+export const GetSystemAuditSummaryParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(getSystemAuditSummaryParamsDaysDefault).describe('The last 7, 30 or 90 days, today included, in the default report_timezone of the registry')
+})
+
+export type GetSystemAuditSummaryParams = zod.input<typeof GetSystemAuditSummaryParams>;
+export type GetSystemAuditSummaryParamsOutput = zod.output<typeof GetSystemAuditSummaryParams>;
+
+export const listSystemKeysParamsLimitDefault = 50;
+export const listSystemKeysParamsLimitMin = 1;
+export const listSystemKeysParamsLimitMax = 200;
+
+export const listSystemKeysParamsCursorMax = 512;
+
+export const listSystemKeysParamsFormatDefault = `json`;
+export const listSystemKeysParamsSortDefault = `-created_at`;
+export const listSystemKeysParamsQMax = 200;
+
+
+export const ListSystemKeysParams = zod.object({
+  "limit": zod.int().min(listSystemKeysParamsLimitMin).max(listSystemKeysParamsLimitMax).default(listSystemKeysParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemKeysParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemKeysParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'created_at', '-created_at', 'expires_at', '-expires_at', 'used_at', '-used_at']).default(listSystemKeysParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listSystemKeysParamsQMax).optional().describe('Case-insensitive search in name, hint, email, creator'),
+  "level": zod.array(zod.enum(['system', 'organization', 'user'])).optional().describe('system, organization, user'),
+  "permission": zod.array(zod.string()).optional().describe('Only keys that carry any of these permissions')
+})
+
+export type ListSystemKeysParams = zod.input<typeof ListSystemKeysParams>;
+export type ListSystemKeysParamsOutput = zod.output<typeof ListSystemKeysParams>;
 
 export const createSystemKeyBodyExpiresInDaysMin = 1;
 export const createSystemKeyBodyExpiresInDaysMax = 365;
@@ -2132,6 +3171,31 @@ export const CreateSystemKeyBody = zod.object({
 
 export type CreateSystemKeyBody = zod.input<typeof CreateSystemKeyBody>;
 export type CreateSystemKeyBodyOutput = zod.output<typeof CreateSystemKeyBody>;
+
+export const listSystemOrganizationsParamsDaysDefault = 30;
+export const listSystemOrganizationsParamsLimitDefault = 50;
+export const listSystemOrganizationsParamsLimitMin = 1;
+export const listSystemOrganizationsParamsLimitMax = 200;
+
+export const listSystemOrganizationsParamsCursorMax = 512;
+
+export const listSystemOrganizationsParamsFormatDefault = `json`;
+export const listSystemOrganizationsParamsSortDefault = `name`;
+export const listSystemOrganizationsParamsQMax = 200;
+
+
+export const ListSystemOrganizationsParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(listSystemOrganizationsParamsDaysDefault).describe('The last 7, 30 or 90 days, today included, in the default report_timezone of the registry'),
+  "limit": zod.int().min(listSystemOrganizationsParamsLimitMin).max(listSystemOrganizationsParamsLimitMax).default(listSystemOrganizationsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemOrganizationsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemOrganizationsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'members', '-members', 'users', '-users', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost', 'seen_at', '-seen_at']).default(listSystemOrganizationsParamsSortDefault).describe('Field to sort by, - in front for descending; the ID breaks ties'),
+  "q": zod.string().max(listSystemOrganizationsParamsQMax).optional().describe('Case-insensitive search in name, external_id'),
+  "active": zod.array(zod.enum(['true', 'false'])).optional().describe('true for enabled organizations, false for disabled ones')
+})
+
+export type ListSystemOrganizationsParams = zod.input<typeof ListSystemOrganizationsParams>;
+export type ListSystemOrganizationsParamsOutput = zod.output<typeof ListSystemOrganizationsParams>;
 
 export const createSystemOrganizationBodyAdminMax = 320;
 
@@ -2163,6 +3227,59 @@ export const UpdateSystemOrganizationBody = zod.object({
 export type UpdateSystemOrganizationBody = zod.input<typeof UpdateSystemOrganizationBody>;
 export type UpdateSystemOrganizationBodyOutput = zod.output<typeof UpdateSystemOrganizationBody>;
 
+export const listSystemOrganizationMembersParamsLimitDefault = 50;
+export const listSystemOrganizationMembersParamsLimitMin = 1;
+export const listSystemOrganizationMembersParamsLimitMax = 200;
+
+export const listSystemOrganizationMembersParamsCursorMax = 512;
+
+export const listSystemOrganizationMembersParamsFormatDefault = `json`;
+export const listSystemOrganizationMembersParamsQMax = 200;
+
+
+export const ListSystemOrganizationMembersParams = zod.object({
+  "limit": zod.int().min(listSystemOrganizationMembersParamsLimitMin).max(listSystemOrganizationMembersParamsLimitMax).default(listSystemOrganizationMembersParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemOrganizationMembersParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemOrganizationMembersParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['name', '-name', 'email', '-email']).optional().describe('Field to sort by, - in front for descending; organization admins first and then by name when omitted'),
+  "q": zod.string().max(listSystemOrganizationMembersParamsQMax).optional().describe('Case-insensitive search in name, email'),
+  "admin": zod.array(zod.enum(['true', 'false'])).optional().describe('true for organization admins')
+})
+
+export type ListSystemOrganizationMembersParams = zod.input<typeof ListSystemOrganizationMembersParams>;
+export type ListSystemOrganizationMembersParamsOutput = zod.output<typeof ListSystemOrganizationMembersParams>;
+
+export const getSystemOverviewParamsDaysDefault = 30;
+export const GetSystemOverviewParams = zod.object({
+  "days": zod.union([zod.literal(7),zod.literal(30),zod.literal(90)]).default(getSystemOverviewParamsDaysDefault).describe('The last 7, 30 or 90 days, today included, in the default report_timezone of the registry')
+})
+
+export type GetSystemOverviewParams = zod.input<typeof GetSystemOverviewParams>;
+export type GetSystemOverviewParamsOutput = zod.output<typeof GetSystemOverviewParams>;
+
+export const listSystemPricesParamsLimitDefault = 50;
+export const listSystemPricesParamsLimitMin = 1;
+export const listSystemPricesParamsLimitMax = 200;
+
+export const listSystemPricesParamsCursorMax = 512;
+
+export const listSystemPricesParamsFormatDefault = `json`;
+export const listSystemPricesParamsSortDefault = `model`;
+export const listSystemPricesParamsQMax = 200;
+
+
+export const ListSystemPricesParams = zod.object({
+  "limit": zod.int().min(listSystemPricesParamsLimitMin).max(listSystemPricesParamsLimitMax).default(listSystemPricesParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemPricesParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemPricesParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['model', '-model', 'effective', '-effective']).default(listSystemPricesParamsSortDefault).describe('Field to sort by, - in front for descending; the effective date breaks ties'),
+  "q": zod.string().max(listSystemPricesParamsQMax).optional().describe('Case-insensitive search in model'),
+  "model": zod.array(zod.string()).optional().describe('Model IDs')
+})
+
+export type ListSystemPricesParams = zod.input<typeof ListSystemPricesParams>;
+export type ListSystemPricesParamsOutput = zod.output<typeof ListSystemPricesParams>;
+
 export const RecomputeCostsBody = zod.object({
   "from": zod.iso.date().describe('First day, in UTC'),
   "to": zod.iso.date().describe('Last day, in UTC, included')
@@ -2170,6 +3287,28 @@ export const RecomputeCostsBody = zod.object({
 
 export type RecomputeCostsBody = zod.input<typeof RecomputeCostsBody>;
 export type RecomputeCostsBodyOutput = zod.output<typeof RecomputeCostsBody>;
+
+export const listUnpricedModelsParamsLimitDefault = 50;
+export const listUnpricedModelsParamsLimitMin = 1;
+export const listUnpricedModelsParamsLimitMax = 200;
+
+export const listUnpricedModelsParamsCursorMax = 512;
+
+export const listUnpricedModelsParamsFormatDefault = `json`;
+export const listUnpricedModelsParamsSortDefault = `-turns`;
+export const listUnpricedModelsParamsQMax = 200;
+
+
+export const ListUnpricedModelsParams = zod.object({
+  "limit": zod.int().min(listUnpricedModelsParamsLimitMin).max(listUnpricedModelsParamsLimitMax).default(listUnpricedModelsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listUnpricedModelsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listUnpricedModelsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['model', '-model', 'turns', '-turns', 'seen_at', '-seen_at']).default(listUnpricedModelsParamsSortDefault).describe('Field to sort by, - in front for descending; the model breaks ties'),
+  "q": zod.string().max(listUnpricedModelsParamsQMax).optional().describe('Case-insensitive search in model')
+})
+
+export type ListUnpricedModelsParams = zod.input<typeof ListUnpricedModelsParams>;
+export type ListUnpricedModelsParamsOutput = zod.output<typeof ListUnpricedModelsParams>;
 
 export const saveSystemPriceBodyCacheReadMin = 0;
 export const saveSystemPriceBodyCacheReadMax = 999999;

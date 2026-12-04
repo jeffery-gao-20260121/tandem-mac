@@ -25,8 +25,12 @@ type ProjectPath struct {
 }
 
 type ProjectsInput struct {
-	Unit   string `query:"unit" pattern:"^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$" doc:"Only projects owned by this unit"`
-	Status string `query:"status" enum:"active,archived" doc:"Only projects with this status"`
+	Window
+	Sort   string   `query:"sort" enum:"name,-name,slug,-slug,kind,-kind,unit,-unit,budget,-budget,spent,-spent" default:"name" doc:"Field to sort by, - in front for descending; the slug breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"name,slug,kind" doc:"Case-insensitive search in name, slug, kind"`
+	Unit   []string `query:"unit" doc:"Slug paths: only projects owned by these units"`
+	Status []string `query:"status" enum:"active,archived" facet:"true" doc:"active, archived"`
+	Kind   []string `query:"kind" facet:"true" doc:"Kinds such as 客户"`
 }
 
 type ProjectInput struct {

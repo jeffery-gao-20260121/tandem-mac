@@ -14,6 +14,7 @@ var (
 	ErrTooLarge     = errors.New("too large")
 	ErrInactive     = errors.New("inactive")
 	ErrImpersonated = errors.New("impersonated")
+	ErrCursor       = errors.New("invalid cursor")
 )
 
 type Reason struct {

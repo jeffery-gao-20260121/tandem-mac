@@ -23,3 +23,13 @@ type DeletionUpdate struct {
 	ID   string `path:"id" format:"uuid" doc:"Request ID"`
 	Body DeletionPatch
 }
+
+type DeletionsInput struct {
+	Window
+	Sort        string    `query:"sort" enum:"requested_at,-requested_at,handled_at,-handled_at,name,-name" default:"-requested_at" doc:"Field to sort by, - in front for descending; the ID breaks ties"`
+	Q           string    `query:"q" maxLength:"200" search:"name,email,note" doc:"Case-insensitive search in name, email, note"`
+	Unit        []string  `query:"unit" doc:"Slug paths: only requests of members of these units and the units below them"`
+	Status      []string  `query:"status" enum:"pending,done,rejected" facet:"true" doc:"pending, done, rejected"`
+	HandledFrom time.Time `query:"handled_at_from" doc:"Only requests handled at or after this time (ISO 8601)"`
+	HandledTo   time.Time `query:"handled_at_to" doc:"Only requests handled before this time (ISO 8601)"`
+}

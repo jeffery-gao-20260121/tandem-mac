@@ -1,6 +1,6 @@
 import type { Switch } from '@tandem/models/api'
 import { reset } from '@tandem/queries'
-import { useGetMe, useLeaveOrganization, useLogout, useSwitchOrganization } from '@tandem/queries/api'
+import { getGetMeQueryKey, useGetMe, useLeaveOrganization, useLogout, useSwitchOrganization } from '@tandem/queries/api'
 import { useQueryClient } from '@tanstack/vue-query'
 import { useNavigate, useRouter } from '@tanstack/vue-router'
 import { createGlobalState } from '@vueuse/core'
@@ -21,8 +21,16 @@ export function useSignOut() {
 export function useOrganization() {
   const queryClient = useQueryClient()
   const router = useRouter()
-  const { mutate: switching, isPending: entering } = useSwitchOrganization({ mutation: { onSuccess: (me) => reset(queryClient, me).then(() => router.invalidate()) } })
-  const { mutate: leaving } = useLeaveOrganization({ mutation: { onSuccess: (me) => reset(queryClient, me).then(() => router.navigate({ to: me.admin ? '/system' : '/organizations' })) } })
+  const { mutate: switching, isPending: entering } = useSwitchOrganization({ mutation: { meta: { invalidate: false }, onSuccess: (me) => reset(queryClient, me).then(() => router.invalidate()) } })
+  const { mutate: leaving } = useLeaveOrganization({
+    mutation: {
+      meta: { invalidate: false },
+      onSuccess: (me) => {
+        queryClient.setQueryData(getGetMeQueryKey(), me)
+        return router.navigate({ to: me.admin ? '/system' : '/organizations' }).then(() => reset(queryClient, me))
+      },
+    },
+  })
   return { enter: (data: Switch, options?: { onSuccess?: () => void }) => switching({ data }, options), leave: () => leaving(), entering }
 }
 

@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type { ChartConfig } from '@tandem/shadcn/components/chart'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, componentToString } from '@tandem/shadcn/components/chart'
-import { VisHeatmap, VisHeatmapSelectors, VisSingleContainer } from '@unovis/vue'
+import { Tooltip, TooltipContent } from '@tandem/shadcn/components/tooltip'
 import { useElementSize } from '@vueuse/core'
-import { computed, useTemplateRef } from 'vue'
+import { scaleBand, scaleQuantize } from 'd3-scale'
+import { computed, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ramp } from './series'
-
-type Cell = { index: number; value: number | null }
-type Mark = { datum: Cell }
 
 const props = withDefaults(
   defineProps<{
@@ -21,61 +17,73 @@ const props = withDefaults(
     titles: string[]
     label: string
     format: (value: number) => string
-    caption?: string
+    notes?: string[]
   }>(),
-  { caption: undefined },
+  { notes: () => [] },
 )
 
 const { t } = useI18n()
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width } = useElementSize(frame)
+const active = shallowRef<{ index: number; element: Element }>()
 
-const empty = 'var(--vis-heatmap-cell-fill-color)'
 const gap = 3
-const cells = computed<Cell[]>(() => props.values.map((value, index) => ({ index, value })))
+const side = 34
+const head = 18
+const empty = 'var(--border)'
+const across = computed(() => scaleBand<number>().domain(Array.from({ length: props.columns }, (_, index) => index)).range([side, Math.max(side, width.value)]).paddingInner(gap / Math.max(1, (width.value - side) / props.columns)))
+const span = computed(() => Math.max(1, across.value.bandwidth()))
+const tall = computed(() => Math.min(Math.max(span.value, 10), 28))
 const top = computed(() => Math.max(1, ...props.values.map((value) => value ?? 0)))
-const size = computed<[number, number]>(() => {
-  const span = Math.min(48, Math.max(6, Math.floor((width.value - 36 - (props.columns - 1) * gap) / props.columns)))
-  return [span, Math.min(span, 28)]
-})
-const config = computed(() => ({ value: { label: props.label, color: ramp[3] } }) satisfies ChartConfig)
-
-const value = (cell: Cell) => cell.value
-const color = (cell: Cell) => (cell.value === null ? 'transparent' : cell.value === 0 ? empty : undefined)
-const render = computed(() => componentToString(config.value, ChartTooltipContent, { labelFormatter: (index: number | Date) => props.titles[Number(index)] ?? '', valueFormatter: props.format, indicator: 'line' }))
-const triggers = computed(() => {
-  const template = render.value
-  return { [VisHeatmapSelectors.cell]: (mark: Mark) => (mark.datum.value === null ? undefined : template?.({ value: mark.datum.value, index: mark.datum.index }, mark.datum.index)) }
-})
+const shade = computed(() => scaleQuantize<string>().domain([1, top.value]).range(ramp))
+const cells = computed(() =>
+  props.values.flatMap((value, index) => {
+    if (value === null) return []
+    const column = props.layout === 'column' ? Math.floor(index / props.rows) : index % props.columns
+    const row = props.layout === 'column' ? index % props.rows : Math.floor(index / props.columns)
+    return [{ index, value, x: across.value(column) ?? side, y: head + row * (tall.value + gap), fill: value ? shade.value(value) : empty }]
+  }),
+)
+const height = computed(() => head + props.rows * tall.value + (props.rows - 1) * gap)
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="relative space-y-3">
     <div ref="frame" class="min-w-0">
-      <ChartContainer v-if="width" :config="config" class="aspect-auto h-auto [&_path:hover]:stroke-foreground/50 [&_path:hover]:stroke-1">
-        <VisSingleContainer :data="cells" sizing="extend">
-          <VisHeatmap
-            :value="value"
-            :color="color"
-            :color-range="ramp"
-            :color-domain="[1, top]"
-            :num-rows="rows"
-            :num-columns="columns"
-            :layout="layout"
-            :cell-size="size"
-            :cell-padding="gap"
-            :cell-corner-radius="2"
-            :row-label="(row: number) => rowLabels[row] || undefined"
-            :column-label="(column: number) => columnLabels[column] || undefined"
-          />
-          <ChartTooltip :triggers="triggers" />
-        </VisSingleContainer>
-      </ChartContainer>
+      <svg v-if="width" :width="width" :height="height" class="block" role="img" :aria-label="label">
+        <g class="fill-muted-foreground text-[11px]">
+          <template v-for="(text, row) in rowLabels" :key="`row${row}`">
+            <text v-if="text" :x="side - 6" :y="head + row * (tall + gap) + tall / 2" text-anchor="end" dominant-baseline="middle">{{ text }}</text>
+          </template>
+          <template v-for="(text, column) in columnLabels" :key="`column${column}`">
+            <text v-if="text" :x="across(column)" :y="11">{{ text }}</text>
+          </template>
+        </g>
+        <rect
+          v-for="cell in cells"
+          :key="cell.index"
+          :x="cell.x"
+          :y="cell.y"
+          :width="span"
+          :height="tall"
+          rx="2"
+          :fill="cell.fill"
+          :stroke="active?.index === cell.index ? 'var(--foreground)' : 'none'"
+          stroke-opacity="0.5"
+          @pointerenter="(event) => (active = { index: cell.index, element: event.currentTarget as Element })"
+          @pointerleave="active = undefined"
+        />
+      </svg>
+      <Tooltip :open="!!active">
+        <TooltipContent v-if="active" :reference="active.element" side="top">
+          {{ titles[active.index] }} · {{ label }} {{ format(values[active.index] ?? 0) }}
+        </TooltipContent>
+      </Tooltip>
     </div>
-    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
-      <span class="tabular-nums">{{ caption }}</span>
-      <span class="flex items-center gap-1" aria-hidden="true">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+      <span v-for="line in notes" :key="line" class="tabular-nums">{{ line }}</span>
+      <span class="ml-auto flex items-center gap-1" aria-hidden="true">
         {{ t('ui.less') }}
         <span class="size-2.5 rounded-[2px]" :style="{ background: empty }" />
         <span v-for="step in ramp" :key="step" class="size-2.5 rounded-[2px]" :style="{ background: step }" />

@@ -6,8 +6,9 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-func (h *handlers) ListRoles(ctx context.Context, _ *struct{}) (*models.Output[[]models.Role], error) {
-	return respond(h.services.Roles(ctx, viewer(ctx)))
+func (h *handlers) ListRoles(ctx context.Context, in *models.RolesInput) (*models.Listing[models.Page[models.Role]], error) {
+	page, err := h.services.Roles(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "roles", err)
 }
 
 func (h *handlers) CreateRole(ctx context.Context, in *models.RoleRequest) (*models.Output[models.Role], error) {

@@ -1,9 +1,9 @@
 export const tones = {
-  gray: 'bg-[#f2f3f5] text-[#4b5563]',
-  orange: 'bg-[#fff1e6] text-[#c2410c]',
-  blue: 'bg-[#eaf0ff] text-[#1d4ed8]',
-  green: 'bg-[#e8f6ee] text-[#15803d]',
-  red: 'bg-[#fdecec] text-[#c81e1e]',
+  gray: 'bg-tone-gray text-tone-gray-foreground',
+  orange: 'bg-tone-orange text-tone-orange-foreground',
+  blue: 'bg-tone-blue text-tone-blue-foreground',
+  green: 'bg-tone-green text-tone-green-foreground',
+  red: 'bg-tone-red text-tone-red-foreground',
 }
 
 export type Tone = keyof typeof tones

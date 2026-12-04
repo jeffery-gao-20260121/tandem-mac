@@ -2,11 +2,12 @@
 import type { Operation } from './operation'
 import { Confirm } from '@tandem/components'
 import { useDeleteUnit, useUpdateUnit } from '@tandem/queries/api'
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useNames } from '../../../../../composables'
-import MoveDialog from './MoveDialog.vue'
-import UnitDialog from './UnitDialog.vue'
+
+const MoveDialog = defineAsyncComponent(() => import('./MoveDialog.vue'))
+const UnitDialog = defineAsyncComponent(() => import('./UnitDialog.vue'))
 
 const operation = defineModel<Operation | undefined>({ required: true })
 

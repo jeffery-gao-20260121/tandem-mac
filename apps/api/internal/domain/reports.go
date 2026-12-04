@@ -32,8 +32,7 @@ const (
 )
 
 const (
-	PageSize    = 50
-	ExportLimit = 10_000
+	ExportLimit = 100_000
 	TopLimit    = 10
 	Favorites   = 3
 	freshness   = 72 * time.Hour

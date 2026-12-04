@@ -62,16 +62,18 @@ func holder(ctx context.Context) domain.Holder {
 	return value
 }
 
-func (h *handlers) ListMyTokens(ctx context.Context, _ *struct{}) (*models.Output[[]models.Token], error) {
-	return respond(h.services.MyTokens(ctx, viewer(ctx)))
+func (h *handlers) ListMyTokens(ctx context.Context, in *models.TokensInput) (*models.Listing[models.Page[models.Token]], error) {
+	page, err := h.services.MyTokens(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "tokens", err)
 }
 
 func (h *handlers) RevokeMyToken(ctx context.Context, in *models.TokenPath) (*struct{}, error) {
 	return nil, h.services.RevokeMyToken(ctx, viewer(ctx), *in)
 }
 
-func (h *handlers) ListAdminTokens(ctx context.Context, _ *struct{}) (*models.Output[[]models.Token], error) {
-	return respond(h.services.Tokens(ctx, viewer(ctx)))
+func (h *handlers) ListAdminTokens(ctx context.Context, in *models.TokensInput) (*models.Listing[models.Page[models.Token]], error) {
+	page, err := h.services.Tokens(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "tokens", err)
 }
 
 func (h *handlers) RevokeAdminToken(ctx context.Context, in *models.TokenPath) (*struct{}, error) {
@@ -80,4 +82,8 @@ func (h *handlers) RevokeAdminToken(ctx context.Context, in *models.TokenPath) (
 
 func (h *handlers) GetConfig(ctx context.Context, _ *struct{}) (*models.Output[models.Config], error) {
 	return respond(h.services.Config(ctx, holder(ctx)))
+}
+
+func (h *handlers) GetTokenReporting(ctx context.Context, in *models.DaysInput) (*models.Output[models.Reporting], error) {
+	return respond(h.services.Reporting(ctx, viewer(ctx), *in))
 }

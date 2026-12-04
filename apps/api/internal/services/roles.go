@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
@@ -12,11 +13,13 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
-func (s *Services) Roles(ctx context.Context, viewer domain.Viewer) ([]models.Role, error) {
-	if err := s.can(ctx, viewer, domain.RolesRead, domain.Target{}); err != nil {
-		return nil, err
-	}
-	return s.roles(ctx, viewer.Organization)
+func (s *Services) Roles(ctx context.Context, viewer domain.Viewer, in models.RolesInput) (models.Page[models.Role], error) {
+	return roleCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.roles.export"}, func() ([]models.Role, error) {
+		if err := s.can(ctx, viewer, domain.RolesRead, domain.Target{}); err != nil {
+			return nil, err
+		}
+		return s.roles(ctx, viewer.Organization)
+	})
 }
 
 func (s *Services) roles(ctx context.Context, organization string) ([]models.Role, error) {
@@ -52,7 +55,7 @@ func (s *Services) CreateRole(ctx context.Context, viewer domain.Viewer, in mode
 	if _, predefined := domain.Catalog.Role(in.Base); in.Base != "" && !predefined {
 		return models.Role{}, domain.Invalid(fmt.Sprintf("The base role %s is not a predefined role", in.Base))
 	}
-	permissions, err := grantable(in.Permissions)
+	permissions, err := bindable(in.Permissions)
 	if err != nil {
 		return models.Role{}, err
 	}
@@ -92,7 +95,7 @@ func (s *Services) UpdateRole(ctx context.Context, viewer domain.Viewer, in mode
 		next.Description = strings.TrimSpace(*in.Body.Description)
 	}
 	if in.Body.Permissions != nil {
-		if next.Permissions, err = grantable(in.Body.Permissions); err != nil {
+		if next.Permissions, err = bindable(in.Body.Permissions); err != nil {
 			return models.Role{}, err
 		}
 	}
@@ -142,7 +145,7 @@ func (s *Services) role(ctx context.Context, organization, slug string) (models.
 	return roles[index], nil
 }
 
-func grantable(permissions []string) ([]string, error) {
+func bindable(permissions []string) ([]string, error) {
 	for _, name := range permissions {
 		if permission, found := domain.Catalog.Permission(name); !found || permission.System() {
 			return nil, domain.Invalid(fmt.Sprintf("%s is not a permission that roles can hold", name))
@@ -151,4 +154,21 @@ func grantable(permissions []string) ([]string, error) {
 	sorted := slices.Clone(permissions)
 	slices.Sort(sorted)
 	return slices.Compact(sorted), nil
+}
+
+var roleCatalog = catalog[models.Role]{
+	key: func(r models.Role) string { return r.Slug },
+	sorts: map[string]func(models.Role) any{
+		"slug":        func(r models.Role) any { return r.Slug },
+		"permissions": func(r models.Role) any { return len(r.Permissions) },
+		"bindings":    func(r models.Role) any { return r.Bindings },
+	},
+	filters: map[string]func(models.Role) []string{
+		"predefined": func(r models.Role) []string { return one(strconv.FormatBool(r.Predefined)) },
+	},
+	search: []func(models.Role) string{
+		func(r models.Role) string { return r.Slug },
+		func(r models.Role) string { return r.Name },
+		func(r models.Role) string { return r.Description },
+	},
 }

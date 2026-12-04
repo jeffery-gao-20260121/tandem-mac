@@ -8,10 +8,11 @@ const moment = (value: string | null) => (value ? new Date(value).getTime() : 0)
 export function usePlugin() {
   const { data: me } = useGetMe()
   const member = computed(() => !!me.value?.member)
-  const { data: tokens, isPending, error } = useListMyTokens({ query: { enabled: member } })
+  const { data: list, isPending, error } = useListMyTokens({ limit: 200 }, { query: { enabled: member } })
   const { data: config } = useGetMyConfig({ query: { enabled: member } })
 
   const pending = computed(() => member.value && isPending.value)
+  const tokens = computed(() => list.value?.items)
   const token = computed(() =>
     (tokens.value ?? [])
       .filter((item) => !item.revoked_at)

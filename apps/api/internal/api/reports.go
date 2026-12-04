@@ -10,8 +10,9 @@ func (h *handlers) GetMyReport(ctx context.Context, in *models.RangeInput) (*mod
 	return respond(h.services.MyReport(ctx, viewer(ctx), *in))
 }
 
-func (h *handlers) ListMySessions(ctx context.Context, in *models.SessionsInput) (*models.Output[models.SessionPage], error) {
-	return respond(h.services.MySessions(ctx, viewer(ctx), *in))
+func (h *handlers) ListMySessions(ctx context.Context, in *models.SessionsInput) (*models.Listing[models.SessionPage], error) {
+	page, err := h.services.MySessions(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "sessions", err)
 }
 
 func (h *handlers) GetKeyReport(ctx context.Context, in *models.RangeInput) (*models.Output[models.Report], error) {
@@ -26,34 +27,31 @@ func (h *handlers) GetOrgOverview(ctx context.Context, in *models.ScopeRangeInpu
 	return respond(h.services.Overview(ctx, viewer(ctx), *in))
 }
 
-func (h *handlers) ListOrgMembers(ctx context.Context, in *models.ScopeRangeInput) (*models.Output[models.Activities], error) {
-	return respond(h.services.Activities(ctx, viewer(ctx), *in))
+func (h *handlers) ListOrgMembers(ctx context.Context, in *models.ActivitiesInput) (*models.Listing[models.Activities], error) {
+	page, err := h.services.Activities(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "report-members", err)
 }
 
-func (h *handlers) ListOrgUnits(ctx context.Context, in *models.ScopeRangeInput) (*models.Output[models.Breakdown], error) {
-	return respond(h.services.Breakdown(ctx, viewer(ctx), *in))
+func (h *handlers) ListOrgUnits(ctx context.Context, in *models.BreakdownInput) (*models.Listing[models.Breakdown], error) {
+	page, err := h.services.Breakdown(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "report-units", err)
 }
 
-func (h *handlers) ListOrgProjects(ctx context.Context, in *models.ProjectsReportInput) (*models.Output[models.Spendings], error) {
-	return respond(h.services.Spendings(ctx, viewer(ctx), *in))
+func (h *handlers) ListOrgProjects(ctx context.Context, in *models.ProjectsReportInput) (*models.Listing[models.Spendings], error) {
+	page, err := h.services.Spendings(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "report-projects", err)
 }
 
-func (h *handlers) GetOrgList(ctx context.Context, in *models.ListInput) (*models.Output[models.List], error) {
-	return respond(h.services.List(ctx, viewer(ctx), *in))
+func (h *handlers) GetOrgList(ctx context.Context, in *models.ListInput) (*models.Listing[models.List], error) {
+	page, err := h.services.List(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "report-list-"+in.Kind, err)
 }
 
 func (h *handlers) GetOrgMemberReport(ctx context.Context, in *models.MemberReportInput) (*models.Output[models.Report], error) {
 	return respond(h.services.MemberReport(ctx, viewer(ctx), *in))
 }
 
-func (h *handlers) ListOrgMemberSessions(ctx context.Context, in *models.MemberSessionsInput) (*models.Output[models.SessionPage], error) {
-	return respond(h.services.MemberSessions(ctx, viewer(ctx), *in))
-}
-
-func (h *handlers) ExportOrgReport(ctx context.Context, in *models.ExportInput) (*models.Export, error) {
-	export, err := h.services.Export(ctx, viewer(ctx), *in)
-	if err != nil {
-		return nil, err
-	}
-	return &export, nil
+func (h *handlers) ListOrgMemberSessions(ctx context.Context, in *models.MemberSessionsInput) (*models.Listing[models.SessionPage], error) {
+	page, err := h.services.MemberSessions(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "sessions", err)
 }

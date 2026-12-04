@@ -1,5 +1,6 @@
 import type { Messages } from '@tandem/i18n'
-import { datetimeFormats, messages, numberFormats } from '@tandem/i18n'
+import { usePreference } from '@tandem/composables'
+import { datetimeFormats, load, numberFormats } from '@tandem/i18n'
 import { code, createQueryClient, status } from '@tandem/queries'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import { RouterProvider } from '@tanstack/vue-router'
@@ -13,7 +14,8 @@ declare module 'vue-i18n' {
   export interface DefineLocaleMessage extends Messages {}
 }
 
-const i18n = createI18n({ legacy: false, locale: 'zh-CN', fallbackLocale: 'zh-CN', messages, numberFormats, datetimeFormats })
+const language = usePreference().value
+const i18n = createI18n({ legacy: false, locale: language, fallbackLocale: language, messages: { [language]: await load(language) }, numberFormats, datetimeFormats })
 
 const queryClient = createQueryClient((error) => {
   if (status(error) === 401) return router.navigate({ to: '/login', search: { next: router.state.location.href }, reloadDocument: true })

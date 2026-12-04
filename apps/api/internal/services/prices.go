@@ -11,19 +11,21 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
-func (s *Services) Prices(ctx context.Context, viewer domain.Viewer) ([]models.Price, error) {
-	if err := operate(viewer); err != nil {
-		return nil, err
-	}
-	rows, err := s.store.Prices(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list prices: %w", err)
-	}
-	list := make([]models.Price, 0, len(rows))
-	for _, row := range rows {
-		list = append(list, price(row))
-	}
-	return list, nil
+func (s *Services) Prices(ctx context.Context, viewer domain.Viewer, in models.PricesInput) (models.Page[models.Price], error) {
+	return priceCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.prices.export"}, func() ([]models.Price, error) {
+		if err := operate(viewer); err != nil {
+			return nil, err
+		}
+		rows, err := s.store.Prices(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list prices: %w", err)
+		}
+		list := make([]models.Price, 0, len(rows))
+		for _, row := range rows {
+			list = append(list, price(row))
+		}
+		return list, nil
+	})
 }
 
 func (s *Services) SavePrice(ctx context.Context, viewer domain.Viewer, in models.PriceRequest) (models.Price, bool, error) {
@@ -91,19 +93,21 @@ func (s *Services) DeletePrice(ctx context.Context, viewer domain.Viewer, in mod
 	return nil
 }
 
-func (s *Services) Unpriced(ctx context.Context, viewer domain.Viewer) ([]models.Unpriced, error) {
-	if err := operate(viewer); err != nil {
-		return nil, err
-	}
-	rows, err := s.store.Unpriced(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list unpriced models: %w", err)
-	}
-	list := make([]models.Unpriced, 0, len(rows))
-	for _, row := range rows {
-		list = append(list, models.Unpriced{Model: row.Model, Turns: row.Turns, Seen: row.Seen})
-	}
-	return list, nil
+func (s *Services) Unpriced(ctx context.Context, viewer domain.Viewer, in models.UnpricedInput) (models.Page[models.Unpriced], error) {
+	return unpricedCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.prices.export"}, func() ([]models.Unpriced, error) {
+		if err := operate(viewer); err != nil {
+			return nil, err
+		}
+		rows, err := s.store.Unpriced(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list unpriced models: %w", err)
+		}
+		list := make([]models.Unpriced, 0, len(rows))
+		for _, row := range rows {
+			list = append(list, models.Unpriced{Model: row.Model, Turns: row.Turns, Seen: row.Seen})
+		}
+		return list, nil
+	})
 }
 
 func (s *Services) Recompute(ctx context.Context, viewer domain.Viewer, in models.Period) (models.Recomputation, error) {
@@ -150,4 +154,30 @@ func price(row schemas.Price) models.Price {
 			CacheWrite1h: row.CacheWrite1h,
 		},
 	}
+}
+
+var priceCatalog = catalog[models.Price]{
+	key: func(p models.Price) string { return p.Model + " " + p.Effective },
+	sorts: map[string]func(models.Price) any{
+		"model":     func(p models.Price) any { return p.Model },
+		"effective": func(p models.Price) any { return p.Effective },
+	},
+	filters: map[string]func(models.Price) []string{
+		"model": func(p models.Price) []string { return one(p.Model) },
+	},
+	search: []func(models.Price) string{
+		func(p models.Price) string { return p.Model },
+	},
+}
+
+var unpricedCatalog = catalog[models.Unpriced]{
+	key: func(u models.Unpriced) string { return u.Model },
+	sorts: map[string]func(models.Unpriced) any{
+		"model":   func(u models.Unpriced) any { return u.Model },
+		"turns":   func(u models.Unpriced) any { return u.Turns },
+		"seen_at": func(u models.Unpriced) any { return u.Seen },
+	},
+	search: []func(models.Unpriced) string{
+		func(u models.Unpriced) string { return u.Model },
+	},
 }

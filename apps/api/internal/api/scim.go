@@ -128,16 +128,16 @@ func translate(ctx context.Context, err error) scimerrors.ScimError {
 	return scimerrors.ScimError{Status: http.StatusInternalServerError, Detail: "Internal error"}
 }
 
-func page(params scim.ListRequestParams) models.ScimPage {
-	return models.ScimPage{Start: params.StartIndex, Count: params.Count}
+func page(query scim.ListRequestParams, name, external *string) models.ScimQuery {
+	return models.ScimQuery{Name: name, External: external, Start: query.StartIndex, Count: query.Count}
 }
 
-func conditions(params scim.ListRequestParams, allowed ...string) (map[string]*string, error) {
+func conditions(query scim.ListRequestParams, allowed ...string) (map[string]*string, error) {
 	found := map[string]*string{}
 	for _, name := range allowed {
 		found[name] = nil
 	}
-	if params.FilterValidator == nil {
+	if query.FilterValidator == nil {
 		return found, nil
 	}
 	var walk func(filter.Expression) bool
@@ -156,7 +156,7 @@ func conditions(params scim.ListRequestParams, allowed ...string) (map[string]*s
 		}
 		return false
 	}
-	if !walk(params.FilterValidator.GetFilter()) {
+	if !walk(query.FilterValidator.GetFilter()) {
 		return nil, scimerrors.ScimErrorInvalidFilter
 	}
 	return found, nil
@@ -335,12 +335,12 @@ func (u users) Get(r *http.Request, id string) (scim.Resource, error) {
 	return userResource(r, member), nil
 }
 
-func (u users) GetAll(r *http.Request, params scim.ListRequestParams) (scim.Page, error) {
-	found, err := conditions(params, "username", "externalid")
+func (u users) GetAll(r *http.Request, query scim.ListRequestParams) (scim.Page, error) {
+	found, err := conditions(query, "username", "externalid")
 	if err != nil {
 		return scim.Page{}, err
 	}
-	members, total, err := u.services.SyncedMembers(r.Context(), caller(r.Context()), found["username"], found["externalid"], page(params))
+	members, total, err := u.services.SyncedMembers(r.Context(), caller(r.Context()), page(query, found["username"], found["externalid"]))
 	if err != nil {
 		return scim.Page{}, translate(r.Context(), err)
 	}
@@ -517,12 +517,12 @@ func (g groups) Get(r *http.Request, id string) (scim.Resource, error) {
 	return groupResource(r, group), nil
 }
 
-func (g groups) GetAll(r *http.Request, params scim.ListRequestParams) (scim.Page, error) {
-	found, err := conditions(params, "displayname", "externalid")
+func (g groups) GetAll(r *http.Request, query scim.ListRequestParams) (scim.Page, error) {
+	found, err := conditions(query, "displayname", "externalid")
 	if err != nil {
 		return scim.Page{}, err
 	}
-	list, total, err := g.services.SyncedGroups(r.Context(), caller(r.Context()), found["displayname"], found["externalid"], page(params))
+	list, total, err := g.services.SyncedGroups(r.Context(), caller(r.Context()), page(query, found["displayname"], found["externalid"]))
 	if err != nil {
 		return scim.Page{}, translate(r.Context(), err)
 	}

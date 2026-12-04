@@ -14,7 +14,7 @@ export function createQueryClient(notify: (error: Error) => void) {
       onError: (error, _variables, _result, mutation) => {
         if (!mutation.meta?.quiet) notify(error)
       },
-      onSuccess: () => client.invalidateQueries(),
+      onSuccess: (_data, _variables, _result, mutation) => (mutation.meta?.invalidate === false ? undefined : client.invalidateQueries()),
     }),
     defaultOptions: {
       queries: { staleTime: 30_000, retry: (failures, error) => failures < 2 && retriable(error) },

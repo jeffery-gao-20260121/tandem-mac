@@ -10,7 +10,7 @@ type Tally struct {
 }
 
 type Consumption struct {
-	People int64   `json:"people" doc:"Members with at least 1 turn; a person in two organizations counts twice"`
+	Users  int64   `json:"users" doc:"Members with at least 1 turn; a member of two organizations counts twice"`
 	Turns  int64   `json:"turns" doc:"Turns"`
 	Tokens int64   `json:"tokens" doc:"Tokens: input, output, cache read and cache write"`
 	Cost   float64 `json:"cost" doc:"Estimated cost in USD; usage without a price counts 0"`

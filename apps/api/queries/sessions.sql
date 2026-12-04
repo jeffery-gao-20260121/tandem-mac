@@ -1,9 +1,8 @@
 -- name: SaveSession :execrows
-insert into sessions (organization, id, email, labels, source, started)
-values ($1, $2, $3, $4, $5, $6)
+insert into sessions (organization, id, email, labels, started)
+values ($1, $2, $3, $4, $5)
 on conflict (organization, id) do update
 set labels = case when sessions.labels = '{}'::jsonb then excluded.labels else sessions.labels end,
-    source = coalesce(sessions.source, excluded.source),
     started = least(sessions.started, excluded.started)
 where sessions.email = excluded.email;
 
@@ -12,7 +11,7 @@ insert into session_events (organization, id) values ($1, $2)
 on conflict (organization, id) do nothing;
 
 -- name: EndSession :exec
-update sessions set ended = sqlc.arg(ended)::timestamptz, reason = sqlc.narg(reason)
+update sessions set ended = sqlc.arg(ended)::timestamptz
 where organization = sqlc.arg(organization) and id = sqlc.arg(id)
     and (ended is null or ended < sqlc.arg(ended)::timestamptz);
 

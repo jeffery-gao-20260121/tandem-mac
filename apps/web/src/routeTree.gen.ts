@@ -344,7 +344,12 @@ const ShellSystemIndexRoute = ShellSystemIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => ShellSystemRouteRoute,
-} as any)
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/system/index.component.vue'),
+    'default',
+  ),
+})
 const ShellSystemAuditRoute = ShellSystemAuditRouteImport.update({
   id: '/audit',
   path: '/audit',

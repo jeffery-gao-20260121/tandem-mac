@@ -2,9 +2,10 @@
 import type { Setting } from '@tandem/models/api'
 import { Undo2 } from '@lucide/vue'
 import { check } from '@tandem/common'
-import { Confirm, Panel, Tag } from '@tandem/components'
+import { Confirm, Panel } from '@tandem/components'
 import { usePlaceholder } from '@tandem/composables'
 import { useListSettings, useResetSetting, useSetSetting } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,7 +31,18 @@ const confirming = ref(false)
 const saving = ref(false)
 
 const own = (item: Setting) => item.origin === props.node
-const items = computed(() => [...(data.value ?? [])].sort((a, b) => Number(own(b)) - Number(own(a))))
+const items = computed(() => data.value ?? [])
+const sections = computed(() => {
+  const present = new Map(items.value.map((item) => [item.key, item]))
+  return [...types.value.values()].reduce<Array<{ category: string; items: Setting[] }>>((list, type) => {
+    const item = present.get(type.key)
+    if (!item) return list
+    const section = list.find((entry) => entry.category === type.category)
+    if (section) section.items.push(item)
+    else list.push({ category: type.category, items: [item] })
+    return list
+  }, [])
+})
 const current = (item: Setting) => (item.key in draft.value ? draft.value[item.key] : item.value)
 
 const changes = computed(() =>
@@ -91,62 +103,71 @@ watch(() => props.node, () => discard())
 </script>
 
 <template>
-  <Panel :title="t('settings.title')" :description="t('settings.precedence')" :message="items.length ? undefined : placeholder" flush>
-    <template v-if="writable" #actions>
-      <Button variant="outline" size="sm" class="font-normal" :disabled="!changes.length || saving" @click="discard()">
-        {{ t('ui.discard') }}
-      </Button>
-      <Button size="sm" :disabled="!changes.length || !valid || saving" @click="confirming = true">
-        {{ t('ui.save') }}
-      </Button>
-    </template>
-    <ul class="divide-y">
-      <li v-for="item in items" :key="item.key" class="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3" :class="{ 'bg-primary/4 shadow-[inset_3px_0_0_var(--primary)]': own(item) }">
-        <div class="min-w-0 flex-1 basis-72">
-          <p class="flex flex-wrap items-center gap-2 font-medium" :title="item.key">
-            {{ setting(item.key) }}
-            <Tag v-if="own(item)" tone="orange">
-              {{ t('settings.own') }}
-            </Tag>
-            <Tag v-if="cleared.includes(item.key)" tone="blue">
-              {{ t('settings.restoring') }}
-            </Tag>
-            <Tag v-else-if="changed(item.key)" tone="blue">
-              {{ t('settings.changed') }}
-            </Tag>
-          </p>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ hint(item.key) }}
-          </p>
-        </div>
-        <div class="flex w-60 min-w-0 flex-col items-end gap-1">
-          <SettingField
-            v-if="writable && types.get(item.key)"
-            :type="types.get(item.key)!"
-            :label="setting(item.key)"
-            :model-value="current(item)"
-            :invalid="invalid(item.key)"
-            :class="{ 'opacity-70': !own(item) && !changed(item.key) }"
-            @update:model-value="(value) => update(item.key, value)"
-          />
-          <p v-else class="max-w-full truncate" :class="own(item) ? 'font-semibold' : 'text-muted-foreground'">
-            {{ format(item.key, item.value) }}
-          </p>
-          <p class="max-w-full truncate text-xs text-muted-foreground">
-            {{ origin(item) }}
-          </p>
-        </div>
-        <div v-if="writable" class="flex w-28 justify-end">
-          <Button v-if="changed(item.key)" variant="ghost" size="xs" class="font-normal text-muted-foreground" @click="discard(item.key)">
-            <Undo2 />
-            {{ t('ui.undo') }}
-          </Button>
-          <Button v-else-if="own(item)" variant="ghost" size="xs" class="font-normal text-muted-foreground" @click="cleared = [...cleared, item.key]">
-            {{ t('settings.inherit') }}
-          </Button>
-        </div>
-      </li>
-    </ul>
+  <div class="flex flex-col gap-4">
+    <Panel v-if="!sections.length" :title="t('term.settings')" :message="placeholder" />
+    <Panel v-for="section in sections" :key="section.category" :title="t(`category.${section.category}`)" :description="t(`settings.categories.${section.category}`)" flush>
+      <ul class="divide-y">
+        <li
+          v-for="item in section.items"
+          :key="item.key"
+          class="grid items-center gap-x-8 gap-y-2 px-5 py-3 md:grid-cols-2"
+          :class="{ 'bg-primary/4 shadow-[inset_3px_0_0_var(--primary)]': own(item) }"
+        >
+          <div class="min-w-0">
+            <p class="flex flex-wrap items-center gap-2 font-medium" :title="item.key">
+              {{ setting(item.key) }}
+              <Badge v-if="cleared.includes(item.key)" variant="blue">
+                {{ t('settings.restoring') }}
+              </Badge>
+              <Badge v-else-if="changed(item.key)" variant="blue">
+                {{ t('settings.changed') }}
+              </Badge>
+            </p>
+            <p class="mt-0.5 text-xs text-muted-foreground">
+              {{ hint(item.key) }}
+            </p>
+          </div>
+          <div class="flex min-w-0 items-center gap-3">
+            <div class="flex w-56 shrink-0 items-center">
+              <SettingField
+                v-if="writable && types.get(item.key)"
+                :type="types.get(item.key)!"
+                :label="setting(item.key)"
+                :model-value="current(item)"
+                :invalid="invalid(item.key)"
+                :class="{ 'opacity-70': !own(item) && !changed(item.key) }"
+                @update:model-value="(value) => update(item.key, value)"
+              />
+              <span v-else class="truncate" :class="own(item) ? 'font-semibold' : 'text-muted-foreground'">
+                {{ format(item.key, item.value) }}
+              </span>
+            </div>
+            <Badge :variant="own(item) ? 'orange' : item.origin === null ? 'gray' : 'blue'">
+              {{ origin(item) }}
+            </Badge>
+            <Button v-if="writable && changed(item.key)" variant="ghost" size="xs" class="ml-auto font-normal text-muted-foreground" @click="discard(item.key)">
+              <Undo2 />
+              {{ t('ui.undo') }}
+            </Button>
+            <Button v-else-if="writable && own(item)" variant="ghost" size="xs" class="ml-auto font-normal text-muted-foreground" @click="cleared = [...cleared, item.key]">
+              {{ t('settings.inherit') }}
+            </Button>
+          </div>
+        </li>
+      </ul>
+    </Panel>
+
+    <div v-if="writable && changes.length" class="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background/95 px-5 py-3 shadow-lg backdrop-blur">
+      <span class="text-sm">{{ t('settings.unsaved', { n: changes.length }, changes.length) }}</span>
+      <span class="flex items-center gap-2">
+        <Button variant="outline" size="sm" class="font-normal" :disabled="saving" @click="discard()">
+          {{ t('ui.discard') }}
+        </Button>
+        <Button size="sm" :disabled="!valid || saving" @click="confirming = true">
+          {{ t('ui.save') }}
+        </Button>
+      </span>
+    </div>
 
     <Confirm v-model:open="confirming" :title="t('settings.confirm')" :description="t('settings.effect')" :action="t('ui.save')" variant="default" @confirm="save">
       <ul class="grid gap-1.5">
@@ -156,5 +177,5 @@ watch(() => props.node, () => discard())
         </li>
       </ul>
     </Confirm>
-  </Panel>
+  </div>
 </template>

@@ -10,14 +10,14 @@ type Registry struct {
 
 type Permission struct {
 	Name       string   `json:"name" doc:"Permission, such as iam.units.write; display name is permission.<name>"`
-	Scopes     []string `json:"scopes" doc:"Scope types it can be granted on: organization, unit, project, self, reports, or system for the system area"`
-	Principals []string `json:"principals" doc:"Principals it can be granted to: user, group and key"`
+	Scopes     []string `json:"scopes" doc:"Scope types it can be bound on: organization, unit, project, self, reports, or system for the system area"`
+	Principals []string `json:"principals" doc:"Principals it can be bound to: user, group and key"`
 }
 
 type Preset struct {
 	Slug        string   `json:"slug" doc:"Role slug"`
 	Permissions []string `json:"permissions" doc:"Permissions of the role"`
-	Implicit    bool     `json:"implicit" doc:"Implied on every member's self and not grantable, true for the member role"`
+	Implicit    bool     `json:"implicit" doc:"Implied on every member's self and not bindable, true for the member role"`
 }
 
 type ScopeType struct {
@@ -28,6 +28,7 @@ type ScopeType struct {
 
 type SettingType struct {
 	Key       string   `json:"key" doc:"Setting key"`
+	Category  string   `json:"category" enum:"plugin,reports" doc:"plugin settings reach the plugin through /v1/config and start from the member of the token; reports settings start from the chosen report scope"`
 	Type      string   `json:"type" enum:"bool,integer,number,string,enum,timezone,version" doc:"Value type"`
 	Default   any      `json:"default" doc:"Value when no node on the chain sets it"`
 	Minimum   *float64 `json:"minimum" nullable:"true" doc:"Smallest value of a number or integer"`

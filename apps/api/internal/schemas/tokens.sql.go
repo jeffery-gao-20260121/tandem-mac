@@ -74,6 +74,62 @@ func (q *Queries) PurgeTokens(ctx context.Context, before time.Time) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const reporting = `-- name: Reporting :many
+select width_bucket(t.started, $1::timestamptz[])::integer as bin,
+    count(distinct t.token) as tokens,
+    count(distinct s.email) as users
+from turns t
+join sessions s on s.organization = t.organization and s.id = t.session
+join members m on m.organization = s.organization and m.email = s.email
+left join units u on u.id = m.unit
+where t.organization = $2::uuid and t.token is not null
+    and t.started >= ($1::timestamptz[])[1]
+    and t.started < ($1::timestamptz[])[cardinality($1::timestamptz[])]
+    and ($3::boolean or u.path <@ $4::text[]::ltree[] or s.email = any($5::text[]))
+group by bin
+order by bin
+`
+
+type ReportingParams struct {
+	Bounds       []time.Time `db:"bounds"`
+	Organization string      `db:"organization"`
+	Whole        bool        `db:"whole"`
+	Paths        []string    `db:"paths"`
+	Emails       []string    `db:"emails"`
+}
+
+type ReportingRow struct {
+	Bin    int32 `db:"bin"`
+	Tokens int64 `db:"tokens"`
+	Users  int64 `db:"users"`
+}
+
+func (q *Queries) Reporting(ctx context.Context, arg ReportingParams) ([]ReportingRow, error) {
+	rows, err := q.db.Query(ctx, reporting,
+		arg.Bounds,
+		arg.Organization,
+		arg.Whole,
+		arg.Paths,
+		arg.Emails,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportingRow
+	for rows.Next() {
+		var i ReportingRow
+		if err := rows.Scan(&i.Bin, &i.Tokens, &i.Users); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeToken = `-- name: RevokeToken :execrows
 update tokens set revoked = now() where id = $1 and revoked is null
 `

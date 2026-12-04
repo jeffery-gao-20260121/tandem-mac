@@ -28,8 +28,8 @@ func files(directory string) http.Handler {
 		return http.HandlerFunc(missing)
 	}
 	modified := time.Now()
-	if info, err := fs.Stat(root, "index.html"); err == nil {
-		modified = info.ModTime()
+	if file, err := fs.Stat(root, "index.html"); err == nil {
+		modified = file.ModTime()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead || endpoint(r.URL.Path) {
@@ -38,7 +38,7 @@ func files(directory string) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name != "" && name != "index.html" {
-			if info, err := fs.Stat(root, name); err == nil && info.Mode().IsRegular() {
+			if file, err := fs.Stat(root, name); err == nil && file.Mode().IsRegular() {
 				if strings.HasPrefix(name, assets) {
 					w.Header().Set("Cache-Control", immutable)
 				}

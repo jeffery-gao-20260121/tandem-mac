@@ -19,7 +19,7 @@ const { registry } = useRegistry()
 
 const listed = computed(() => !props.choices)
 const { data: units } = useListUnits({ query: { enabled: computed(() => listed.value && allows({ permission: 'iam.units.read' })) } })
-const { data: projects } = useListProjects(undefined, { query: { enabled: computed(() => listed.value && allows({ permission: 'iam.projects.read' })) } })
+const { data: projects } = useListProjects({ limit: 200 }, { query: { enabled: computed(() => listed.value && allows({ permission: 'iam.projects.read' })) } })
 
 const allowed = (type: string) => !props.types || props.types.includes(type)
 const project = (item: { slug: string; name: string }, archived: boolean): Option => ({ value: item.slug, label: item.name, detail: archived ? t('lifecycle.archived') : item.slug })
@@ -36,7 +36,7 @@ const sources = computed(() => {
   const types = registry.value?.scopes ?? []
   return {
     scopes: types.filter((type) => (!type.object && !type.relative) || (type.relative && props.relative)),
-    objects: { unit: branches(units.value ?? []), project: (projects.value ?? []).map((item) => project(item, item.status === 'archived')) } as Record<string, Option[]>,
+    objects: { unit: branches(units.value ?? []), project: (projects.value?.items ?? []).map((item) => project(item, item.status === 'archived')) } as Record<string, Option[]>,
     types: types.flatMap((type) => (type.object ? [{ name: type.name, object: type.object }] : [])),
   }
 })

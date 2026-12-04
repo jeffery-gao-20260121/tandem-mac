@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { Project } from '@tandem/models/api'
 import { Plus } from '@lucide/vue'
-import { columnHelper, DataTable, Meter, Panel, Tag } from '@tandem/components'
+import { columnHelper, DataTable, Meter, Panel } from '@tandem/components'
 import { useFormats, usePlaceholder } from '@tandem/composables'
 import { useListProjects } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { useNavigate } from '@tanstack/vue-router'
 import { computed, h, ref } from 'vue'
@@ -16,9 +17,9 @@ const { t } = useI18n()
 const formats = useFormats()
 const navigate = useNavigate()
 
-const { data, isPending, error } = useListProjects(() => (props.path ? { unit: props.path } : {}))
+const { data, isPending, error } = useListProjects(() => ({ unit: props.path ? [props.path] : undefined, limit: 200 }))
 
-const projects = computed(() => (data.value ?? []).filter((project) => project.unit === props.path))
+const projects = computed(() => (data.value?.items ?? []).filter((project) => project.unit === props.path))
 const placeholder = usePlaceholder({ isPending, error }, () => t('unit.unowned'))
 const creating = ref(false)
 
@@ -29,7 +30,7 @@ const columns = column.columns([
     cell: ({ row }) => h('span', { class: 'flex flex-col' }, [h('span', { class: 'font-medium' }, row.original.name), h('span', { class: 'font-mono text-xs text-muted-foreground' }, row.original.slug)]),
   }),
   column.accessor('kind', { header: () => t('term.kind'), cell: ({ getValue }) => getValue() || '—', meta: { muted: true } }),
-  column.accessor('status', { header: () => t('term.status'), cell: ({ getValue }) => h(Tag, { tone: getValue() === 'active' ? 'green' : 'gray', dot: true }, () => t(`lifecycle.${getValue()}`)) }),
+  column.accessor('status', { header: () => t('term.status'), cell: ({ getValue }) => h(Badge, { variant: getValue() === 'active' ? 'green' : 'gray', dot: true }, () => t(`lifecycle.${getValue()}`)) }),
   column.accessor('budget', { header: () => t('term.budget'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end' } }),
   column.accessor('spent', {
     header: () => t('term.spent'),

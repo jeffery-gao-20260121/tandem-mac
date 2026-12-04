@@ -192,10 +192,8 @@ create table sessions (
     id text not null,
     email text not null,
     labels jsonb not null default '{}',
-    source text,
     started timestamptz,
     ended timestamptz,
-    reason text,
     primary key (organization, id),
     foreign key (organization, email) references members (organization, email)
 );
@@ -212,8 +210,6 @@ create table turns (
     session text not null,
     number integer not null check (number >= 1),
     started timestamptz not null,
-    ended timestamptz not null,
-    prompt integer not null,
     interrupted boolean not null default false,
     subagents integer not null default 0,
     labels jsonb not null default '{}',

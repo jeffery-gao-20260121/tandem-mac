@@ -9,11 +9,11 @@ export function useNames() {
   const allows = useAccess()
 
   const { data: tree } = useListUnits({ query: { enabled: computed(() => allows({ permission: 'iam.units.read' })) } })
-  const { data: catalog } = useListProjects(undefined, { query: { enabled: computed(() => allows({ permission: 'iam.projects.read' })) } })
+  const { data: catalog } = useListProjects({ limit: 200 }, { query: { enabled: computed(() => allows({ permission: 'iam.projects.read' })) } })
   const { data: options } = useListReportScopes({ query: { enabled: computed(() => allows({ permission: 'tandem.reports.read' })) } })
 
   const units = computed(() => new Map([...(options.value?.units ?? []), ...(tree.value ?? [])].map((item) => [item.path, item.name])))
-  const projects = computed(() => new Map([...(options.value?.filters ?? []), ...(catalog.value ?? [])].map((item) => [item.slug, item.name])))
+  const projects = computed(() => new Map([...(options.value?.filters ?? []), ...(catalog.value?.items ?? [])].map((item) => [item.slug, item.name])))
 
   const unit = (path: string | null) => (path === null ? t('ui.unassigned') : (units.value.get(path) ?? leaf(path)))
   const trail = (path: string | null) => (path === null ? unit(path) : lineage(path).map(unit).join(' › '))

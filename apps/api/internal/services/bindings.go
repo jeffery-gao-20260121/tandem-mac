@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,7 +16,6 @@ const (
 	relationOwn        = "own"
 	relationInherited  = "inherited"
 	relationDescendant = "descendant"
-	principalLimit     = 20
 )
 
 var scopes = []string{domain.ScopeOrganization, domain.ScopeUnit, domain.ScopeProject, domain.ScopeSelf, domain.ScopeReports}
@@ -69,55 +67,49 @@ func bound(row schemas.BindingsRow) domain.Target {
 	return domain.UnitTarget(row.Path)
 }
 
-func (s *Services) Bindings(ctx context.Context, viewer domain.Viewer, in models.BindingsInput) ([]models.Binding, error) {
-	coverage, err := s.scope(ctx, viewer, domain.BindingsRead)
-	if err != nil {
-		return nil, err
-	}
-	var at *place
-	if in.Node != "" {
-		found, err := s.node(ctx, viewer.Organization, in.Node)
+func (s *Services) Bindings(ctx context.Context, viewer domain.Viewer, in models.BindingsInput) (models.Page[models.Binding], error) {
+	return bindingCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.bindings.export"}, func() ([]models.Binding, error) {
+		coverage, err := s.scope(ctx, viewer, domain.BindingsRead)
 		if err != nil {
 			return nil, err
 		}
-		at = &found
-	}
-	filter := schemas.BindingsParams{Organization: viewer.Organization}
-	if in.Principal != "" {
-		kind, id, err := s.principal(ctx, viewer.Organization, in.Principal)
+		var at *place
+		if in.Node != "" {
+			found, err := s.node(ctx, viewer.Organization, in.Node)
+			if err != nil {
+				return nil, err
+			}
+			at = &found
+		}
+		rows, err := s.store.Bindings(ctx, schemas.BindingsParams{Organization: viewer.Organization})
+		if err != nil {
+			return nil, fmt.Errorf("list the bindings: %w", err)
+		}
+		roles, err := s.permissions(ctx, viewer.Organization)
 		if err != nil {
 			return nil, err
 		}
-		filter.PrincipalType, filter.PrincipalID = &kind, &id
-	}
-	rows, err := s.store.Bindings(ctx, filter)
-	if err != nil {
-		return nil, fmt.Errorf("list the bindings: %w", err)
-	}
-	roles, err := s.permissions(ctx, viewer.Organization)
-	if err != nil {
-		return nil, err
-	}
-	tree, err := s.tree(ctx, viewer.Organization)
-	if err != nil {
-		return nil, err
-	}
-	list := []models.Binding{}
-	for _, row := range rows {
-		if in.Role != "" && row.Role != in.Role || !coverage.Covers(bound(row)) {
-			continue
+		tree, err := s.tree(ctx, viewer.Organization)
+		if err != nil {
+			return nil, err
 		}
-		item := binding(row, tree, roles)
-		if at != nil {
-			relation, related := relate(*at, row)
-			if !related {
+		list := []models.Binding{}
+		for _, row := range rows {
+			if !coverage.Covers(bound(row)) {
 				continue
 			}
-			item.Relation = &relation
+			item := binding(row, tree, roles)
+			if at != nil {
+				relation, related := relate(*at, row)
+				if !related {
+					continue
+				}
+				item.Relation = &relation
+			}
+			list = append(list, item)
 		}
-		list = append(list, item)
-	}
-	return list, nil
+		return list, nil
+	})
 }
 
 func relate(at place, row schemas.BindingsRow) (string, bool) {
@@ -203,7 +195,7 @@ func (s *Services) CreateBinding(ctx context.Context, viewer domain.Viewer, in m
 	}
 	permissions, known := roles[in.Role]
 	if !known {
-		return models.Binding{}, domain.Invalid(fmt.Sprintf("Role %s does not exist or cannot be granted", in.Role))
+		return models.Binding{}, domain.Invalid(fmt.Sprintf("Role %s does not exist or cannot be bound", in.Role))
 	}
 	reference, err := domain.ParseReference(in.Scope, scopes...)
 	if err != nil {
@@ -219,7 +211,7 @@ func (s *Services) CreateBinding(ctx context.Context, viewer domain.Viewer, in m
 	}
 	effective := domain.Catalog.Effective(permissions, at.scope.Type, kind)
 	if len(effective) == 0 {
-		return models.Binding{}, domain.Invalid(fmt.Sprintf("No permission of %s can be granted on %s to a %s", in.Role, at.scope.Type, kind))
+		return models.Binding{}, domain.Invalid(fmt.Sprintf("No permission of %s can be bound on %s to a %s", in.Role, at.scope.Type, kind))
 	}
 	if at.scope.Relative() {
 		at.target = domain.Target{}
@@ -284,39 +276,36 @@ func (s *Services) DeleteBinding(ctx context.Context, viewer domain.Viewer, in m
 	})
 }
 
-func (s *Services) Principals(ctx context.Context, viewer domain.Viewer, in models.PrincipalsInput) ([]models.Principal, error) {
-	if _, err := s.scope(ctx, viewer, domain.BindingsWrite); err != nil {
-		return nil, err
-	}
-	query := strings.ToLower(strings.TrimSpace(in.Query))
-	members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Status: new(schemas.StatusActive)})
-	if err != nil {
-		return nil, fmt.Errorf("search the members: %w", err)
-	}
-	tree, err := s.tree(ctx, viewer.Organization)
-	if err != nil {
-		return nil, err
-	}
-	list := []models.Principal{}
-	for _, row := range members {
-		if len(list) < principalLimit && matches(query, row.Member.Email, row.Member.Name) {
+func (s *Services) Principals(ctx context.Context, viewer domain.Viewer, in models.PrincipalsInput) (models.Page[models.Principal], error) {
+	return principalCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.bindings.export"}, func() ([]models.Principal, error) {
+		if _, err := s.scope(ctx, viewer, domain.BindingsWrite); err != nil {
+			return nil, err
+		}
+		members, err := s.store.Members(ctx, schemas.MembersParams{Organization: viewer.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Status: new(schemas.StatusActive)})
+		if err != nil {
+			return nil, fmt.Errorf("search the members: %w", err)
+		}
+		tree, err := s.tree(ctx, viewer.Organization)
+		if err != nil {
+			return nil, err
+		}
+		list := []models.Principal{}
+		for _, row := range members {
 			list = append(list, models.Principal{Principal: domain.PrincipalUser + ":" + row.Member.Email, Name: row.Member.Name, Unit: slugs(tree, row.Member.Unit)})
 		}
-	}
-	groups, err := s.store.Groups(ctx, schemas.GroupsParams{Organization: viewer.Organization})
-	if err != nil {
-		return nil, fmt.Errorf("search the groups: %w", err)
-	}
-	sizes, err := s.sizes(ctx, viewer.Organization)
-	if err != nil {
-		return nil, err
-	}
-	for _, row := range groups {
-		if len(list) < principalLimit && matches(query, row.Slug, row.Name) {
+		groups, err := s.store.Groups(ctx, schemas.GroupsParams{Organization: viewer.Organization})
+		if err != nil {
+			return nil, fmt.Errorf("search the groups: %w", err)
+		}
+		sizes, err := s.sizes(ctx, viewer.Organization)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range groups {
 			list = append(list, models.Principal{Principal: domain.PrincipalGroup + ":" + row.Slug, Name: row.Name, Size: new(sizes[row.ID])})
 		}
-	}
-	return list, nil
+		return list, nil
+	})
 }
 
 func (s *Services) sizes(ctx context.Context, organization string) (map[int64]int64, error) {
@@ -331,6 +320,40 @@ func (s *Services) sizes(ctx context.Context, organization string) (map[int64]in
 	return sizes, nil
 }
 
-func matches(query string, values ...string) bool {
-	return query == "" || slices.ContainsFunc(values, func(value string) bool { return strings.Contains(strings.ToLower(value), query) })
+var bindingCatalog = catalog[models.Binding]{
+	key: func(b models.Binding) string { return fmt.Sprintf("%020d", b.ID) },
+	sorts: map[string]func(models.Binding) any{
+		"principal": func(b models.Binding) any { return b.Principal },
+		"name":      func(b models.Binding) any { return b.Name },
+		"role":      func(b models.Binding) any { return b.Role },
+		"scope":     func(b models.Binding) any { return b.Scope },
+	},
+	filters: map[string]func(models.Binding) []string{
+		"principal":      func(b models.Binding) []string { return one(b.Principal) },
+		"role":           func(b models.Binding) []string { return one(b.Role) },
+		"scope":          func(b models.Binding) []string { return one(b.Scope) },
+		"scope_type":     func(b models.Binding) []string { kind, _, _ := strings.Cut(b.Scope, ":"); return one(kind) },
+		"principal_type": func(b models.Binding) []string { kind, _, _ := strings.Cut(b.Principal, ":"); return one(kind) },
+		"relation":       func(b models.Binding) []string { return present(b.Relation) },
+	},
+	search: []func(models.Binding) string{
+		func(b models.Binding) string { return b.Principal },
+		func(b models.Binding) string { return b.Name },
+		func(b models.Binding) string { return b.Scope },
+	},
+}
+
+var principalCatalog = catalog[models.Principal]{
+	key: func(p models.Principal) string { return p.Principal },
+	sorts: map[string]func(models.Principal) any{
+		"name":      func(p models.Principal) any { return p.Name },
+		"principal": func(p models.Principal) any { return p.Principal },
+	},
+	filters: map[string]func(models.Principal) []string{
+		"type": func(p models.Principal) []string { kind, _, _ := strings.Cut(p.Principal, ":"); return one(kind) },
+	},
+	search: []func(models.Principal) string{
+		func(p models.Principal) string { return p.Name },
+		func(p models.Principal) string { return p.Principal },
+	},
 }

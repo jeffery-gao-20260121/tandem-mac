@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { Change } from '@tandem/models/api'
 import { CircleAlert, FileUp } from '@lucide/vue'
-import { columnHelper, DataTable, Segment, Tag } from '@tandem/components'
+import { columnHelper, DataTable } from '@tandem/components'
 import { useOptions } from '@tandem/composables'
 import { ImportInput } from '@tandem/models/api'
 import { useImportMembers, usePreviewMemberImport } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Alert, AlertDescription, AlertTitle } from '@tandem/shadcn/components/alert'
 import { Button } from '@tandem/shadcn/components/button'
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '@tandem/shadcn/components/dialog'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@tandem/shadcn/components/field'
+import { ToggleGroup, ToggleGroupItem } from '@tandem/shadcn/components/toggle-group'
 import { useForm } from '@tanstack/vue-form'
 import { useFileDialog } from '@vueuse/core'
 import { computed, h, ref, watch } from 'vue'
@@ -79,7 +81,7 @@ const tones = { create: 'green', update: 'blue', deactivate: 'red' } as const
 
 const column = columnHelper<Change>()
 const columns = column.columns([
-  column.accessor('action', { header: () => t('term.change'), cell: ({ getValue }) => h(Tag, { tone: tones[getValue()] }, () => t(`change.${getValue()}`)) }),
+  column.accessor('action', { header: () => t('term.change'), cell: ({ getValue }) => h(Badge, { variant: tones[getValue()] }, () => t(`change.${getValue()}`)) }),
   column.accessor('line', { header: () => t('members.line'), cell: ({ getValue }) => getValue() || '—', meta: { muted: true } }),
   column.accessor('after.email', { header: () => t('term.email') }),
   column.accessor('after.name', { header: () => t('term.name') }),
@@ -95,7 +97,7 @@ const columns = column.columns([
   }),
   column.accessor('after.status', {
     header: () => t('term.status'),
-    cell: ({ getValue }) => h(Tag, { tone: getValue() === 'active' ? 'green' : 'gray', dot: true }, () => t(`membership.${getValue()}`)),
+    cell: ({ getValue }) => h(Badge, { variant: getValue() === 'active' ? 'green' : 'gray', dot: true }, () => t(`membership.${getValue()}`)),
   }),
 ])
 </script>
@@ -128,7 +130,11 @@ const columns = column.columns([
             <Field>
               <FieldLabel>{{ t('members.mode') }}</FieldLabel>
               <div>
-                <Segment :model-value="field.state.value" :options="modes" :label="t('members.mode')" class="w-fit" @update:model-value="field.handleChange" />
+                <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="field.state.value" :aria-label="t('members.mode')" @update:model-value="(value) => value && field.handleChange(value as typeof field.state.value)">
+                  <ToggleGroupItem v-for="option in modes" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
               <FieldDescription>{{ t(`members.modes.${mode}`) }}</FieldDescription>
             </Field>

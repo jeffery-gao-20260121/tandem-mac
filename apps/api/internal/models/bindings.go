@@ -12,9 +12,16 @@ type Binding struct {
 }
 
 type BindingsInput struct {
-	Node      string `query:"node" doc:"organization, unit:<slug path> or project:<slug>: only bindings on it, above it and below it, each marked with its relation"`
-	Principal string `query:"principal" doc:"Only bindings of user:<email> or group:<slug>"`
-	Role      string `query:"role" pattern:"^[a-z0-9-]{1,64}$" doc:"Only bindings of this role"`
+	Node string `query:"node" doc:"organization, unit:<slug path> or project:<slug>: only bindings on it, above it and below it, each marked with its relation"`
+	Window
+	Sort          string   `query:"sort" enum:"principal,-principal,name,-name,role,-role,scope,-scope" doc:"Field to sort by, - in front for descending; in creation order when omitted"`
+	Q             string   `query:"q" maxLength:"200" search:"principal,name,scope" doc:"Case-insensitive search in principal, name, scope"`
+	Principal     []string `query:"principal" doc:"user:<email> or group:<slug>"`
+	Role          []string `query:"role" facet:"true" doc:"Role slugs"`
+	Scope         []string `query:"scope" doc:"Scopes such as unit:rd"`
+	ScopeType     []string `query:"scope_type" enum:"organization,unit,project,self,reports" facet:"true" doc:"Type of the scope"`
+	PrincipalType []string `query:"principal_type" enum:"user,group" facet:"true" doc:"user, group"`
+	Relation      []string `query:"relation" enum:"own,inherited,descendant" facet:"true" doc:"With node only: own, inherited, descendant"`
 }
 
 type BindingInput struct {
@@ -39,5 +46,8 @@ type Principal struct {
 }
 
 type PrincipalsInput struct {
-	Query string `query:"query" maxLength:"200" doc:"Part of a name, email or group slug"`
+	Window
+	Sort string   `query:"sort" enum:"name,-name,principal,-principal" default:"name" doc:"Field to sort by, - in front for descending; the principal breaks ties"`
+	Q    string   `query:"q" maxLength:"200" search:"name,principal" doc:"Case-insensitive search in name, principal"`
+	Type []string `query:"type" enum:"user,group" facet:"true" doc:"user, group"`
 }

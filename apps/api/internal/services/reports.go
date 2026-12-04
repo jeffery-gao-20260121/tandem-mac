@@ -1,14 +1,10 @@
 package services
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/csv"
 	"fmt"
-	"mime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -76,7 +72,7 @@ type selection struct {
 	tree      domain.Tree
 	ratio     float64
 	threshold int64
-	people    []schemas.RosterRow
+	members   []schemas.RosterRow
 }
 
 type reporting struct {
@@ -133,7 +129,7 @@ func (s *Services) MySessions(ctx context.Context, viewer domain.Viewer, in mode
 	if err != nil {
 		return models.SessionPage{}, err
 	}
-	return s.sessions(ctx, viewer.Organization, member, frame{}, in)
+	return s.sessions(ctx, viewer, member, frame{}, in)
 }
 
 func (s *Services) MemberReport(ctx context.Context, viewer domain.Viewer, in models.MemberReportInput) (models.Report, error) {
@@ -149,7 +145,7 @@ func (s *Services) MemberSessions(ctx context.Context, viewer domain.Viewer, in 
 	if err != nil {
 		return models.SessionPage{}, err
 	}
-	return s.sessions(ctx, viewer.Organization, member, chosen.frame, in.SessionsInput)
+	return s.sessions(ctx, viewer, member, chosen.frame, in.SessionsInput)
 }
 
 func (s *Services) myself(ctx context.Context, actor domain.Actor) (schemas.MemberRow, error) {
@@ -174,12 +170,12 @@ func (s *Services) myself(ctx context.Context, actor domain.Actor) (schemas.Memb
 }
 
 func (s *Services) subject(ctx context.Context, viewer domain.Viewer, scope, email string, period domain.Range) (selection, schemas.MemberRow, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, scope, "", period)
+	chosen, err := s.choose(ctx, viewer, view{permission: domain.ReportsRead, scope: scope, period: period})
 	if err != nil {
 		return chosen, schemas.MemberRow{}, err
 	}
 	email = strings.ToLower(email)
-	if !slices.ContainsFunc(chosen.people, func(row schemas.RosterRow) bool { return row.Email == email }) {
+	if !slices.ContainsFunc(chosen.members, func(row schemas.RosterRow) bool { return row.Email == email }) {
 		return chosen, schemas.MemberRow{}, domain.Missing("The member is not in this scope")
 	}
 	member, err := s.member(ctx, viewer.Organization, email)
@@ -258,7 +254,16 @@ func (s *Services) report(ctx context.Context, organization string, member schem
 	}, nil
 }
 
-func (s *Services) sessions(ctx context.Context, organization string, member schemas.MemberRow, scope frame, in models.SessionsInput) (models.SessionPage, error) {
+func (s *Services) sessions(ctx context.Context, viewer domain.Viewer, member schemas.MemberRow, scope frame, in models.SessionsInput) (models.SessionPage, error) {
+	w, err := paging(in)
+	if err != nil {
+		return models.SessionPage{}, err
+	}
+	if w.export {
+		if err := s.can(ctx, viewer, domain.ReportsExport, memberTarget(member)); err != nil {
+			return models.SessionPage{}, err
+		}
+	}
 	location, err := time.LoadLocation(member.Member.Timezone)
 	if err != nil {
 		return models.SessionPage{}, fmt.Errorf("load the time zone of %s: %w", member.Member.Email, err)
@@ -266,7 +271,7 @@ func (s *Services) sessions(ctx context.Context, organization string, member sch
 	period := domain.Range(in.Range).Period(domain.Day(s.now(), location))
 	rows, err := s.store.MemberSessions(ctx, schemas.MemberSessionsParams{
 		Timezone:     member.Member.Timezone,
-		Organization: organization,
+		Organization: viewer.Organization,
 		Email:        member.Member.Email,
 		Filtered:     scope.filtered,
 		Project:      scope.project,
@@ -276,33 +281,47 @@ func (s *Services) sessions(ctx context.Context, organization string, member sch
 	if err != nil {
 		return models.SessionPage{}, fmt.Errorf("list the sessions of %s: %w", member.Member.Email, err)
 	}
-	totals := map[time.Time]models.SessionDay{}
+	totals := map[string]models.SessionDay{}
+	items := make([]models.SessionItem, 0, len(rows))
 	for _, row := range rows {
-		total := totals[row.Day]
-		total.Sessions++
-		total.Turns += row.Turns
-		totals[row.Day] = total
-	}
-	page := models.SessionPage{Total: int64(len(rows)), Days: []models.SessionDay{}}
-	start := min((in.Page-1)*domain.PageSize, len(rows))
-	for _, row := range rows[start:min(start+domain.PageSize, len(rows))] {
 		date := row.Day.Format(time.DateOnly)
-		if len(page.Days) == 0 || page.Days[len(page.Days)-1].Date != date {
-			total := totals[row.Day]
-			page.Days = append(page.Days, models.SessionDay{Date: date, Sessions: total.Sessions, Turns: total.Turns, Items: []models.SessionItem{}})
-		}
-		current := &page.Days[len(page.Days)-1]
-		current.Items = append(current.Items, models.SessionItem{Session: row.Session, Folder: optional(row.Folder), Started: row.Started, Turns: row.Turns, Tokens: row.Tokens, Cost: row.Cost})
+		total := totals[date]
+		total.Date, total.Sessions, total.Turns = date, total.Sessions+1, total.Turns+row.Turns
+		totals[date] = total
+		items = append(items, models.SessionItem{Date: date, Session: row.Session, Folder: optional(row.Folder), Started: row.Started, Turns: row.Turns, Tokens: row.Tokens, Cost: row.Cost})
 	}
-	return page, nil
+	page := models.SessionPage{Page: sessionCatalog.apply(items, in, w), Days: []models.SessionDay{}}
+	for _, item := range page.Items {
+		if !slices.ContainsFunc(page.Days, func(day models.SessionDay) bool { return day.Date == item.Date }) {
+			page.Days = append(page.Days, totals[item.Date])
+		}
+	}
+	return page, s.exported(ctx, viewer, domain.ReportsExport, w, len(page.Items))
+}
+
+var sessionCatalog = catalog[models.SessionItem]{
+	key: func(i models.SessionItem) string { return i.Date + " " + i.Session },
+	sorts: map[string]func(models.SessionItem) any{
+		"started_at": func(i models.SessionItem) any { return i.Started },
+		"turns":      func(i models.SessionItem) any { return i.Turns },
+		"tokens":     func(i models.SessionItem) any { return i.Tokens },
+		"cost":       func(i models.SessionItem) any { return i.Cost },
+	},
+	filters: map[string]func(models.SessionItem) []string{
+		"folder": func(i models.SessionItem) []string { return present(i.Folder) },
+	},
+	search: []func(models.SessionItem) string{
+		func(i models.SessionItem) string { return plain(i.Folder) },
+		func(i models.SessionItem) string { return i.Session },
+	},
 }
 
 func (s *Services) options(ctx context.Context, viewer domain.Viewer, permission string) (options, error) {
-	grants, err := s.grants(ctx, viewer)
+	entitlements, err := s.entitlements(ctx, viewer)
 	if err != nil {
 		return options{}, err
 	}
-	coverage := cover(grants, permission)
+	coverage := cover(entitlements, permission)
 	tree, err := s.tree(ctx, viewer.Organization)
 	if err != nil {
 		return options{}, err
@@ -312,7 +331,7 @@ func (s *Services) options(ctx context.Context, viewer domain.Viewer, permission
 		return options{}, fmt.Errorf("list the projects: %w", err)
 	}
 	choices := options{coverage: coverage, organization: coverage.Whole, tree: tree, all: all}
-	for _, g := range grants {
+	for _, g := range entitlements {
 		if g.Scope.Type == domain.ScopeReports && slices.Contains(g.Permissions, permission) {
 			choices.reports = true
 		}
@@ -387,21 +406,28 @@ func parentPath(path string) string {
 	return ""
 }
 
-func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission, scope, filter string, period domain.Range) (selection, error) {
+type view struct {
+	permission string
+	scope      string
+	project    string
+	period     domain.Range
+}
+
+func (s *Services) choose(ctx context.Context, viewer domain.Viewer, c view) (selection, error) {
 	if err := admitted(viewer); err != nil {
 		return selection{}, err
 	}
-	choices, err := s.options(ctx, viewer, permission)
+	choices, err := s.options(ctx, viewer, c.permission)
 	if err != nil {
 		return selection{}, err
 	}
 	if choices.empty() {
-		return selection{}, domain.Denial{Permission: permission}
+		return selection{}, domain.Denial{Permission: c.permission}
 	}
-	if scope == "" {
-		scope = choices.fallback()
+	if c.scope == "" {
+		c.scope = choices.fallback()
 	}
-	reference, err := domain.ParseReference(scope, reportScopes...)
+	reference, err := domain.ParseReference(c.scope, reportScopes...)
 	if err != nil {
 		return selection{}, err
 	}
@@ -411,7 +437,7 @@ func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission,
 	switch reference.Type {
 	case domain.ScopeOrganization:
 		if !choices.organization {
-			return chosen, domain.Denial{Permission: permission}
+			return chosen, domain.Denial{Permission: c.permission}
 		}
 	case domain.ScopeUnit:
 		unit, found := choices.tree.Find(reference.Value)
@@ -419,7 +445,7 @@ func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission,
 			return chosen, domain.Invalid("A unit scope needs the slug path of an existing unit")
 		}
 		if !choices.coverage.Unit(unit.Path) {
-			return chosen, domain.Denial{Permission: permission}
+			return chosen, domain.Denial{Permission: c.permission}
 		}
 		chosen.unit, chain = unit, domain.Chain(nil, unit.Path)
 	case domain.ScopeProject:
@@ -429,13 +455,13 @@ func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission,
 		}
 		project := choices.all[index]
 		if !choices.coverage.Covers(domain.ProjectTarget(project.Project.ID, project.Path)) {
-			return chosen, domain.Denial{Permission: permission}
+			return chosen, domain.Denial{Permission: c.permission}
 		}
 		participants, chain = project.Project.ID, domain.Chain(&project.Project.ID, plain(project.Path))
 		chosen.filtered, chosen.project = true, &participants
 	case domain.ScopeReports:
 		if !choices.reports {
-			return chosen, domain.Denial{Permission: permission}
+			return chosen, domain.Denial{Permission: c.permission}
 		}
 		member, err := s.member(ctx, viewer.Organization, viewer.Email)
 		if err != nil {
@@ -443,15 +469,15 @@ func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission,
 		}
 		chain = domain.Chain(nil, plain(member.Path))
 	}
-	if filter != "" {
+	if c.project != "" {
 		if reference.Type == domain.ScopeProject {
 			return chosen, domain.Invalid("A project scope takes no project filter")
 		}
-		chosen.filtered, chosen.filter = true, &filter
-		if filter != unattributed {
-			index := slices.IndexFunc(choices.all, func(row schemas.ProjectsRow) bool { return row.Project.Slug == filter })
+		chosen.filtered, chosen.filter = true, &c.project
+		if c.project != unattributed {
+			index := slices.IndexFunc(choices.all, func(row schemas.ProjectsRow) bool { return row.Project.Slug == c.project })
 			if index < 0 {
-				return chosen, domain.Missing(fmt.Sprintf("Project %s not found", filter))
+				return chosen, domain.Missing(fmt.Sprintf("Project %s not found", c.project))
 			}
 			chosen.project = &choices.all[index].Project.ID
 		}
@@ -471,29 +497,29 @@ func (s *Services) choose(ctx context.Context, viewer domain.Viewer, permission,
 	now := s.now()
 	today := domain.Day(now, location)
 	chosen.organization, chosen.timezone, chosen.location, chosen.now, chosen.today = viewer.Organization, settings.Timezone, location, now, today
-	chosen.period, chosen.ratio, chosen.threshold = period.Period(today), settings.Ratio, settings.Threshold
-	people := schemas.RosterParams{Organization: viewer.Organization, Fresh: domain.Fresh(now), Paths: []string{}, Emails: []string{}}
+	chosen.period, chosen.ratio, chosen.threshold = c.period.Period(today), settings.Ratio, settings.Threshold
+	query := schemas.RosterParams{Organization: viewer.Organization, Fresh: domain.Fresh(now), Paths: []string{}, Emails: []string{}}
 	switch reference.Type {
 	case domain.ScopeOrganization:
-		people.Whole = true
+		query.Whole = true
 	case domain.ScopeUnit:
-		people.Paths = []string{chosen.unit.Path}
+		query.Paths = []string{chosen.unit.Path}
 	case domain.ScopeProject:
 		trend := chosen.period.Trend()
-		if people.Emails, err = s.store.Participants(ctx, schemas.ParticipantsParams{Organization: viewer.Organization, Project: participants,
+		if query.Emails, err = s.store.Participants(ctx, schemas.ParticipantsParams{Organization: viewer.Organization, Project: participants,
 			Since: trend.Since(location), Until: trend.Until(location)}); err != nil {
 			return chosen, fmt.Errorf("find the members of the project: %w", err)
 		}
 	case domain.ScopeReports:
-		if people.Emails, err = s.store.Reports(ctx, schemas.ReportsParams{Organization: viewer.Organization, Email: viewer.Email}); err != nil {
+		if query.Emails, err = s.store.Reports(ctx, schemas.ReportsParams{Organization: viewer.Organization, Email: viewer.Email}); err != nil {
 			return chosen, fmt.Errorf("trace the reporting line: %w", err)
 		}
 	}
-	if chosen.people, err = s.store.Roster(ctx, people); err != nil {
+	if chosen.members, err = s.store.Roster(ctx, query); err != nil {
 		return chosen, fmt.Errorf("list the members of %s: %w", chosen.label, err)
 	}
-	chosen.emails = make([]string, 0, len(chosen.people))
-	for _, person := range chosen.people {
+	chosen.emails = make([]string, 0, len(chosen.members))
+	for _, person := range chosen.members {
 		chosen.emails = append(chosen.emails, person.Email)
 	}
 	return chosen, nil
@@ -504,7 +530,7 @@ func (c selection) scope() models.Scope {
 }
 
 func (s *Services) Overview(ctx context.Context, viewer domain.Viewer, in models.ScopeRangeInput) (models.Overview, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, in.Scope, in.Project, domain.Range(in.Range))
+	chosen, err := s.choose(ctx, viewer, view{permission: domain.ReportsRead, scope: in.Scope, project: in.Project, period: domain.Range(in.Range)})
 	if err != nil {
 		return models.Overview{}, err
 	}
@@ -572,17 +598,34 @@ func (s *Services) Overview(ctx context.Context, viewer domain.Viewer, in models
 	}, nil
 }
 
-func (s *Services) Activities(ctx context.Context, viewer domain.Viewer, in models.ScopeRangeInput) (models.Activities, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, in.Scope, in.Project, domain.Range(in.Range))
+func (s *Services) listing(ctx context.Context, viewer domain.Viewer, in any, c view) (selection, pager, error) {
+	w, err := paging(in)
+	if err != nil {
+		return selection{}, w, err
+	}
+	c.permission = domain.ReportsRead
+	if w.export {
+		c.permission = domain.ReportsExport
+	}
+	chosen, err := s.choose(ctx, viewer, c)
+	return chosen, w, err
+}
+
+func (s *Services) Activities(ctx context.Context, viewer domain.Viewer, in models.ActivitiesInput) (models.Activities, error) {
+	chosen, w, err := s.listing(ctx, viewer, in, view{scope: in.Scope, project: in.Project, period: domain.Range(in.Range)})
 	if err != nil {
 		return models.Activities{}, err
 	}
 	members, err := s.activities(ctx, chosen)
-	return models.Activities{Scope: chosen.scope(), Range: chosen.span(), Members: members}, err
+	if err != nil {
+		return models.Activities{}, err
+	}
+	page := activityCatalog.apply(members, in, w)
+	return models.Activities{Scope: chosen.scope(), Range: chosen.span(), Page: page}, s.exported(ctx, viewer, domain.ReportsExport, w, len(page.Items))
 }
 
 func (s *Services) List(ctx context.Context, viewer domain.Viewer, in models.ListInput) (models.List, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, in.Scope, "", domain.RangeWeek)
+	chosen, w, err := s.listing(ctx, viewer, in, view{scope: in.Scope, period: domain.RangeWeek})
 	if err != nil {
 		return models.List{}, err
 	}
@@ -590,91 +633,116 @@ func (s *Services) List(ctx context.Context, viewer domain.Viewer, in models.Lis
 	if err != nil {
 		return models.List{}, err
 	}
+	page := activityCatalog.apply(lists[domain.Kind(in.Kind)], in, w)
 	return models.List{
-		Activities: models.Activities{Scope: chosen.scope(), Range: chosen.span(), Members: lists[domain.Kind(in.Kind)]},
+		Activities: models.Activities{Scope: chosen.scope(), Range: chosen.span(), Page: page},
 		Segments:   models.Segments{Heavy: int64(len(lists[domain.KindHeavy])), Low: int64(len(lists[domain.KindLow])), Idle: int64(len(lists[domain.KindIdle]))},
-	}, nil
+	}, s.exported(ctx, viewer, domain.ReportsExport, w, len(page.Items))
 }
 
-func (s *Services) Breakdown(ctx context.Context, viewer domain.Viewer, in models.ScopeRangeInput) (models.Breakdown, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, in.Scope, in.Project, domain.Range(in.Range))
+func (s *Services) Breakdown(ctx context.Context, viewer domain.Viewer, in models.BreakdownInput) (models.Breakdown, error) {
+	chosen, w, err := s.listing(ctx, viewer, in, view{scope: in.Scope, project: in.Project, period: domain.Range(in.Range)})
 	if err != nil {
 		return models.Breakdown{}, err
 	}
 	branches, err := s.branches(ctx, chosen)
-	return models.Breakdown{Scope: chosen.scope(), Range: chosen.span(), Units: branches}, err
+	if err != nil {
+		return models.Breakdown{}, err
+	}
+	page := branchCatalog.apply(branches, in, w)
+	return models.Breakdown{Scope: chosen.scope(), Range: chosen.span(), Page: page}, s.exported(ctx, viewer, domain.ReportsExport, w, len(page.Items))
 }
 
 func (s *Services) Spendings(ctx context.Context, viewer domain.Viewer, in models.ProjectsReportInput) (models.Spendings, error) {
-	chosen, err := s.choose(ctx, viewer, domain.ReportsRead, in.Scope, "", domain.Range(in.Range))
+	chosen, w, err := s.listing(ctx, viewer, in, view{scope: in.Scope, period: domain.Range(in.Range)})
 	if err != nil {
 		return models.Spendings{}, err
 	}
 	projects, err := s.spendings(ctx, viewer, chosen)
-	return models.Spendings{Scope: chosen.scope(), Range: chosen.span(), Weeks: chosen.weeks(), Projects: projects}, err
+	if err != nil {
+		return models.Spendings{}, err
+	}
+	page := spendingCatalog.apply(projects, in, w)
+	return models.Spendings{Scope: chosen.scope(), Range: chosen.span(), Weeks: chosen.weeks(), Page: page}, s.exported(ctx, viewer, domain.ReportsExport, w, len(page.Items))
 }
 
-func (s *Services) Export(ctx context.Context, viewer domain.Viewer, in models.ExportInput) (models.Export, error) {
-	period, filter := domain.Range(in.Range), in.Project
-	switch in.View {
-	case "lists":
-		period, filter = domain.RangeWeek, ""
-	case "projects":
-		filter = ""
-	}
-	chosen, err := s.choose(ctx, viewer, domain.ReportsExport, in.Scope, filter, period)
-	if err != nil {
-		return models.Export{}, err
-	}
-	details := map[string]any{"scope": chosen.label, "project": chosen.filter}
-	name := in.View
-	var table [][]string
-	switch in.View {
-	case "members":
-		members, err := s.activities(ctx, chosen)
-		if err != nil {
-			return models.Export{}, err
+var activityCatalog = catalog[models.Activity]{
+	key: func(a models.Activity) string { return a.Email },
+	sorts: map[string]func(models.Activity) any{
+		"name":        func(a models.Activity) any { return a.Name },
+		"unit":        func(a models.Activity) any { return a.Unit },
+		"active_days": func(a models.Activity) any { return a.Days },
+		"sessions":    func(a models.Activity) any { return a.Sessions },
+		"turns":       func(a models.Activity) any { return a.Turns },
+		"tokens":      func(a models.Activity) any { return a.Tokens },
+		"cost":        func(a models.Activity) any { return a.Cost },
+		"seen_at":     func(a models.Activity) any { return a.Seen },
+	},
+	filters: map[string]func(models.Activity) []string{
+		"unit":    func(a models.Activity) []string { return ancestry(a.Unit) },
+		"account": func(a models.Activity) []string { return one(a.Account) },
+		"status":  func(a models.Activity) []string { return one(a.Status) },
+		"plugin":  func(a models.Activity) []string { return one(a.Plugin) },
+	},
+	search: []func(models.Activity) string{
+		func(a models.Activity) string { return a.Name },
+		func(a models.Activity) string { return a.Email },
+	},
+}
+
+var branchCatalog = catalog[models.Branch]{
+	key: func(b models.Branch) string { return b.Type + " " + plain(b.Unit) },
+	sorts: map[string]func(models.Branch) any{
+		"name":        func(b models.Branch) any { return b.Name },
+		"members":     func(b models.Branch) any { return b.Members },
+		"users":       func(b models.Branch) any { return b.Users },
+		"active_rate": func(b models.Branch) any { return b.ActiveRate },
+		"turns":       func(b models.Branch) any { return b.Turns },
+		"tokens":      func(b models.Branch) any { return b.Tokens },
+		"cost":        func(b models.Branch) any { return b.Cost },
+	},
+	search: []func(models.Branch) string{
+		func(b models.Branch) string { return plain(b.Name) },
+		func(b models.Branch) string { return plain(b.Unit) },
+	},
+}
+
+var spendingCatalog = catalog[models.Spending]{
+	key: func(p models.Spending) string {
+		if p.Project == nil {
+			return ""
 		}
-		details["range"] = in.Range
-		table = tabulate(members)
-	case "lists":
-		if in.Kind == "" {
-			return models.Export{}, domain.Invalid("kind is required to export a list")
-		}
-		lists, err := s.segment(ctx, chosen)
-		if err != nil {
-			return models.Export{}, err
-		}
-		details["kind"] = in.Kind
-		name += "-" + in.Kind
-		table = tabulate(lists[domain.Kind(in.Kind)])
-	case "projects":
-		projects, err := s.spendings(ctx, viewer, chosen)
-		if err != nil {
-			return models.Export{}, err
-		}
-		details["range"] = in.Range
-		table = ledger(projects)
-	default:
-		branches, err := s.branches(ctx, chosen)
-		if err != nil {
-			return models.Export{}, err
-		}
-		details["range"] = in.Range
-		table = chart(branches)
-	}
-	table = table[:min(len(table), domain.ExportLimit+1)]
-	details["rows"] = len(table) - 1
-	var body bytes.Buffer
-	writer := csv.NewWriter(&body)
-	if err := writer.WriteAll(table); err != nil {
-		return models.Export{}, fmt.Errorf("write the CSV: %w", err)
-	}
-	if err := record(ctx, s.store, audit{organization: viewer.Organization, actor: viewer, action: domain.ReportsExport, kind: "report", target: in.View, details: details}); err != nil {
-		return models.Export{}, err
-	}
-	file := fmt.Sprintf("tandem-%s-%s.csv", name, chosen.now.In(chosen.location).Format(time.DateOnly))
-	return models.Export{ContentType: "text/csv; charset=utf-8", Disposition: mime.FormatMediaType("attachment", map[string]string{"filename": file}), Body: body.Bytes()}, nil
+		return p.Project.Slug
+	},
+	sorts: map[string]func(models.Spending) any{
+		"name": func(p models.Spending) any {
+			if p.Project == nil {
+				return (*string)(nil)
+			}
+			return &p.Project.Name
+		},
+		"users":  func(p models.Spending) any { return p.Users },
+		"turns":  func(p models.Spending) any { return p.Turns },
+		"tokens": func(p models.Spending) any { return p.Tokens },
+		"cost":   func(p models.Spending) any { return p.Cost },
+		"spent":  func(p models.Spending) any { return p.Spent },
+	},
+	filters: map[string]func(models.Spending) []string{
+		"kind": func(p models.Spending) []string {
+			if p.Project == nil {
+				return nil
+			}
+			return one(p.Project.Kind)
+		},
+	},
+	search: []func(models.Spending) string{
+		func(p models.Spending) string {
+			if p.Project == nil {
+				return ""
+			}
+			return p.Project.Name + " " + p.Project.Slug
+		},
+	},
 }
 
 func (f frame) span() models.Span {
@@ -848,7 +916,7 @@ func (s *Services) popular(ctx context.Context, f frame, bounds []time.Time) (po
 
 func (s *Services) roster(ctx context.Context, chosen selection) (roster, error) {
 	team := roster{seats: map[string]bool{}, spans: map[string]schemas.SpansRow{}}
-	for _, person := range chosen.people {
+	for _, person := range chosen.members {
 		if seated(person) {
 			team.seats[person.Email] = true
 		}
@@ -901,8 +969,8 @@ func (s *Services) activities(ctx context.Context, chosen selection) ([]models.A
 		seen[row.Email] = row.Last
 	}
 	elapsed := domain.Elapsed(f.period, f.today)
-	list := make([]models.Activity, 0, len(chosen.people))
-	for _, person := range chosen.people {
+	list := make([]models.Activity, 0, len(chosen.members))
+	for _, person := range chosen.members {
 		row, active := usage[person.Email]
 		if person.Status != schemas.StatusActive && !active {
 			continue
@@ -942,7 +1010,7 @@ func (s *Services) activities(ctx context.Context, chosen selection) ([]models.A
 }
 
 func (s *Services) segment(ctx context.Context, chosen selection) (map[domain.Kind][]models.Activity, error) {
-	people, err := s.activities(ctx, chosen)
+	activities, err := s.activities(ctx, chosen)
 	if err != nil {
 		return nil, err
 	}
@@ -956,14 +1024,14 @@ func (s *Services) segment(ctx context.Context, chosen selection) (map[domain.Ki
 		recent[row.Email] = true
 	}
 	var counts []int64
-	for _, person := range people {
+	for _, person := range activities {
 		if person.Turns > 0 {
 			counts = append(counts, person.Turns)
 		}
 	}
 	heavy := domain.Heavy(counts, chosen.ratio)
 	lists := map[domain.Kind][]models.Activity{domain.KindHeavy: {}, domain.KindLow: {}, domain.KindIdle: {}}
-	for _, person := range people {
+	for _, person := range activities {
 		if person.Turns > 0 && heavy(person.Turns) {
 			lists[domain.KindHeavy] = append(lists[domain.KindHeavy], person)
 		}
@@ -1014,7 +1082,7 @@ func (s *Services) branches(ctx context.Context, chosen selection) ([]models.Bra
 		keys = append(keys, branch{kind: typeUnassigned})
 	default:
 		for _, top := range tree.Children(nil) {
-			if slices.ContainsFunc(chosen.people, branch{kind: typeUnit, unit: &top}.holds) {
+			if slices.ContainsFunc(chosen.members, branch{kind: typeUnit, unit: &top}.holds) {
 				keys = append(keys, branch{kind: typeUnit, unit: &top})
 			}
 		}
@@ -1041,12 +1109,12 @@ func (s *Services) branches(ctx context.Context, chosen selection) ([]models.Bra
 		}
 		var engaged int64
 		var skills favorites
-		for _, person := range chosen.people {
+		for _, person := range chosen.members {
 			if !key.holds(person) {
 				continue
 			}
 			if person.Status == schemas.StatusActive {
-				item.People++
+				item.Members++
 			}
 			row, found := usage[person.Email]
 			if seated(person) {
@@ -1067,7 +1135,7 @@ func (s *Services) branches(ctx context.Context, chosen selection) ([]models.Bra
 				}
 			}
 		}
-		if item.People == 0 && item.Users == 0 {
+		if item.Members == 0 && item.Users == 0 {
 			continue
 		}
 		skills.sort()
@@ -1243,9 +1311,9 @@ func count(table map[string]map[string]int64, name, email string, value int64) {
 
 func rank(current, previous map[string]map[string]int64) []models.Rank {
 	list := make([]models.Rank, 0, len(current))
-	for name, people := range current {
-		item := models.Rank{Name: name, People: int64(len(people))}
-		for _, value := range people {
+	for name, users := range current {
+		item := models.Rank{Name: name, Users: int64(len(users))}
+		for _, value := range users {
 			item.Count += value
 		}
 		for _, value := range previous[name] {
@@ -1361,53 +1429,4 @@ func names(uses []models.Use) []string {
 		list = append(list, use.Name)
 	}
 	return list
-}
-
-func tabulate(members []models.Activity) [][]string {
-	table := [][]string{{"email", "name", "unit", "account", "status", "active_days", "sessions", "turns", "tokens", "cost", "skills", "connectors", "seen_at", "plugin"}}
-	for _, member := range members {
-		seen := ""
-		if member.Seen != nil {
-			seen = member.Seen.UTC().Format(time.RFC3339)
-		}
-		table = append(table, []string{
-			member.Email, member.Name, plain(member.Unit), member.Account, member.Status,
-			strconv.FormatInt(member.Days, 10), strconv.FormatInt(member.Sessions, 10), strconv.FormatInt(member.Turns, 10),
-			strconv.FormatInt(member.Tokens, 10), strconv.FormatFloat(member.Cost, 'f', -1, 64),
-			strings.Join(member.Skills, ";"), strings.Join(member.Connectors, ";"), seen, member.Plugin,
-		})
-	}
-	return table
-}
-
-func chart(branches []models.Branch) [][]string {
-	table := [][]string{{"type", "unit", "name", "people", "users", "seats", "active_rate", "turns", "turns_per_user", "tokens", "cost", "cost_per_user", "skills"}}
-	for _, b := range branches {
-		table = append(table, []string{
-			b.Type, plain(b.Unit), plain(b.Name), strconv.FormatInt(b.People, 10), strconv.FormatInt(b.Users, 10), strconv.FormatInt(b.Seats, 10),
-			decimal(b.ActiveRate), strconv.FormatInt(b.Turns, 10), decimal(b.TurnsPerUser), strconv.FormatInt(b.Tokens, 10),
-			strconv.FormatFloat(b.Cost, 'f', -1, 64), decimal(b.CostPerUser), strings.Join(b.Skills, ";"),
-		})
-	}
-	return table
-}
-
-func ledger(projects []models.Spending) [][]string {
-	table := [][]string{{"project", "name", "kind", "unit", "users", "turns", "tokens", "cost", "budget", "spent", "over"}}
-	for _, p := range projects {
-		row := []string{"", "", "", ""}
-		if p.Project != nil {
-			row = []string{p.Project.Slug, p.Project.Name, p.Project.Kind, plain(p.Project.Unit)}
-		}
-		table = append(table, append(row, strconv.FormatInt(p.Users, 10), strconv.FormatInt(p.Turns, 10), strconv.FormatInt(p.Tokens, 10),
-			strconv.FormatFloat(p.Cost, 'f', -1, 64), decimal(p.Budget), decimal(p.Spent), strconv.FormatBool(p.Over)))
-	}
-	return table
-}
-
-func decimal(value *float64) string {
-	if value == nil {
-		return ""
-	}
-	return strconv.FormatFloat(*value, 'f', -1, 64)
 }

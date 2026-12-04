@@ -233,6 +233,9 @@ importers:
       '@vueuse/core':
         specifier: 15.1.0
         version: 15.1.0(vue@3.5.46(typescript@6.0.3))
+      reka-ui:
+        specifier: 2.12.0
+        version: 2.12.0(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
@@ -292,6 +295,9 @@ importers:
       '@tanstack/vue-table':
         specifier: 9.3.1
         version: 9.3.1(vue@3.5.46(typescript@6.0.3))
+      '@tanstack/vue-virtual':
+        specifier: 3.13.54
+        version: 3.13.54(vue@3.5.46(typescript@6.0.3))
       '@unovis/ts':
         specifier: 1.8.1
         version: 1.8.1(react@19.3.1)
@@ -307,6 +313,9 @@ importers:
       d3-array:
         specifier: 3.2.5
         version: 3.2.5
+      d3-scale:
+        specifier: 4.0.3
+        version: 4.0.3
       reka-ui:
         specifier: 2.12.0
         version: 2.12.0(vue@3.5.46(typescript@6.0.3))
@@ -320,6 +329,9 @@ importers:
       '@types/d3-array':
         specifier: 3.2.2
         version: 3.2.2
+      '@types/d3-scale':
+        specifier: 4.0.9
+        version: 4.0.9
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -338,6 +350,9 @@ importers:
       '@tandem/queries':
         specifier: workspace:*
         version: link:../queries
+      '@tanstack/vue-query':
+        specifier: 5.108.4
+        version: 5.108.4(vue@3.5.46(typescript@7.0.2))
       '@vueuse/core':
         specifier: 15.1.0
         version: 15.1.0(vue@3.5.46(typescript@7.0.2))

@@ -33,7 +33,6 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 			}
 			session := schemas.SaveSessionParams{Organization: holder.Organization, ID: event.Session, Email: holder.Email, Labels: pack(domain.Keep(event.Labels))}
 			if event.Phase == phaseStart {
-				session.Source = optional(event.Source)
 				session.Started = &event.At
 			}
 			owned, err := q.SaveSession(ctx, session)
@@ -53,7 +52,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				continue
 			}
 			if event.Phase == phaseEnd {
-				if err := q.EndSession(ctx, schemas.EndSessionParams{Organization: holder.Organization, ID: event.Session, Ended: event.At, Reason: optional(event.Reason)}); err != nil {
+				if err := q.EndSession(ctx, schemas.EndSessionParams{Organization: holder.Organization, ID: event.Session, Ended: event.At}); err != nil {
 					return err
 				}
 			}
@@ -84,8 +83,6 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				Session:      event.Session,
 				Number:       event.Turn,
 				Started:      event.Started,
-				Ended:        event.Ended,
-				Prompt:       event.Prompt,
 				Interrupted:  event.Interrupted,
 				Subagents:    event.Subagents,
 				Labels:       labels,
@@ -171,8 +168,6 @@ func turnProblem(event models.TurnEvent, now time.Time) string {
 		return "event_id"
 	case !domain.Admissible(event.Started, now):
 		return "started_at"
-	case !domain.Admissible(event.Ended, now) || event.Ended.Before(event.Started):
-		return "ended_at"
 	}
 	return ""
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ArrowLeft, Ellipsis, VenetianMask } from '@lucide/vue'
-import { Page, Tag } from '@tandem/components'
+import { Page } from '@tandem/components'
 import { useGetOrgMemberReport, useListOrgMembers } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@tandem/shadcn/components/dropdown-menu'
 import { getRouteApi, Link } from '@tanstack/vue-router'
@@ -21,10 +22,10 @@ const { trail, scope } = useNames()
 const { me } = useIdentity()
 const { impersonate } = useImpersonation()
 
-const { data } = useListOrgMembers(() => ({ scope: search.value.scope || undefined, range: search.value.range }))
+const { data } = useListOrgMembers(() => ({ scope: search.value.scope || undefined, range: search.value.range, q: params.value.email, limit: 10 }))
 const { data: report } = useGetOrgMemberReport(() => encodeURIComponent(params.value.email), () => ({ scope: search.value.scope || undefined, range: search.value.range }))
 
-const member = computed(() => data.value?.members.find((item) => item.email === params.value.email))
+const member = computed(() => data.value?.items.find((item) => item.email === params.value.email))
 const title = computed(() => member.value?.name ?? params.value.email)
 const current = computed(() => search.value.scope || data.value?.scope)
 
@@ -34,10 +35,10 @@ useCrumb(title)
 <template>
   <Page :title="title" :description="member ? `${trail(member.unit)} · ${member.email}` : params.email">
     <template #actions>
-      <Tag v-if="current">
+      <Badge variant="gray" v-if="current">
         {{ t('person.within', { scope: scope(current) }) }}
-      </Tag>
-      <Tag>{{ t('person.readonly') }}</Tag>
+      </Badge>
+      <Badge variant="gray">{{ t('person.readonly') }}</Badge>
       <Button variant="ghost" size="sm" class="font-normal" as-child>
         <Link to="/org/members" :search="{ scope: search.scope, range: search.range }">
           <ArrowLeft />
@@ -60,7 +61,7 @@ useCrumb(title)
     </template>
 
     <template #filters>
-      <Range :model-value="search.range" :span="report?.range" @update:model-value="(range) => navigate({ search: (prev) => ({ ...prev, range }), replace: true })" />
+      <Range :model-value="search.range" :span="report?.range" @update:model-value="(range) => navigate({ search: (previous) => ({ ...previous, range }), replace: true })" />
     </template>
 
     <Usage :key="params.email" :range="search.range" :email="params.email" :scope="search.scope || undefined" />

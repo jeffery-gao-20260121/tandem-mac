@@ -1,34 +1,41 @@
 <script setup lang="ts">
-import type { Audit, AuditPage } from '@tandem/models/api'
-import { CalendarDays, Search } from '@lucide/vue'
-import { Choice, columnHelper, DataTable, Pager, pageSize, Panel, Tag } from '@tandem/components'
-import { usePlaceholder } from '@tandem/composables'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@tandem/shadcn/components/input-group'
+import type { Audit } from '@tandem/models/api'
+import { CalendarDays } from '@lucide/vue'
+import { Choice, columnHelper, DataTable, Panel } from '@tandem/components'
+import { useCollection, usePlaceholder } from '@tandem/composables'
+import { getListAuditsQueryKey, getListAuditsUrl, getListSystemAuditsQueryKey, getListSystemAuditsUrl, listAudits, listSystemAudits } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { computed, h, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRegistry } from '../composables'
 
-interface Filters {
-  actor: string
-  action: string
-  target: string
-  days: 1 | 7 | 30 | 90
-  page: number
-}
+type Days = 1 | 7 | 30 | 90
 
-const props = withDefaults(defineProps<{ result?: AuditPage; pending: boolean; error: unknown; filters: Filters; organizations?: Map<string, string> }>(), {
-  result: undefined,
+const props = withDefaults(defineProps<{ organization?: string; organizations?: Map<string, string> }>(), {
+  organization: undefined,
   organizations: undefined,
 })
-
-const emit = defineEmits<{ update: [patch: Partial<Filters>] }>()
+const days = defineModel<Days>('days', { required: true })
 
 const { t, n, d } = useI18n()
 const { named } = useRegistry()
 
-const placeholder = usePlaceholder({ isPending: toRef(props, 'pending'), error: toRef(props, 'error') }, () => t('audit.empty'))
-const periods = computed(() => [1, 7, 30, 90].map((days) => ({ value: String(days), label: t('ui.recent', { n: days }, days) })))
-const read = (event: Event) => (event.target as HTMLInputElement).value.trim()
+const order = [{ id: 'at', desc: true }]
+const list = props.organizations
+  ? useCollection({
+      fetch: listSystemAudits,
+      key: getListSystemAuditsQueryKey,
+      url: getListSystemAuditsUrl,
+      params: () => ({ days: days.value, organization: props.organization ? [props.organization] : undefined }),
+      sort: order,
+    })
+  : useCollection({ fetch: listAudits, key: getListAuditsQueryKey, url: getListAuditsUrl, params: () => ({ days: days.value }), sort: order })
+
+const placeholder = usePlaceholder({ isPending: toRef(list, 'pending'), error: toRef(list, 'error') }, () => t('audit.empty'))
+const periods = computed(() => [1, 7, 30, 90].map((value) => ({ value: String(value), label: t('ui.recent', { n: value }, value) })))
+const description = computed(() =>
+  list.total === undefined ? undefined : t('audit.total', { n: n(list.total, 'integer'), period: t('ui.recent', { n: days.value }, days.value) }, list.total),
+)
 
 const tones: Record<string, 'green' | 'blue' | 'red' | 'orange'> = {
   create: 'green',
@@ -73,9 +80,11 @@ const columns = column.columns([
     ? [
         column.accessor('organization', {
           header: () => t('audit.organization'),
+          enableSorting: false,
+          meta: { from: '4xl' },
           cell: ({ getValue }) => {
             const id = getValue()
-            return id ? (props.organizations?.get(id) ?? id) : h(Tag, { tone: 'orange' }, () => t('audit.system'))
+            return id ? (props.organizations?.get(id) ?? id) : h(Badge, { variant: 'orange' }, () => t('audit.system'))
           },
         }),
       ]
@@ -87,56 +96,51 @@ const columns = column.columns([
       if (row.original.actor !== 'admin') return h('span', { class: 'font-medium' }, row.original.actor)
       return h('span', { class: 'flex flex-wrap items-center gap-1.5' }, [
         h('span', { class: 'font-medium', title: 'admin' }, t('audit.admin')),
-        typeof member === 'string' ? h(Tag, { tone: 'orange' }, () => t('audit.impersonating', { member })) : null,
+        typeof member === 'string' ? h(Badge, { variant: 'orange' }, () => t('audit.impersonating', { member })) : null,
       ])
     },
   }),
   column.accessor('action', {
     header: () => t('audit.action'),
-    cell: ({ getValue }) => h(Tag, { tone: tones[getValue().split('.').at(-1) ?? ''] ?? 'gray', title: getValue() }, () => action(getValue())),
+    cell: ({ row }) =>
+      h('span', { class: 'flex flex-col items-start gap-1' }, [
+        h(Badge, { variant: tones[row.original.action.split('.').at(-1) ?? ''] ?? 'gray', title: row.original.action }, () => action(row.original.action)),
+        row.original.target_id ? h('span', { class: 'font-mono text-xs text-muted-foreground @3xl/table:hidden' }, row.original.target_id) : null,
+      ]),
   }),
-  column.accessor('target_id', {
+  column.accessor('target_type', {
     header: () => t('audit.target'),
+    enableSorting: false,
+    meta: { from: '3xl', facet: (value: string) => named(`object.${value}`, value) },
     cell: ({ row }) =>
       h('span', { class: 'flex flex-col' }, [
         h('span', { class: 'font-mono text-xs' }, row.original.target_id ?? '—'),
         row.original.target_type ? h('span', { class: 'text-xs text-muted-foreground' }, named(`object.${row.original.target_type}`, row.original.target_type)) : null,
       ]),
   }),
-  column.accessor('details', { header: () => t('audit.details'), cell: ({ getValue }) => h('span', { class: 'line-clamp-2 max-w-96 text-xs break-all' }, detail(getValue())), meta: { muted: true } }),
+  column.accessor('details', {
+    header: () => t('audit.details'),
+    enableSorting: false,
+    cell: ({ getValue }) => h('span', { class: 'line-clamp-2 max-w-96 text-xs break-all' }, detail(getValue())),
+    meta: { muted: true, from: '5xl' },
+  }),
 ])
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2">
-    <slot />
-    <InputGroup class="h-8 w-56">
-      <InputGroupInput :model-value="filters.actor" class="text-[13px]" :placeholder="t('audit.placeholder.actor')" :aria-label="t('audit.actor')" @change="(event: Event) => emit('update', { actor: read(event) })" />
-      <InputGroupAddon>
-        <Search />
-      </InputGroupAddon>
-    </InputGroup>
-    <InputGroup class="h-8 w-52">
-      <InputGroupInput :model-value="filters.action" class="text-[13px]" :placeholder="t('audit.placeholder.action')" :aria-label="t('audit.action')" @change="(event: Event) => emit('update', { action: read(event) })" />
-      <InputGroupAddon>
-        <Search />
-      </InputGroupAddon>
-    </InputGroup>
-    <InputGroup class="h-8 w-48">
-      <InputGroupInput :model-value="filters.target" class="text-[13px]" :placeholder="t('audit.placeholder.target')" :aria-label="t('audit.target')" @change="(event: Event) => emit('update', { target: read(event) })" />
-      <InputGroupAddon>
-        <Search />
-      </InputGroupAddon>
-    </InputGroup>
-    <Choice :model-value="String(filters.days)" :options="periods" :label="t('audit.period')" :icon="CalendarDays" @update:model-value="(days) => emit('update', { days: Number(days) as Filters['days'] })" />
-  </div>
-
-  <Panel :title="t('audit.title')" :description="result ? t('audit.total', { n: n(result.total, 'integer'), period: t('ui.recent', { n: filters.days }, filters.days) }, result.total) : undefined" flush>
-    <DataTable :columns="columns" :data="result?.audits ?? []" :sortable="false">
+  <Panel :title="t('audit.title')" :description="description" flush>
+    <DataTable
+      :collection="list"
+      :name="organizations ? 'system-audits' : 'audits'"
+      :columns="columns"
+    >
+      <template #filters>
+        <slot />
+        <Choice :model-value="String(days)" :options="periods" :label="t('audit.period')" :icon="CalendarDays" @update:model-value="(value) => (days = Number(value) as Days)" />
+      </template>
       <template #empty>
         {{ placeholder }}
       </template>
     </DataTable>
-    <Pager class="border-t" :page="filters.page" :total="result?.total ?? 0" :size="pageSize" @update:page="(page) => emit('update', { page })" />
   </Panel>
 </template>

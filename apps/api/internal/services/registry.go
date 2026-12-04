@@ -22,7 +22,7 @@ func (s *Services) Registry() models.Registry {
 			options = []string{}
 		}
 		registry.Settings = append(registry.Settings, models.SettingType{
-			Key: t.Key, Type: t.Type, Default: t.Default, Minimum: t.Minimum, Maximum: t.Maximum, Exclusive: t.Exclusive, Options: options, Nodes: t.Nodes,
+			Key: t.Key, Category: t.Category, Type: t.Type, Default: t.Default, Minimum: t.Minimum, Maximum: t.Maximum, Exclusive: t.Exclusive, Options: options, Nodes: t.Nodes,
 		})
 	}
 	for _, l := range domain.Catalog.Labels {

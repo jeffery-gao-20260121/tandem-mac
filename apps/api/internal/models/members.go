@@ -52,10 +52,14 @@ type ApplicationMemberRequest struct {
 }
 
 type MembersInput struct {
-	Unit       string `query:"unit" pattern:"^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$" doc:"Only members of this unit and its descendants"`
-	Unassigned bool   `query:"unassigned" doc:"Only unassigned members"`
-	Status     string `query:"status" enum:"active,inactive" doc:"Only members with this status"`
-	Source     string `query:"source" enum:"manual,external,synced" doc:"Only members from this source"`
+	Window
+	Sort       string   `query:"sort" enum:"name,-name,email,-email,unit,-unit,status,-status,account,-account,source,-source" default:"name" doc:"Field to sort by, - in front for descending; the email breaks ties"`
+	Q          string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Unit       []string `query:"unit" doc:"Slug paths: only members of these units and the units below them"`
+	Unassigned bool     `query:"unassigned" doc:"Only unassigned members"`
+	Status     []string `query:"status" enum:"active,inactive" facet:"true" doc:"active, inactive"`
+	Source     []string `query:"source" enum:"manual,external,synced" facet:"true" doc:"manual, external, synced"`
+	Account    []string `query:"account" enum:"none,team,api" facet:"true" doc:"none, team, api"`
 }
 
 type ImportInput struct {

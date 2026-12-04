@@ -6,8 +6,13 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-func (h *handlers) ListSystemOrganizations(ctx context.Context, _ *struct{}) (*models.Output[[]models.OrganizationSummary], error) {
-	return respond(h.services.Organizations(ctx, viewer(ctx)))
+func (h *handlers) ListSystemOrganizations(ctx context.Context, in *models.OrganizationsInput) (*models.Listing[models.Page[models.OrganizationSummary]], error) {
+	page, err := h.services.Organizations(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "organizations", err)
+}
+
+func (h *handlers) GetSystemOverview(ctx context.Context, in *models.DaysInput) (*models.Output[models.Platform], error) {
+	return respond(h.services.Platform(ctx, viewer(ctx), *in))
 }
 
 func (h *handlers) CreateSystemOrganization(ctx context.Context, in *models.OrganizationRequest) (*models.Output[models.Organization], error) {
@@ -27,6 +32,7 @@ func (h *handlers) UpdateOrganization(ctx context.Context, in *models.Organizati
 	return respond(h.services.UpdateOrganization(ctx, caller(ctx), *in))
 }
 
-func (h *handlers) ListSystemOrganizationMembers(ctx context.Context, in *models.OrganizationPath) (*models.Output[[]models.Candidate], error) {
-	return respond(h.services.Candidates(ctx, viewer(ctx), *in))
+func (h *handlers) ListSystemOrganizationMembers(ctx context.Context, in *models.CandidatesInput) (*models.Listing[models.Page[models.Candidate]], error) {
+	page, err := h.services.Candidates(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "candidates", err)
 }

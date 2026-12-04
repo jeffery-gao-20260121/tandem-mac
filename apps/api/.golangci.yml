@@ -25,10 +25,6 @@ linters:
       - path: internal/app/config\.go
         linters:
           - forbidigo
-      - path: internal/services/connections\.go
-        linters:
-          - gosec
-        text: G407
       - path: internal/domain/tandem\.go
         linters:
           - gosec

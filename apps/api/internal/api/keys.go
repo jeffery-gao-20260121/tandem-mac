@@ -6,8 +6,9 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-func (h *handlers) ListMyKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
-	return respond(h.services.MyKeys(ctx, viewer(ctx)))
+func (h *handlers) ListMyKeys(ctx context.Context, in *models.KeysInput) (*models.Listing[models.Page[models.Key]], error) {
+	page, err := h.services.MyKeys(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "keys", err)
 }
 
 func (h *handlers) CreateMyKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
@@ -18,8 +19,9 @@ func (h *handlers) RevokeMyKey(ctx context.Context, in *models.KeyPath) (*struct
 	return nil, h.services.RevokeMyKey(ctx, viewer(ctx), *in)
 }
 
-func (h *handlers) ListIamKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
-	return respond(h.services.OrganizationKeys(ctx, viewer(ctx)))
+func (h *handlers) ListIamKeys(ctx context.Context, in *models.KeysInput) (*models.Listing[models.Page[models.Key]], error) {
+	page, err := h.services.OrganizationKeys(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "keys", err)
 }
 
 func (h *handlers) CreateIamKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {
@@ -31,8 +33,9 @@ func (h *handlers) RevokeIamKey(ctx context.Context, in *models.KeyPath) (*struc
 	return nil, h.services.RevokeOrganizationKey(ctx, viewer(ctx), *in)
 }
 
-func (h *handlers) ListSystemKeys(ctx context.Context, _ *struct{}) (*models.Output[[]models.Key], error) {
-	return respond(h.services.SystemKeys(ctx, viewer(ctx)))
+func (h *handlers) ListSystemKeys(ctx context.Context, in *models.KeysInput) (*models.Listing[models.Page[models.Key]], error) {
+	page, err := h.services.SystemKeys(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "system-keys", err)
 }
 
 func (h *handlers) CreateSystemKey(ctx context.Context, in *models.KeyRequest) (*models.Secret[models.IssuedKey], error) {

@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { Check } from '@lucide/vue'
-import { Person, Tag } from '@tandem/components'
+import type { Candidate } from '@tandem/models/api'
+import { Check, Search, Users } from '@lucide/vue'
+import { Person } from '@tandem/components'
 import { useListSystemOrganizationMembers } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@tandem/shadcn/components/command'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@tandem/shadcn/components/dialog'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@tandem/shadcn/components/empty'
 import { Skeleton } from '@tandem/shadcn/components/skeleton'
+import { keepPreviousData } from '@tanstack/vue-query'
+import { refDebounced } from '@vueuse/core'
+import { ListboxContent, ListboxFilter, ListboxItem, ListboxRoot, ListboxVirtualizer } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useIdentity, useImpersonation, useOrganization } from '../composables'
@@ -22,19 +27,25 @@ const open = computed({
   },
 })
 const organization = computed(() => target.value?.organization ?? '')
-const { data: candidates, isPending } = useListSystemOrganizationMembers(organization, { query: { enabled: open } })
+const query = ref('')
+const typed = refDebounced(query, 250)
+const { data: candidates, isPending } = useListSystemOrganizationMembers(organization, () => ({ limit: 200, q: typed.value || undefined }), { query: { enabled: open, placeholderData: keepPreviousData } })
+const list = computed(() => candidates.value?.items ?? [])
 
 const name = computed(() => me.value?.organizations.find((item) => item.id === organization.value)?.name ?? '')
 const current = computed(() => (me.value?.organization?.id === organization.value ? me.value.member?.email : undefined))
 
 const picked = ref<string>()
-watch(target, () => (picked.value = undefined))
+watch(target, () => {
+  picked.value = undefined
+  query.value = ''
+})
 
 const selected = computed(() => {
-  const list = candidates.value ?? []
   const wanted = picked.value ?? target.value?.member ?? current.value
-  return list.find((item) => item.email === wanted)?.email ?? (list.find((item) => item.admin) ?? list[0])?.email
+  return list.value.find((item) => item.email === wanted)?.email ?? (list.value.find((item) => item.admin) ?? list.value[0])?.email
 })
+const label = (item: Candidate) => `${item.name} ${item.email}`
 
 function start() {
   if (selected.value) enter({ organization: organization.value, member: selected.value }, { onSuccess: close })
@@ -51,26 +62,38 @@ function start() {
       <div v-if="isPending" class="flex flex-col gap-2">
         <Skeleton v-for="index in 4" :key="index" class="h-11 rounded-md bg-foreground/6" />
       </div>
-      <p v-else-if="!candidates?.length" class="rounded-lg border border-dashed py-8 text-center text-muted-foreground">
-        {{ t('impersonation.empty') }}
-      </p>
-      <Command v-else :model-value="selected" selection-behavior="replace" class="rounded-lg border" @update:model-value="(value) => (picked = String(value))">
-        <CommandInput :placeholder="t('impersonation.search')" />
-        <CommandList class="max-h-72 p-1">
-          <CommandEmpty>{{ t('impersonation.none') }}</CommandEmpty>
-          <CommandItem v-for="item in candidates" :key="item.email" :value="item.email" class="gap-3 px-2.5 py-2">
-            <Person :name="item.name" :detail="item.email" class="flex-1" />
-            <span v-if="item.unit" class="truncate font-mono text-xs text-muted-foreground">{{ item.unit }}</span>
-            <Tag v-if="item.email === current" tone="orange">
-              {{ t('impersonation.current') }}
-            </Tag>
-            <Tag v-else-if="item.admin" tone="blue">
-              {{ t('impersonation.admin') }}
-            </Tag>
-            <Check class="size-4 text-primary" :class="{ invisible: item.email !== selected }" />
-          </CommandItem>
-        </CommandList>
-      </Command>
+      <Empty v-else-if="!list.length && !typed" class="bg-muted/60 p-6 shadow-none md:p-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Users />
+          </EmptyMedia>
+          <EmptyDescription>{{ t('impersonation.empty') }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+      <ListboxRoot v-else :model-value="selected" selection-behavior="replace" class="flex flex-col overflow-hidden rounded-lg border" @update:model-value="(value) => (picked = String(value))">
+        <div class="flex h-9 items-center gap-2 border-b px-3">
+          <Search class="size-4 shrink-0 opacity-50" aria-hidden="true" />
+          <ListboxFilter v-model="query" auto-focus :placeholder="t('impersonation.search')" class="flex h-9 w-full bg-transparent text-sm outline-hidden placeholder:text-muted-foreground" />
+        </div>
+        <ListboxContent class="max-h-72 overflow-y-auto p-1">
+          <p v-if="!list.length" class="py-6 text-center text-muted-foreground">
+            {{ t('impersonation.none') }}
+          </p>
+          <ListboxVirtualizer v-else v-slot="{ option }" :options="list" :estimate-size="52" :text-content="label">
+            <ListboxItem :value="option.email" class="flex h-[52px] w-full cursor-default items-center gap-3 rounded-sm px-2.5 text-sm outline-hidden select-none data-[highlighted]:bg-accent">
+              <Person :name="option.name" :detail="option.email" class="flex-1" />
+              <span v-if="option.unit" class="truncate font-mono text-xs text-muted-foreground">{{ option.unit }}</span>
+              <Badge v-if="option.email === current" variant="orange">
+                {{ t('impersonation.current') }}
+              </Badge>
+              <Badge v-else-if="option.admin" variant="blue">
+                {{ t('impersonation.admin') }}
+              </Badge>
+              <Check class="size-4 shrink-0 text-primary" :class="{ invisible: option.email !== selected }" />
+            </ListboxItem>
+          </ListboxVirtualizer>
+        </ListboxContent>
+      </ListboxRoot>
       <DialogFooter>
         <DialogClose as-child>
           <Button type="button" variant="outline">

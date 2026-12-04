@@ -1,34 +1,61 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue'
+import type { ComponentPublicInstance, HTMLAttributes } from 'vue'
+import { Inbox } from '@lucide/vue'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@tandem/shadcn/components/card'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@tandem/shadcn/components/empty'
 import { Skeleton } from '@tandem/shadcn/components/skeleton'
+import { unrefElement, useIntersectionObserver } from '@vueuse/core'
 import { cn } from 'cn'
+import { shallowRef, useTemplateRef } from 'vue'
 
-defineProps<{ title: string; description?: string; flush?: boolean; loading?: boolean; message?: string; class?: HTMLAttributes['class'] }>()
+const props = defineProps<{ title: string; description?: string; flush?: boolean; loading?: boolean; message?: string; lazy?: boolean; class?: HTMLAttributes['class'] }>()
+
+const card = useTemplateRef<ComponentPublicInstance>('card')
+const shown = shallowRef(!props.lazy)
+const { stop } = useIntersectionObserver(
+  card,
+  (entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return
+    shown.value = true
+    stop()
+  },
+  { root: () => unrefElement(card)?.closest('main'), rootMargin: '200px', immediate: props.lazy },
+)
 </script>
 
 <template>
-  <section :class="cn('flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card', $props.class)">
-    <header class="flex min-h-14 items-center justify-between gap-3 px-5 pt-3.5 pb-2.5">
-      <div class="min-w-0">
-        <h2 class="truncate text-[15px] font-semibold tracking-tight">
-          {{ title }}
-        </h2>
-        <p v-if="description" class="mt-0.5 truncate text-xs text-muted-foreground" :title="description">
-          {{ description }}
-        </p>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
+  <Card ref="card" :class="cn('min-w-0 gap-0 overflow-hidden py-0', props.class)">
+    <CardHeader class="min-h-14 gap-0.5 px-5 pt-4 pb-3">
+      <CardTitle class="truncate text-[15px] tracking-tight">
+        {{ title }}
+      </CardTitle>
+      <CardDescription v-if="description" class="truncate text-xs" :title="description">
+        {{ description }}
+      </CardDescription>
+      <CardAction v-if="$slots.actions" class="flex items-center gap-2 self-center">
         <slot name="actions" />
-      </div>
-    </header>
-    <div v-if="loading" class="flex flex-1 flex-col px-5 pb-5">
-      <Skeleton class="min-h-36 flex-1 rounded-lg bg-foreground/6" />
-    </div>
-    <p v-else-if="message" class="flex min-h-36 flex-1 items-center justify-center px-5 pb-5 text-center text-muted-foreground">
-      {{ message }}
-    </p>
-    <div v-else :class="flush ? 'border-t' : 'flex flex-1 flex-col gap-4 px-5 pb-5'">
-      <slot />
-    </div>
-  </section>
+      </CardAction>
+    </CardHeader>
+    <CardContent v-if="loading || !shown" class="flex flex-1 flex-col px-5 pb-5">
+      <Skeleton class="min-h-40 flex-1 rounded-lg bg-foreground/5" />
+    </CardContent>
+    <CardContent v-else-if="message" class="flex flex-1 flex-col px-5 pb-5">
+      <Empty class="flex-1 gap-3 bg-muted/60 p-6 shadow-none md:p-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Inbox />
+          </EmptyMedia>
+          <EmptyDescription>{{ message }}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    </CardContent>
+    <template v-else>
+      <CardContent :class="flush ? 'flex flex-1 flex-col px-0' : 'flex flex-1 flex-col gap-4 px-5 pb-5'">
+        <slot />
+      </CardContent>
+      <CardFooter v-if="$slots.footer" class="flex-wrap gap-x-6 gap-y-2 border-t px-5 py-3 text-[13px] [.border-t]:pt-3">
+        <slot name="footer" />
+      </CardFooter>
+    </template>
+  </Card>
 </template>

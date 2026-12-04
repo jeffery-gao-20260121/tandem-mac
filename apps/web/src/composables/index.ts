@@ -1,3 +1,4 @@
+export * from './compare'
 export * from './days'
 export * from './figures'
 export * from './hours'

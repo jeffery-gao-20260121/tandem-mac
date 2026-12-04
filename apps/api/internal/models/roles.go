@@ -7,7 +7,7 @@ type Role struct {
 	Base        *string  `json:"base" nullable:"true" doc:"Predefined role the custom role started from"`
 	Permissions []string `json:"permissions" doc:"Permissions of the role"`
 	Predefined  bool     `json:"predefined" doc:"Whether the role is predefined and read-only"`
-	Implicit    bool     `json:"implicit" doc:"Implied on every member's self and not grantable"`
+	Implicit    bool     `json:"implicit" doc:"Implied on every member's self and not bindable"`
 	Bindings    int64    `json:"bindings" doc:"Bindings that use the role"`
 }
 
@@ -36,4 +36,11 @@ type RoleRequest struct {
 type RoleUpdate struct {
 	RolePath
 	Body RolePatch
+}
+
+type RolesInput struct {
+	Window
+	Sort       string   `query:"sort" enum:"slug,-slug,permissions,-permissions,bindings,-bindings" doc:"Field to sort by, - in front for descending; predefined roles in their fixed order and then custom ones by slug when omitted"`
+	Q          string   `query:"q" maxLength:"200" search:"slug,name,description" doc:"Case-insensitive search in slug, name, description"`
+	Predefined []string `query:"predefined" enum:"true,false" facet:"true" doc:"true for predefined roles, false for custom ones"`
 }

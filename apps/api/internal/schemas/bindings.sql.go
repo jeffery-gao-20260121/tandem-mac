@@ -208,7 +208,7 @@ func (q *Queries) DeleteScopeBindings(ctx context.Context, arg DeleteScopeBindin
 	return result.RowsAffected(), nil
 }
 
-const grants = `-- name: Grants :many
+const entitlements = `-- name: Entitlements :many
 select b.principal_type, b.role, b.scope_type, b.scope_id, u.path, p.slug as project, r.permissions as custom
 from bindings b
 left join units u on b.scope_type = 'unit' and u.id = b.scope_id
@@ -221,12 +221,12 @@ where b.organization = $1::uuid
         ))
 `
 
-type GrantsParams struct {
+type EntitlementsParams struct {
 	Organization string `db:"organization"`
 	Email        string `db:"email"`
 }
 
-type GrantsRow struct {
+type EntitlementsRow struct {
 	PrincipalType string   `db:"principal_type"`
 	Role          string   `db:"role"`
 	ScopeType     string   `db:"scope_type"`
@@ -236,15 +236,15 @@ type GrantsRow struct {
 	Custom        []string `db:"custom"`
 }
 
-func (q *Queries) Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error) {
-	rows, err := q.db.Query(ctx, grants, arg.Organization, arg.Email)
+func (q *Queries) Entitlements(ctx context.Context, arg EntitlementsParams) ([]EntitlementsRow, error) {
+	rows, err := q.db.Query(ctx, entitlements, arg.Organization, arg.Email)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GrantsRow
+	var items []EntitlementsRow
 	for rows.Next() {
-		var i GrantsRow
+		var i EntitlementsRow
 		if err := rows.Scan(
 			&i.PrincipalType,
 			&i.Role,

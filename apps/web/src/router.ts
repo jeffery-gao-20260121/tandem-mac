@@ -6,6 +6,7 @@ export const router = createRouter({
   routeTree,
   context: { queryClient: undefined! },
   defaultPreload: 'intent',
+  defaultPreloadStaleTime: 0,
   scrollRestoration: true,
 })
 

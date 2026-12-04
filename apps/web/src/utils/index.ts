@@ -1,4 +1,6 @@
 export * from './access'
+export * from './collections'
 export * from './options'
+export * from './parts'
 export * from './session'
 export * from './zones'

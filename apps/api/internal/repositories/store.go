@@ -37,7 +37,7 @@ func (s *Store) Transact(ctx context.Context, work func(schemas.Querier) error) 
 func (s *Store) Exclusive(ctx context.Context, name string, work func(context.Context) error) (bool, error) {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
-		return false, fmt.Errorf("acquire a connection for the lock %s: %w", name, err)
+		return false, fmt.Errorf("reserve a database session for the lock %s: %w", name, err)
 	}
 	defer conn.Release()
 	key := int64(crc32.ChecksumIEEE([]byte("tandem " + name)))

@@ -32,6 +32,7 @@ var kinds = []struct {
 	code    string
 	message string
 }{
+	{domain.ErrCursor, http.StatusBadRequest, "invalid_cursor", "The cursor does not belong to these filters, sort and search"},
 	{domain.ErrInvalid, http.StatusBadRequest, "", "Invalid request"},
 	{domain.ErrMissing, http.StatusNotFound, "", "Not found"},
 	{domain.ErrImpersonated, http.StatusForbidden, "impersonation", "Not allowed while impersonating a member"},

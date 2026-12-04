@@ -28,7 +28,7 @@ import {
   UsersRound,
 } from '@lucide/vue'
 import { useAccess } from '@tandem/composables'
-import { useGetMe, useGetMyPermissions, useListReportScopes } from '@tandem/queries/api'
+import { useGetMe, useListReportScopes } from '@tandem/queries/api'
 import { linkOptions, useMatches, useRouter } from '@tanstack/vue-router'
 import { computed, onScopeDispose, shallowRef, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -61,6 +61,7 @@ const pages = {
   deletions: { label: 'shell.pages.admin.deletions', icon: Trash2, link: linkOptions({ to: '/admin/deletions' }) },
   silence: { label: 'shell.pages.admin.silence', icon: BellOff, link: linkOptions({ to: '/admin/silence' }) },
   conversations: { label: 'shell.pages.admin.conversations', icon: MessagesSquare, link: linkOptions({ to: '/admin/conversations', activeOptions: loose }) },
+  platform: { label: 'shell.pages.system.overview', icon: LayoutDashboard, link: linkOptions({ to: '/system', activeOptions: { exact: true, includeSearch: false } }) },
   organizations: { label: 'shell.pages.system.organizations', icon: Building2, link: linkOptions({ to: '/system/organizations' }) },
   issuers: { label: 'shell.pages.system.keys', icon: KeySquare, link: linkOptions({ to: '/system/keys' }) },
   prices: { label: 'shell.pages.system.prices', icon: BadgeDollarSign, link: linkOptions({ to: '/system/prices' }) },
@@ -83,10 +84,9 @@ const lineage = (route: AnyRoute | undefined): AnyRoute[] => (route ? [...lineag
 function useVisibility() {
   const router = useRouter()
   const { data: me } = useGetMe()
-  const { data: access } = useGetMyPermissions({ query: { enabled: computed(() => !!me.value?.organization) } })
   return computed(() => {
     const viewer = me.value
-    const permissions = access.value?.permissions ?? []
+    const permissions = viewer?.permissions ?? []
     return (page: Page) => !!viewer && lineage(router.routesByPath[page.link.to]).every((route) => permits(viewer, permissions, route.options.staticData ?? {}))
   })
 }
@@ -121,7 +121,7 @@ export function useAreas() {
           { label: 'shell.sections.data', pages: [pages.tokens, pages.deletions, pages.silence, pages.conversations] },
         ],
       },
-      { key: 'system', icon: ServerCog, sections: [{ label: 'shell.sections.main', pages: [pages.organizations, pages.issuers, pages.prices, pages.records] }] },
+      { key: 'system', icon: ServerCog, sections: [{ label: 'shell.sections.main', pages: [pages.platform, pages.organizations, pages.issuers, pages.prices, pages.records] }] },
     ]
     return definitions
       .map((area) => {

@@ -1,6 +1,6 @@
 -- name: Totals :many
 with picked as (
-    select t.session, t.number, t.started, t.interrupted, t.subagents, s.email,
+    select t.session, t.started, t.interrupted, t.subagents, s.email,
         width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin
     from turns t
     join sessions s on s.organization = t.organization and s.id = t.session
@@ -9,33 +9,44 @@ with picked as (
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
 ),
+counted as (
+    select email, bin,
+        count(*) as turns,
+        count(distinct session) as sessions,
+        count(distinct (started at time zone sqlc.arg(timezone)::text)::date) as days,
+        count(*) filter (where interrupted) as interruptions,
+        sum(subagents) as subagents
+    from picked
+    group by email, bin
+),
 spent as (
-    select u.session, u.turn, sum(u.input) as input, sum(u.output) as output, sum(u.cache_read) as cache_read,
+    select s.email, width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin,
+        sum(u.input) as input, sum(u.output) as output, sum(u.cache_read) as cache_read,
         sum(u.cache_write_5m + u.cache_write_1h) as cache_write, sum(u.cost) as cost
     from usage u
-    join picked p on p.session = u.session and p.number = u.turn
-    where u.organization = sqlc.arg(organization)::uuid
-    group by u.session, u.turn
+    join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
+    join sessions s on s.organization = t.organization and s.id = t.session
+    where u.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+        and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
+        and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
+        and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
+    group by s.email, 2
 )
-select p.email, p.bin::integer as bin,
-    count(*) as turns,
-    count(distinct p.session) as sessions,
-    count(distinct (p.started at time zone sqlc.arg(timezone)::text)::date) as days,
-    coalesce(sum(u.input), 0)::bigint as input,
-    coalesce(sum(u.output), 0)::bigint as output,
-    coalesce(sum(u.cache_read), 0)::bigint as cache_read,
-    coalesce(sum(u.cache_write), 0)::bigint as cache_write,
-    coalesce(sum(u.cost), 0)::float8 as cost,
-    count(*) filter (where p.interrupted) as interruptions,
-    coalesce(sum(p.subagents), 0)::bigint as subagents
-from picked p
-left join spent u on u.session = p.session and u.turn = p.number
-group by p.email, p.bin
-order by p.bin, p.email;
+select c.email, c.bin::integer as bin, c.turns, c.sessions, c.days,
+    coalesce(u.input, 0)::bigint as input,
+    coalesce(u.output, 0)::bigint as output,
+    coalesce(u.cache_read, 0)::bigint as cache_read,
+    coalesce(u.cache_write, 0)::bigint as cache_write,
+    coalesce(u.cost, 0)::float8 as cost,
+    c.interruptions,
+    coalesce(c.subagents, 0)::bigint as subagents
+from counted c
+left join spent u on u.email = c.email and u.bin = c.bin
+order by c.bin, c.email;
 
 -- name: ProjectTotals :many
 with picked as (
-    select t.session, t.number, t.project, s.email,
+    select t.project, s.email,
         width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin
     from turns t
     join sessions s on s.organization = t.organization and s.id = t.session
@@ -44,22 +55,29 @@ with picked as (
         and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
         and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
 ),
+counted as (
+    select project, bin, count(*) as turns, count(distinct email) as users
+    from picked
+    group by project, bin
+),
 spent as (
-    select u.session, u.turn, sum(u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h) as tokens, sum(u.cost) as cost
+    select t.project, width_bucket(t.started, sqlc.arg(bounds)::timestamptz[]) as bin,
+        sum(u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h) as tokens, sum(u.cost) as cost
     from usage u
-    join picked p on p.session = u.session and p.number = u.turn
-    where u.organization = sqlc.arg(organization)::uuid
-    group by u.session, u.turn
+    join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
+    join sessions s on s.organization = t.organization and s.id = t.session
+    where u.organization = sqlc.arg(organization)::uuid and s.email = any(sqlc.arg(emails)::text[])
+        and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
+        and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
+        and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
+    group by t.project, 2
 )
-select p.project, p.bin::integer as bin,
-    count(*) as turns,
-    count(distinct p.email) as users,
-    coalesce(sum(u.tokens), 0)::bigint as tokens,
-    coalesce(sum(u.cost), 0)::float8 as cost
-from picked p
-left join spent u on u.session = p.session and u.turn = p.number
-group by p.project, p.bin
-order by p.bin, p.project;
+select c.project, c.bin::integer as bin, c.turns, c.users,
+    coalesce(u.tokens, 0)::bigint as tokens,
+    coalesce(u.cost, 0)::float8 as cost
+from counted c
+left join spent u on u.project is not distinct from c.project and u.bin = c.bin
+order by c.bin, c.project;
 
 -- name: Categories :many
 select width_bucket(t.started, sqlc.arg(bounds)::timestamptz[])::integer as bin, c.category,
@@ -231,7 +249,7 @@ spent as (
 )
 select p.organization, p.bin::integer as bin,
     count(*) as turns,
-    count(distinct p.email) as people,
+    count(distinct p.email) as users,
     coalesce(sum(x.tokens), 0)::bigint as tokens,
     coalesce(sum(x.cost), 0)::float8 as cost
 from picked p

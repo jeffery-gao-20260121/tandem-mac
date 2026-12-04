@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Command, PanelLeftClose, Plug, Search } from '@lucide/vue'
 import type { Tone } from '@tandem/components'
-import { Tag, tones } from '@tandem/components'
+import { tones } from '@tandem/components'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { Kbd } from '@tandem/shadcn/components/kbd'
 import {
@@ -37,9 +38,9 @@ const { tokens, token, state, old } = usePlugin()
 const sections = computed(() => area.value?.sections ?? [])
 
 const badges = computed<Record<string, { count: number; tone: Tone }>>(() => ({
-  'shell.pages.me.shares': { count: notices.value.unread.length, tone: 'blue' },
-  'shell.pages.admin.deletions': { count: notices.value.pending.length, tone: 'red' },
-  'shell.pages.admin.silence': { count: notices.value.silent.length, tone: 'red' },
+  'shell.pages.me.shares': { count: notices.value.unread.total, tone: 'blue' },
+  'shell.pages.admin.deletions': { count: notices.value.pending.total, tone: 'red' },
+  'shell.pages.admin.silence': { count: notices.value.silent.total, tone: 'red' },
 }))
 
 const row = 'h-8 gap-2.5 rounded-md px-2 text-[13px] text-foreground/80 [&>svg]:text-foreground/60'
@@ -119,9 +120,9 @@ const heading = 'h-6 px-2 text-[11px] font-medium tracking-wider text-muted-fore
             <Plug class="size-3.5" />
           </span>
           <span class="min-w-0 flex-1 truncate text-[13px] font-medium">{{ t(`reporting.${state}`) }}</span>
-          <Tag v-if="token && old(token)" tone="orange">
+          <Badge v-if="token && old(token)" variant="orange">
             {{ t('plugin.upgrade') }}
-          </Tag>
+          </Badge>
           <span v-else-if="token?.plugin_version" class="rounded-md border bg-background px-1.5 py-px text-[11px] font-medium tabular-nums">{{ token.plugin_version }}</span>
         </div>
         <div class="flex items-center justify-between gap-2 text-xs">

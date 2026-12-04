@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Activity } from '@tandem/models/api'
-import { Tag } from '@tandem/components'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { useI18n } from 'vue-i18n'
 
 defineProps<{ value: Activity['plugin'] }>()
@@ -11,7 +11,7 @@ const tones = { normal: 'green', stale: 'gray', silent: 'orange', unbound: 'red'
 </script>
 
 <template>
-  <Tag :tone="tones[value]" dot>
+  <Badge :variant="tones[value]" dot>
     {{ t(`status.${value}`) }}
-  </Tag>
+  </Badge>
 </template>

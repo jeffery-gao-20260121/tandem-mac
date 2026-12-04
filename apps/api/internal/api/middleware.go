@@ -26,8 +26,8 @@ const limit = 10 << 20
 type notesKey struct{}
 
 type notes struct {
-	mu    sync.Mutex
-	attrs []any
+	mu         sync.Mutex
+	attributes []any
 }
 
 type recorder struct {
@@ -82,11 +82,11 @@ func wrap(next http.Handler, log *slog.Logger) http.Handler {
 			if status >= http.StatusInternalServerError {
 				level = slog.LevelWarn
 			}
-			attrs := []any{"request", id, "method", r.Method, "path", r.URL.Path, "status", status, "duration", time.Since(started).Milliseconds(), "in", r.ContentLength, "out", rec.size}
+			attributes := []any{"request", id, "method", r.Method, "path", r.URL.Path, "status", status, "duration", time.Since(started).Milliseconds(), "in", r.ContentLength, "out", rec.size}
 			tags.mu.Lock()
-			attrs = append(attrs, tags.attrs...)
+			attributes = append(attributes, tags.attributes...)
 			tags.mu.Unlock()
-			log.Log(ctx, level, "request", attrs...)
+			log.Log(ctx, level, "request", attributes...)
 			if aborted {
 				panic(failure)
 			}
@@ -131,10 +131,10 @@ func inflate(api huma.API) func(huma.Context, func(huma.Context)) {
 	}
 }
 
-func tag(ctx context.Context, attrs ...any) {
+func tag(ctx context.Context, attributes ...any) {
 	if tags, ok := ctx.Value(notesKey{}).(*notes); ok {
 		tags.mu.Lock()
-		tags.attrs = append(tags.attrs, attrs...)
+		tags.attributes = append(tags.attributes, attributes...)
 		tags.mu.Unlock()
 	}
 }

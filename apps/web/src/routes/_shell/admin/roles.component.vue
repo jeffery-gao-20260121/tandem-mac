@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import type { Role } from '@tandem/models/api'
 import { Pencil, Plus, Trash2 } from '@lucide/vue'
-import { Board, columnHelper, Confirm, DataTable, Page, Panel, Tag } from '@tandem/components'
-import { useAccess, useFormats, usePlaceholder } from '@tandem/composables'
-import { useDeleteRole, useListRoles } from '@tandem/queries/api'
+import type { Bar } from '@tandem/components'
+import { Board, columnHelper, Confirm, DataTable, Page, palette, Panel, Strip } from '@tandem/components'
+import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
+import { getListRolesQueryKey, getListRolesUrl, listRoles, useDeleteRole, useListRoles } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRegistry } from '../../../composables'
 import { Matrix, RoleDialog } from './-components'
+import { counted } from '../../../utils'
 
 const route = getRouteApi('/_shell/admin/roles')
 const search = route.useSearch()
@@ -20,11 +23,13 @@ const formats = useFormats()
 const allows = useAccess()
 const { title } = useRegistry()
 
-const { data: roles, isPending, error } = useListRoles()
+const { data: listing } = useListRoles(() => ({ limit: 200 }))
+const table = useCollection({ fetch: listRoles, key: getListRolesQueryKey, url: getListRolesUrl })
+const roles = computed(() => listing.value?.items)
 const { mutate: remove } = useDeleteRole()
 
 const writable = computed(() => allows({ permission: 'iam.roles.write' }))
-const placeholder = usePlaceholder({ isPending, error }, () => t('ui.empty'))
+const placeholder = usePlaceholder({ isPending: computed(() => table.pending), error: computed(() => table.error) }, () => t('ui.empty'))
 const selected = computed(() => roles.value?.find((role) => role.slug === search.value.role) ?? roles.value?.find((role) => !role.implicit))
 
 const editing = ref(false)
@@ -42,6 +47,34 @@ function erase() {
   navigate({ search: { role: '' }, replace: true })
 }
 
+const metrics = computed(() => {
+  const list = (roles.value ?? []).filter((role) => !role.implicit)
+  const kinds: Bar[] = [
+    { label: t('roles.predefined'), value: list.filter((role) => role.predefined).length, color: palette[0] },
+    { label: t('roles.custom'), value: list.filter((role) => !role.predefined).length, color: palette[1] },
+  ]
+  const top = [...list].sort((a, b) => b.bindings - a.bindings)[0]
+  const custom = list.filter((role) => !role.predefined).length
+  const unused = list.filter((role) => !role.predefined && !role.bindings).length
+  const bound = list.reduce((sum, role) => sum + role.bindings, 0)
+  const spread = [...list]
+    .filter((role) => role.bindings)
+    .sort((a, b) => b.bindings - a.bindings)
+    .map((role, index) => ({ label: title(role), value: role.bindings, color: palette[index % palette.length] }))
+  return [
+    { label: t('roles.total'), value: formats.integer(list.length), parts: counted(kinds, formats.integer), detail: kinds.map((kind) => `${kind.label} ${formats.integer(kind.value ?? 0)}`).join(' · ') },
+    { label: t('term.bindings'), value: formats.integer(bound), parts: counted(spread, formats.integer, t('ui.other')), detail: t('roles.spread', { n: formats.integer(spread.length) }) },
+    { label: t('roles.top'), value: top ? formats.integer(top.bindings) : '—', ticks: { value: top?.bindings ?? 0, total: bound, labels: [top ? title(top) : '—', t('ui.total', { n: formats.integer(bound) }, bound)] as [string, string] }, detail: top ? title(top) : t('roles.zero.custom') },
+    {
+      label: t('roles.unused'),
+      value: formats.integer(unused),
+      hint: t('roles.idle'),
+      detail: unused ? t('roles.idle') : t(custom ? 'roles.zero.used' : 'roles.zero.custom'),
+      ticks: { value: unused, total: custom, labels: [t('roles.unbound', { n: formats.integer(unused) }), t('roles.customs', { n: formats.integer(custom) })] as [string, string], color: 'var(--chart-2)' },
+    },
+  ]
+})
+
 const column = columnHelper<Role>()
 const columns = column.columns([
   column.accessor('slug', {
@@ -56,8 +89,8 @@ const columns = column.columns([
     header: () => t('term.kind'),
     cell: ({ row }) =>
       h('span', { class: 'flex gap-1' }, [
-        h(Tag, { tone: row.original.predefined ? 'gray' : 'blue' }, () => t(row.original.predefined ? 'roles.predefined' : 'roles.custom')),
-        row.original.implicit ? h(Tag, { tone: 'orange' }, () => t('roles.implicit')) : null,
+        h(Badge, { variant: row.original.predefined ? 'gray' : 'blue' }, () => t(row.original.predefined ? 'roles.predefined' : 'roles.custom')),
+        row.original.implicit ? h(Badge, { variant: 'orange' }, () => t('roles.implicit')) : null,
       ]),
   }),
   column.accessor('permissions', { header: () => t('term.permissions'), cell: ({ getValue }) => formats.integer(getValue().length), meta: { align: 'end' } }),
@@ -74,9 +107,16 @@ const columns = column.columns([
       </Button>
     </template>
 
-    <Board class="items-start xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+    <Strip :items="metrics" />
+
+    <Board>
       <Panel :title="t('roles.list')" flush>
-        <DataTable :columns="columns" :data="roles ?? []" :sortable="false" @open="(role) => navigate({ search: { role: role.slug }, replace: true })">
+        <DataTable
+          :collection="table"
+          name="roles"
+          :columns="columns"
+          @open="(role) => navigate({ search: { role: role.slug }, replace: true })"
+        >
           <template #empty>
             {{ placeholder }}
           </template>

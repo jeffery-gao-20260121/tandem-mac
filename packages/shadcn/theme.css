@@ -3,8 +3,19 @@
 
   --background: #ffffff;
   --foreground: #111827;
-  --card: #fafafa;
+  --card: #ffffff;
   --card-foreground: #111827;
+  --canvas: #f4f5f7;
+  --tone-gray: #f2f3f5;
+  --tone-gray-foreground: #4b5563;
+  --tone-orange: #fff1e6;
+  --tone-orange-foreground: #c2410c;
+  --tone-blue: #eaf0ff;
+  --tone-blue-foreground: #1d4ed8;
+  --tone-green: #e8f6ee;
+  --tone-green-foreground: #15803d;
+  --tone-red: #fdecec;
+  --tone-red-foreground: #c81e1e;
   --popover: #ffffff;
   --popover-foreground: #111827;
   --primary: #2563eb;
@@ -12,7 +23,7 @@
   --secondary: #f3f4f6;
   --secondary-foreground: #111827;
   --muted: #f4f5f7;
-  --muted-foreground: #6b7280;
+  --muted-foreground: #5f6672;
   --accent: #f3f4f6;
   --accent-foreground: #111827;
   --destructive: #dc2626;
@@ -35,7 +46,7 @@
   --good: #15803d;
   --bad: #dc2626;
 
-  --sidebar: #fafafa;
+  --sidebar: #ffffff;
   --sidebar-foreground: #374151;
   --sidebar-primary: #2563eb;
   --sidebar-primary-foreground: #ffffff;
@@ -53,10 +64,23 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
+  --shadow-card: 0 1px 2px 0 rgb(16 24 40 / 0.04), 0 1px 6px -1px rgb(16 24 40 / 0.06);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-canvas: var(--canvas);
+  --color-tone-gray: var(--tone-gray);
+  --color-tone-gray-foreground: var(--tone-gray-foreground);
+  --color-tone-orange: var(--tone-orange);
+  --color-tone-orange-foreground: var(--tone-orange-foreground);
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-blue-foreground: var(--tone-blue-foreground);
+  --color-tone-green: var(--tone-green);
+  --color-tone-green-foreground: var(--tone-green-foreground);
+  --color-tone-red: var(--tone-red);
+  --color-tone-red-foreground: var(--tone-red-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -114,5 +138,10 @@
     --vis-heatmap-cell-fill-color: #eceef2;
     --vis-heatmap-label-color: var(--muted-foreground);
     --vis-heatmap-label-font-size: 11px;
+    --vis-donut-central-label-font-size: 17px;
+    --vis-donut-central-label-text-color: var(--foreground);
+    --vis-donut-central-sub-label-font-size: 11px;
+    --vis-donut-central-sub-label-text-color: var(--muted-foreground);
+    --vis-donut-background-color: var(--muted);
   }
 }

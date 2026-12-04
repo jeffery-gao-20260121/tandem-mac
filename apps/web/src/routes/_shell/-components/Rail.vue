@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Bell, Command } from '@lucide/vue'
 import { midnight, today } from '@tandem/common'
-import { Tag } from '@tandem/components'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@tandem/shadcn/components/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/components/tooltip'
@@ -21,16 +21,16 @@ const notices = useNotices()
 
 const items = computed(() =>
   [
-    ...notices.value.unread.map((share) => ({
+    ...notices.value.unread.items.map((share) => ({
       id: `share ${share.id}`,
       title: t('notice.shared', { name: share.name, week: d(midnight(share.week_start), 'day') }),
       time: share.created_at,
       link: linkOptions({ to: '/me/shares', search: { share: share.id } }),
     })),
-    ...notices.value.silent
+    ...notices.value.silent.items
       .filter((silence) => today(silence.detected_at))
       .map((silence) => ({ id: `silence ${silence.email}`, title: t('notice.silent', { name: silence.name }), time: silence.detected_at, link: linkOptions({ to: '/admin/silence' }) })),
-    ...notices.value.pending.map((deletion) => ({
+    ...notices.value.pending.items.map((deletion) => ({
       id: `deletion ${deletion.id}`,
       title: t('notice.deletion', { name: deletion.name }),
       time: deletion.requested_at,
@@ -82,9 +82,9 @@ const button = 'size-9 rounded-xl text-foreground/60 hover:bg-background hover:t
         <PopoverContent side="right" align="end" class="w-80 p-0">
           <div class="flex items-center gap-2 border-b px-4 py-3 font-semibold">
             {{ t('shell.notifications') }}
-            <Tag v-if="items.length" tone="blue">
+            <Badge v-if="items.length" variant="blue">
               {{ t('shell.count', { n: items.length }) }}
-            </Tag>
+            </Badge>
           </div>
           <ul v-if="items.length" class="max-h-96 divide-y overflow-y-auto">
             <li v-for="item in items" :key="item.id">

@@ -46,7 +46,7 @@ func (l Level) Carries(permission Permission) bool {
 	case LevelSystem:
 		return permission.System()
 	case LevelOrganization:
-		return permission.Grantable(ScopeOrganization, PrincipalKey)
+		return permission.Bindable(ScopeOrganization, PrincipalKey)
 	case LevelUser:
 		return !permission.System() && slices.Contains(permission.Principals, PrincipalKey)
 	}

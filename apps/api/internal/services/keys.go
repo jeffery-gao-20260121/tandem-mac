@@ -57,25 +57,27 @@ func (s *Services) Describe(key domain.Key) models.Caller {
 	return models.Caller{Level: string(key.Level), Organization: optional(key.Organization), Email: optional(key.Email), Permissions: key.Permissions, Expires: key.Expires}
 }
 
-func (s *Services) MyKeys(ctx context.Context, viewer domain.Viewer) ([]models.Key, error) {
-	if err := s.self(ctx, viewer, domain.KeysWrite); err != nil {
-		return nil, err
-	}
-	return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelUser)}, Organization: &viewer.Organization, Email: &viewer.Email})
+func (s *Services) MyKeys(ctx context.Context, viewer domain.Viewer, in models.KeysInput) (models.Page[models.Key], error) {
+	return keyCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.keys.export"}, func() ([]models.Key, error) {
+		if err := s.self(ctx, viewer, domain.KeysWrite); err != nil {
+			return nil, err
+		}
+		return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelUser)}, Organization: &viewer.Organization, Email: &viewer.Email})
+	})
 }
 
 func (s *Services) CreateMyKey(ctx context.Context, viewer domain.Viewer, in models.KeyInput) (models.IssuedKey, error) {
 	if err := s.own(ctx, viewer, domain.KeysWrite); err != nil {
 		return models.IssuedKey{}, err
 	}
-	grants, err := s.grants(ctx, viewer)
+	entitlements, err := s.entitlements(ctx, viewer)
 	if err != nil {
 		return models.IssuedKey{}, err
 	}
-	organizational := cover(grants, domain.KeysWrite).Whole
+	organizational := cover(entitlements, domain.KeysWrite).Whole
 	allowed := func(name string) bool {
 		permission, _ := domain.Catalog.Permission(name)
-		return permission.Exclusive() && organizational || !cover(grants, name).Empty()
+		return permission.Exclusive() && organizational || !cover(entitlements, name).Empty()
 	}
 	return s.issue(ctx, issue{level: domain.LevelUser, organization: viewer.Organization, email: viewer.Email, creator: viewer.Email, actor: viewer, allowed: allowed, input: in})
 }
@@ -89,11 +91,13 @@ func (s *Services) RevokeMyKey(ctx context.Context, viewer domain.Viewer, in mod
 	})
 }
 
-func (s *Services) OrganizationKeys(ctx context.Context, viewer domain.Viewer) ([]models.Key, error) {
-	if err := s.can(ctx, viewer, domain.KeysWrite, domain.Target{}); err != nil {
-		return nil, err
-	}
-	return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelOrganization), string(domain.LevelUser)}, Organization: &viewer.Organization})
+func (s *Services) OrganizationKeys(ctx context.Context, viewer domain.Viewer, in models.KeysInput) (models.Page[models.Key], error) {
+	return keyCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.keys.export"}, func() ([]models.Key, error) {
+		if err := s.can(ctx, viewer, domain.KeysWrite, domain.Target{}); err != nil {
+			return nil, err
+		}
+		return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelOrganization), string(domain.LevelUser)}, Organization: &viewer.Organization})
+	})
 }
 
 func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor, organization string, in models.KeyInput) (models.IssuedKey, error) {
@@ -103,17 +107,17 @@ func (s *Services) CreateOrganizationKey(ctx context.Context, actor domain.Actor
 		if actor.Organization != organization {
 			return models.IssuedKey{}, domain.ErrForbidden
 		}
-		grants, err := s.grants(ctx, actor)
+		entitlements, err := s.entitlements(ctx, actor)
 		if err != nil {
 			return models.IssuedKey{}, err
 		}
-		if !cover(grants, domain.KeysWrite).Whole {
+		if !cover(entitlements, domain.KeysWrite).Whole {
 			return models.IssuedKey{}, domain.Denial{Permission: domain.KeysWrite}
 		}
 		order.creator = actor.Label()
 		order.allowed = func(name string) bool {
 			permission, _ := domain.Catalog.Permission(name)
-			return permission.Exclusive() || cover(grants, name).Whole
+			return permission.Exclusive() || cover(entitlements, name).Whole
 		}
 	case domain.Key:
 		if err := s.can(ctx, actor, domain.Keys, domain.Target{}); err != nil {
@@ -157,11 +161,13 @@ func (s *Services) RevokeOrganizationKey(ctx context.Context, viewer domain.View
 	})
 }
 
-func (s *Services) SystemKeys(ctx context.Context, viewer domain.Viewer) ([]models.Key, error) {
-	if err := operate(viewer); err != nil {
-		return nil, err
-	}
-	return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelSystem), string(domain.LevelOrganization)}})
+func (s *Services) SystemKeys(ctx context.Context, viewer domain.Viewer, in models.KeysInput) (models.Page[models.Key], error) {
+	return keyCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.keys.export"}, func() ([]models.Key, error) {
+		if err := operate(viewer); err != nil {
+			return nil, err
+		}
+		return s.keys(ctx, schemas.KeysParams{Levels: []string{string(domain.LevelSystem), string(domain.LevelOrganization)}})
+	})
 }
 
 func (s *Services) CreateSystemKey(ctx context.Context, actor domain.Actor, in models.KeyInput) (models.IssuedKey, error) {
@@ -330,4 +336,24 @@ func (s *Services) keys(ctx context.Context, filter schemas.KeysParams) ([]model
 		})
 	}
 	return list, nil
+}
+
+var keyCatalog = catalog[models.Key]{
+	key: func(k models.Key) string { return k.ID },
+	sorts: map[string]func(models.Key) any{
+		"name":       func(k models.Key) any { return k.Name },
+		"created_at": func(k models.Key) any { return k.Created },
+		"expires_at": func(k models.Key) any { return k.Expires },
+		"used_at":    func(k models.Key) any { return k.Used },
+	},
+	filters: map[string]func(models.Key) []string{
+		"level":      func(k models.Key) []string { return one(k.Level) },
+		"permission": func(k models.Key) []string { return k.Permissions },
+	},
+	search: []func(models.Key) string{
+		func(k models.Key) string { return k.Name },
+		func(k models.Key) string { return k.Hint },
+		func(k models.Key) string { return plain(k.Email) },
+		func(k models.Key) string { return plain(k.Creator) },
+	},
 }

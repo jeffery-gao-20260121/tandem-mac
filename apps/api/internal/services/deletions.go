@@ -29,12 +29,14 @@ func (s *Services) MyDeletion(ctx context.Context, viewer domain.Viewer) (models
 	return s.deletion(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
 }
 
-func (s *Services) Deletions(ctx context.Context, viewer domain.Viewer) ([]models.Deletion, error) {
-	coverage, err := s.scope(ctx, viewer, domain.DeletionsRead)
-	if err != nil {
-		return nil, err
-	}
-	return s.deletions(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+func (s *Services) Deletions(ctx context.Context, viewer domain.Viewer, in models.DeletionsInput) (models.Page[models.Deletion], error) {
+	return deletionCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.deletions.export"}, func() ([]models.Deletion, error) {
+		coverage, err := s.scope(ctx, viewer, domain.DeletionsRead)
+		if err != nil {
+			return nil, err
+		}
+		return s.deletions(ctx, schemas.DeletionsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+	})
 }
 
 func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in models.DeletionUpdate) (models.Deletion, error) {
@@ -172,4 +174,25 @@ func (s *Services) deletions(ctx context.Context, filter schemas.DeletionsParams
 		})
 	}
 	return list, nil
+}
+
+var deletionCatalog = catalog[models.Deletion]{
+	key: func(d models.Deletion) string { return d.ID },
+	sorts: map[string]func(models.Deletion) any{
+		"requested_at": func(d models.Deletion) any { return d.Requested },
+		"handled_at":   func(d models.Deletion) any { return d.Handled },
+		"name":         func(d models.Deletion) any { return d.Name },
+	},
+	filters: map[string]func(models.Deletion) []string{
+		"unit":   func(d models.Deletion) []string { return ancestry(d.Unit) },
+		"status": func(d models.Deletion) []string { return one(d.Status) },
+	},
+	ranges: map[string]func(models.Deletion) *time.Time{
+		"handled_at": func(d models.Deletion) *time.Time { return d.Handled },
+	},
+	search: []func(models.Deletion) string{
+		func(d models.Deletion) string { return d.Name },
+		func(d models.Deletion) string { return d.Email },
+		func(d models.Deletion) string { return plain(d.Note) },
+	},
 }

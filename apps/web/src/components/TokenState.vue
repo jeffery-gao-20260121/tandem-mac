@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Token } from '@tandem/models/api'
-import { Tag } from '@tandem/components'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -13,7 +13,7 @@ const state = computed(() => (props.token.revoked_at ? 'revoked' : props.token.s
 </script>
 
 <template>
-  <Tag :tone="tones[state]" dot>
+  <Badge :variant="tones[state]" dot>
     {{ t(`token.${state}`) }}
-  </Tag>
+  </Badge>
 </template>

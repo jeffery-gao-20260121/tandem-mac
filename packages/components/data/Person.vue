@@ -15,6 +15,7 @@ withDefaults(defineProps<{ name: string; detail?: string }>(), { detail: undefin
     <span class="flex min-w-0 flex-col">
       <span class="truncate">{{ name }}</span>
       <span v-if="detail" class="truncate text-xs text-muted-foreground">{{ detail }}</span>
+      <slot />
     </span>
   </span>
 </template>

@@ -1,24 +1,48 @@
 <script setup lang="ts">
 import type { Key } from '@tandem/models/api'
-import { columnHelper, Confirm, DataTable, Tag } from '@tandem/components'
-import { useListSystemOrganizations } from '@tandem/queries/api'
+import { KeyRound } from '@lucide/vue'
+import { columnHelper, Confirm, DataTable } from '@tandem/components'
+import { useCollection, usePlaceholder } from '@tandem/composables'
+import {
+  getListIamKeysQueryKey,
+  getListIamKeysUrl,
+  getListMyKeysQueryKey,
+  getListMyKeysUrl,
+  getListSystemKeysQueryKey,
+  getListSystemKeysUrl,
+  listIamKeys,
+  listMyKeys,
+  listSystemKeys,
+  useListSystemOrganizations,
+} from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useIdentity, useRegistry } from '../composables'
 import Personal from './Personal.vue'
 
-const props = withDefaults(defineProps<{ keys: Key[]; level: Key['level']; placeholder: string; revocable?: boolean }>(), { revocable: true })
+const props = withDefaults(defineProps<{ level: Key['level']; placeholder: string; permission?: string[]; revocable?: boolean }>(), { permission: undefined, revocable: true })
 
 const emit = defineEmits<{ revoke: [key: Key] }>()
 
 const { t, d } = useI18n()
 const { permission } = useRegistry()
 
-const { me, email } = useIdentity()
-const { data: directory } = useListSystemOrganizations({ query: { enabled: props.level === 'system' } })
+const params = () => ({ permission: props.permission })
+const sort = [{ id: 'created_at', desc: true }]
+const list =
+  props.level === 'system'
+    ? useCollection({ fetch: listSystemKeys, key: getListSystemKeysQueryKey, url: getListSystemKeysUrl, params, sort })
+    : props.level === 'organization'
+      ? useCollection({ fetch: listIamKeys, key: getListIamKeysQueryKey, url: getListIamKeysUrl, params, sort })
+      : useCollection({ fetch: listMyKeys, key: getListMyKeysQueryKey, url: getListMyKeysUrl, params, sort })
+const empty = usePlaceholder({ isPending: toRef(list, 'pending'), error: toRef(list, 'error') }, () => props.placeholder)
 
-const names = computed(() => new Map([...(me.value?.organizations ?? []), ...(directory.value ?? [])].map((item) => [item.id, item.name])))
+const { me, email } = useIdentity()
+const { data: directory } = useListSystemOrganizations({ limit: 200 }, { query: { enabled: props.level === 'system' } })
+
+const names = computed(() => new Map([...(me.value?.organizations ?? []), ...(directory.value?.items ?? [])].map((item) => [item.id, item.name])))
 const tones = { system: 'orange', organization: 'blue', user: 'gray' } as const
 
 const confirming = ref(false)
@@ -40,12 +64,19 @@ function creator(key: Key) {
 function expiry(key: Key) {
   if (key.expires_at === null) return h('span', { class: 'text-muted-foreground' }, t('keys.forever'))
   const moment = new Date(key.expires_at)
-  return moment <= new Date() ? h(Tag, { tone: 'red', dot: true }, () => t('keys.expired')) : d(moment, 'date')
+  return moment <= new Date() ? h(Badge, { variant: 'red', dot: true }, () => t('keys.expired')) : d(moment, 'date')
 }
 
 const column = columnHelper<Key>()
 const columns = column.columns([
-  column.accessor('name', { header: () => t('term.name'), cell: ({ getValue }) => h('span', { class: 'font-medium' }, getValue()) }),
+  column.accessor('name', {
+    header: () => t('term.name'),
+    cell: ({ row }) =>
+      h('span', { class: 'flex min-w-0 items-center gap-3' }, [
+        h('span', { 'class': 'grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary', 'aria-hidden': 'true' }, h(KeyRound, { class: 'size-4' })),
+        h('span', { class: 'flex min-w-0 flex-col' }, [h('span', { class: 'truncate font-medium' }, row.original.name), h('span', { class: 'text-xs text-muted-foreground' }, [h('code', `…${row.original.hint}`), h('span', { class: '@4xl/table:hidden' }, ` · ${t('count.permissions', { n: row.original.permissions.length }, row.original.permissions.length)}`)])]),
+      ]),
+  }),
   ...(props.level === 'user'
     ? []
     : [
@@ -53,19 +84,23 @@ const columns = column.columns([
           header: () => t('keys.owner'),
           cell: ({ row }) =>
             h('span', { class: 'flex items-center gap-2' }, [
-              h(Tag, { tone: tones[row.original.level] }, () => t(`level.${row.original.level}`)),
+              h(Badge, { variant: tones[row.original.level] }, () => t(`level.${row.original.level}`)),
               h('span', { class: 'truncate text-muted-foreground' }, owner(row.original)),
             ]),
+          enableSorting: false,
+          meta: { from: '3xl', facet: (value: string) => t(`level.${value}`) },
         }),
       ]),
-  column.accessor('hint', { header: () => t('keys.key'), cell: ({ getValue }) => h('code', { class: 'font-medium' }, `…${getValue()}`) }),
   column.accessor('permissions', {
     header: () => t('term.permissions'),
-    cell: ({ getValue }) => h('span', { class: 'flex max-w-80 flex-wrap gap-1' }, getValue().map((name) => h(Tag, { key: name, title: name }, () => permission(name)))),
+    cell: ({ getValue }) => h('span', { class: 'flex max-w-80 flex-wrap gap-1' }, getValue().map((name) => h(Badge, { variant: 'gray', key: name, title: name }, () => permission(name)))),
+    enableSorting: false,
+    meta: { from: '4xl' },
   }),
-  column.accessor('creator', { header: () => t('keys.creator'), cell: ({ row }) => creator(row.original), meta: { muted: true } }),
+  column.accessor('creator', { header: () => t('keys.creator'), cell: ({ row }) => creator(row.original), enableSorting: false, meta: { muted: true, from: '5xl' } }),
+  column.accessor('created_at', { header: () => t('term.created'), cell: ({ getValue }) => d(new Date(getValue()), 'date'), meta: { muted: true, from: '5xl' } }),
   column.accessor('expires_at', { header: () => t('keys.expires'), cell: ({ row }) => expiry(row.original) }),
-  column.accessor('used_at', { header: () => t('term.last'), cell: ({ row }) => (row.original.used_at ? d(new Date(row.original.used_at), 'time') : t('ago.never')), meta: { muted: true } }),
+  column.accessor('used_at', { header: () => t('term.last'), cell: ({ row }) => (row.original.used_at ? d(new Date(row.original.used_at), 'time') : t('ago.never')), meta: { muted: true, from: '3xl' } }),
   ...(props.revocable
     ? [
         column.display({
@@ -82,9 +117,13 @@ const columns = column.columns([
 </script>
 
 <template>
-  <DataTable :columns="columns" :data="keys" :sortable="false">
+  <DataTable
+    :collection="list"
+    :name="`keys-${level}`"
+    :columns="columns"
+  >
     <template #empty>
-      {{ placeholder }}
+      {{ empty }}
     </template>
   </DataTable>
 

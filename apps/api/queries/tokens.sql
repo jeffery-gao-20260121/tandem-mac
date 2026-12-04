@@ -35,3 +35,18 @@ returning hash;
 
 -- name: PurgeTokens :execrows
 delete from tokens where revoked < sqlc.arg(before)::timestamptz;
+
+-- name: Reporting :many
+select width_bucket(t.started, sqlc.arg(bounds)::timestamptz[])::integer as bin,
+    count(distinct t.token) as tokens,
+    count(distinct s.email) as users
+from turns t
+join sessions s on s.organization = t.organization and s.id = t.session
+join members m on m.organization = s.organization and m.email = s.email
+left join units u on u.id = m.unit
+where t.organization = sqlc.arg(organization)::uuid and t.token is not null
+    and t.started >= (sqlc.arg(bounds)::timestamptz[])[1]
+    and t.started < (sqlc.arg(bounds)::timestamptz[])[cardinality(sqlc.arg(bounds)::timestamptz[])]
+    and (sqlc.arg(whole)::boolean or u.path <@ sqlc.arg(paths)::text[]::ltree[] or s.email = any(sqlc.arg(emails)::text[]))
+group by bin
+order by bin;

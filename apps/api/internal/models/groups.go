@@ -6,8 +6,8 @@ type Group struct {
 	Name       string       `json:"name" doc:"Display name"`
 	Source     string       `json:"source" enum:"manual,synced" doc:"manual groups are edited on the website, synced ones come from SCIM"`
 	ExternalID *string      `json:"external_id" nullable:"true" doc:"ID of the group at the identity provider"`
-	Bindings   int64        `json:"bindings" doc:"Bindings granted to the group"`
-	Members    []Membership `json:"members" doc:"Members of the group"`
+	Bindings   int64        `json:"bindings" doc:"Bindings of the group"`
+	Members    []Membership `json:"members" doc:"Members of the group; GET /api/iam/groups/{group}/members pages, sorts and searches them"`
 }
 
 type Membership struct {
@@ -41,4 +41,19 @@ type GroupUpdate struct {
 type GroupMemberPath struct {
 	GroupPath
 	MemberPath
+}
+
+type GroupsInput struct {
+	Window
+	Sort   string   `query:"sort" enum:"name,-name,slug,-slug,members,-members,bindings,-bindings" default:"name" doc:"Field to sort by, - in front for descending; the slug breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"name,slug" doc:"Case-insensitive search in name, slug"`
+	Source []string `query:"source" enum:"manual,synced" facet:"true" doc:"manual, synced"`
+}
+
+type GroupMembersInput struct {
+	GroupPath
+	Window
+	Sort   string   `query:"sort" enum:"name,-name,email,-email" default:"name" doc:"Field to sort by, - in front for descending; the email breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Source []string `query:"source" enum:"manual,synced" facet:"true" doc:"manual, synced"`
 }

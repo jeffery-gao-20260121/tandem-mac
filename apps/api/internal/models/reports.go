@@ -8,7 +8,21 @@ type RangeInput struct {
 
 type SessionsInput struct {
 	RangeInput
-	Page int `query:"page" minimum:"1" default:"1" doc:"Page of 50 session days, starting at 1"`
+	Window
+	Sort   string   `query:"sort" enum:"started_at,-started_at,turns,-turns,tokens,-tokens,cost,-cost" default:"-started_at" doc:"Field to sort by, - in front for descending; the session breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"folder,session" doc:"Case-insensitive search in folder, session"`
+	Folder []string `query:"folder" facet:"true" doc:"Folders"`
+}
+
+type ActivitiesInput struct {
+	ScopeRangeInput
+	Window
+	Sort    string   `query:"sort" enum:"name,-name,unit,-unit,active_days,-active_days,sessions,-sessions,turns,-turns,tokens,-tokens,cost,-cost,seen_at,-seen_at" default:"-turns" doc:"Field to sort by, - in front for descending; the email breaks ties"`
+	Q       string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Unit    []string `query:"unit" doc:"Slug paths: only members of these units and the units below them"`
+	Account []string `query:"account" enum:"none,team,api" facet:"true" doc:"none, team, api"`
+	Status  []string `query:"status" enum:"active,inactive" facet:"true" doc:"active, inactive"`
+	Plugin  []string `query:"plugin" enum:"unbound,normal,silent,stale" facet:"true" doc:"unbound, normal, silent, stale"`
 }
 
 type ScopeInput struct {
@@ -28,6 +42,10 @@ type ScopeRangeInput struct {
 type ProjectsReportInput struct {
 	ScopeInput
 	RangeInput
+	Window
+	Sort string   `query:"sort" enum:"name,-name,users,-users,turns,-turns,tokens,-tokens,cost,-cost,spent,-spent" doc:"Field to sort by, - in front for descending; by estimated cost with unattributed turns last when omitted"`
+	Q    string   `query:"q" maxLength:"200" search:"name,slug" doc:"Case-insensitive search in the project name and slug"`
+	Kind []string `query:"kind" facet:"true" doc:"Kinds of the projects"`
 }
 
 type MemberReportInput struct {
@@ -45,14 +63,11 @@ type MemberSessionsInput struct {
 type ListInput struct {
 	ScopeInput
 	Kind string `query:"kind" required:"true" enum:"heavy,low,idle" doc:"heavy: users whose turns this week put them in the top heavy_user_ratio; low: seats with fewer than low_usage_turns turns this week; idle: seats without a turn in the last 7×24 hours"`
-}
-
-type ExportInput struct {
-	ScopeInput
-	FilterInput
-	RangeInput
-	View string `query:"view" required:"true" enum:"members,units,projects,lists" doc:"Table to export: members, units and projects use range, lists uses kind"`
-	Kind string `query:"kind" enum:"heavy,low,idle" doc:"List to export when view is lists"`
+	Window
+	Sort    string   `query:"sort" enum:"name,-name,unit,-unit,active_days,-active_days,sessions,-sessions,turns,-turns,tokens,-tokens,cost,-cost,seen_at,-seen_at" default:"-turns" doc:"Field to sort by, - in front for descending; the email breaks ties"`
+	Q       string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Unit    []string `query:"unit" doc:"Slug paths: only members of these units and the units below them"`
+	Account []string `query:"account" enum:"none,team,api" facet:"true" doc:"none, team, api"`
 }
 
 type Span struct {
@@ -78,7 +93,7 @@ type Model struct {
 type Bucket struct {
 	From  int64  `json:"from" doc:"Smallest value in the bucket"`
 	To    *int64 `json:"to" nullable:"true" doc:"Largest value in the bucket, null for the last bucket"`
-	Count int64  `json:"count" doc:"Sessions or people whose value falls in the bucket"`
+	Count int64  `json:"count" doc:"Sessions or members whose value falls in the bucket"`
 }
 
 type Day struct {
@@ -130,6 +145,7 @@ type Report struct {
 }
 
 type SessionItem struct {
+	Date    string    `json:"date" format:"date" doc:"Day in the time zone of the member; a session used on two days is listed on both"`
 	Session string    `json:"session" doc:"Session ID"`
 	Folder  *string   `json:"folder" nullable:"true" doc:"Folder label of the session, null when not recorded"`
 	Started time.Time `json:"started_at" doc:"Start of the session's first turn that day"`
@@ -139,15 +155,14 @@ type SessionItem struct {
 }
 
 type SessionDay struct {
-	Date     string        `json:"date" format:"date" doc:"Day in the time zone of the member"`
-	Sessions int64         `json:"sessions" doc:"Sessions with turns that day, on every page"`
-	Turns    int64         `json:"turns" doc:"Turns that day, on every page"`
-	Items    []SessionItem `json:"items" doc:"Sessions of the day on this page, latest first"`
+	Date     string `json:"date" format:"date" doc:"Day in the time zone of the member"`
+	Sessions int64  `json:"sessions" doc:"Sessions with turns that day, on every page"`
+	Turns    int64  `json:"turns" doc:"Turns that day, on every page"`
 }
 
 type SessionPage struct {
-	Total int64        `json:"total" doc:"Session days in the range; a session used on two days counts on both"`
-	Days  []SessionDay `json:"days" doc:"Days on this page, latest first"`
+	Page[SessionItem]
+	Days []SessionDay `json:"days" doc:"Totals of the days that appear on this page"`
 }
 
 type Scope struct {
@@ -167,7 +182,7 @@ type Rank struct {
 	Name     string `json:"name" doc:"Skill, MCP server or folder"`
 	Count    int64  `json:"count" doc:"Calls in the range for skills and MCP servers, turns for folders"`
 	Previous int64  `json:"previous" doc:"The same in the period of the same length right before the range, up to the same moment"`
-	People   int64  `json:"people" doc:"People who used it in the range"`
+	Users    int64  `json:"users" doc:"Members who used it in the range"`
 }
 
 type Overview struct {
@@ -177,7 +192,7 @@ type Overview struct {
 	Figures      []Figure     `json:"figures" doc:"users, new_users, active_rate, coverage, active_days_per_user, turns, tokens, cost, cost_per_user and cache_hit_rate"`
 	Models       []Model      `json:"models" doc:"Models used in the weeks, by tokens in the range, then tokens in the weeks"`
 	Funnel       Funnel       `json:"funnel" doc:"Adoption steps, each a part of the one before"`
-	Distribution []Bucket     `json:"distribution" doc:"Seats and the people with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more"`
+	Distribution []Bucket     `json:"distribution" doc:"Seats and the members with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more"`
 	Hours        [7][24]int64 `json:"hours" doc:"Turns in the range by weekday, Monday first, and by hour of the day"`
 	Skills       []Rank       `json:"skills" doc:"The 10 most called skills in the range"`
 	Connectors   []Rank       `json:"connectors" doc:"The 10 most called MCP servers in the range"`
@@ -204,8 +219,8 @@ type Activity struct {
 
 type Activities struct {
 	Scope
-	Range   Span       `json:"range" doc:"Days of the range"`
-	Members []Activity `json:"members" doc:"Members of the scope"`
+	Range Span `json:"range" doc:"Days of the range"`
+	Page[Activity]
 }
 
 type Segments struct {
@@ -224,7 +239,7 @@ type Branch struct {
 	Unit         *string  `json:"unit" nullable:"true" doc:"Slug path of the unit, null for unassigned"`
 	Name         *string  `json:"name" nullable:"true" doc:"Display name of the unit, null for unassigned"`
 	Children     bool     `json:"children" doc:"Whether the unit has child units to drill into"`
-	People       int64    `json:"people" doc:"Active members"`
+	Members      int64    `json:"members" doc:"Active members"`
 	Users        int64    `json:"users" doc:"Members with at least one turn in the range"`
 	Seats        int64    `json:"seats" doc:"Active members with a Claude account"`
 	ActiveRate   *float64 `json:"active_rate" nullable:"true" doc:"Seats with turns in the range divided by seats, null without seats"`
@@ -238,8 +253,8 @@ type Branch struct {
 
 type Breakdown struct {
 	Scope
-	Range Span     `json:"range" doc:"Days of the range"`
-	Units []Branch `json:"units" doc:"Organization scope: top-level units, then unassigned; unit scope: child units, then the direct members; project and reports scopes: the members' top-level units, then unassigned"`
+	Range Span `json:"range" doc:"Days of the range"`
+	Page[Branch]
 }
 
 type Spending struct {
@@ -256,9 +271,9 @@ type Spending struct {
 
 type Spendings struct {
 	Scope
-	Range    Span       `json:"range" doc:"Days of the range"`
-	Weeks    []string   `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range"`
-	Projects []Spending `json:"projects" doc:"Projects by estimated cost, unattributed last"`
+	Range Span     `json:"range" doc:"Days of the range"`
+	Weeks []string `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range"`
+	Page[Spending]
 }
 
 type Choice struct {
@@ -284,8 +299,9 @@ type Options struct {
 	Filters      []Choice `json:"filters" doc:"Every project of the organization, for the project filter"`
 }
 
-type Export struct {
-	ContentType string `header:"Content-Type" doc:"text/csv; charset=utf-8"`
-	Disposition string `header:"Content-Disposition" doc:"Attachment with the file name"`
-	Body        []byte
+type BreakdownInput struct {
+	ScopeRangeInput
+	Window
+	Sort string `query:"sort" enum:"name,-name,members,-members,users,-users,active_rate,-active_rate,turns,-turns,tokens,-tokens,cost,-cost" doc:"Field to sort by, - in front for descending; units by tree order, then direct members and unassigned members, when omitted"`
+	Q    string `query:"q" maxLength:"200" search:"name,unit" doc:"Case-insensitive search in name, unit"`
 }

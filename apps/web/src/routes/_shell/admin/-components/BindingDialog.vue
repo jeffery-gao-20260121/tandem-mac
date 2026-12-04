@@ -2,9 +2,10 @@
 import type { BindingInput } from '@tandem/models/api'
 import { TriangleAlert } from '@lucide/vue'
 import { anchors, holds, parse } from '@tandem/common'
-import { Picker, Tag } from '@tandem/components'
+import { Picker } from '@tandem/components'
 import { useAccess } from '@tandem/composables'
-import { useCreateBinding, useGetMyPermissions, useListProjects } from '@tandem/queries/api'
+import { useCreateBinding, useGetMe, useListProjects } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Alert, AlertDescription } from '@tandem/shadcn/components/alert'
 import { Button } from '@tandem/shadcn/components/button'
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '@tandem/shadcn/components/dialog'
@@ -24,8 +25,8 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const allows = useAccess()
 const { registry, roles, title, permission } = useRegistry()
-const { data: access } = useGetMyPermissions()
-const { data: projects } = useListProjects(undefined, { query: { enabled: computed(() => allows({ permission: 'iam.projects.read' })) } })
+const { data: me } = useGetMe()
+const { data: projects } = useListProjects(() => ({ limit: 200 }), { query: { enabled: computed(() => allows({ permission: 'iam.projects.read' })) } })
 const { mutate, isPending } = useCreateBinding()
 
 const draft = (): BindingInput => ({ principal: props.principal, role: '', scope: props.scope })
@@ -54,8 +55,8 @@ const analysis = computed(() => {
     return !!item && item.scopes.includes(target.type) && item.principals.includes(kind)
   })
   const relative = !target.value && !!registry.value.scopes.find((type) => type.name === target.type)?.relative
-  const nodes = relative ? ['organization'] : target.type === 'project' ? anchors(scope, projects.value?.find((project) => project.slug === target.value)?.unit) : [scope]
-  const held = access.value?.permissions ?? []
+  const nodes = relative ? ['organization'] : target.type === 'project' ? anchors(scope, projects.value?.items.find((project) => project.slug === target.value)?.unit) : [scope]
+  const held = me.value?.permissions ?? []
   const unrestricted = holds(held, { permission: 'iam.bindings.write', anchors: ['organization'] })
   return {
     effective,
@@ -109,9 +110,9 @@ watch(open, (value) => {
                 {{ t('bindings.effects', { n: analysis.effective.length }, analysis.effective.length) }}
               </p>
               <p v-if="analysis.effective.length" class="flex flex-wrap gap-1">
-                <Tag v-for="name in analysis.effective" :key="name" tone="blue" :title="name">
+                <Badge v-for="name in analysis.effective" :key="name" variant="blue" :title="name">
                   {{ permission(name) }}
-                </Tag>
+                </Badge>
               </p>
             </div>
             <div v-if="analysis.ineffective.length" class="grid gap-2">
@@ -119,9 +120,9 @@ watch(open, (value) => {
                 {{ t('bindings.ineffective', { n: analysis.ineffective.length }, analysis.ineffective.length) }}
               </p>
               <p class="flex flex-wrap gap-1 opacity-70">
-                <Tag v-for="name in analysis.ineffective" :key="name" :title="name">
+                <Badge variant="gray" v-for="name in analysis.ineffective" :key="name" :title="name">
                   {{ permission(name) }}
-                </Tag>
+                </Badge>
               </p>
             </div>
           </section>

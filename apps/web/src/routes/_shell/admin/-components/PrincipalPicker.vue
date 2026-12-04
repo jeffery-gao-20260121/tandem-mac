@@ -29,12 +29,12 @@ const query = ref('')
 const search = refDebounced(query, 250)
 const chosen = ref<Principal>()
 
-const { data, isFetching } = useListPrincipals(() => ({ query: search.value.trim() || undefined }), { query: { placeholderData: keepPreviousData } })
+const { data, isFetching } = useListPrincipals(() => ({ q: search.value.trim() || undefined, limit: 20 }), { query: { placeholderData: keepPreviousData } })
 
 const label = computed(() => (chosen.value?.principal === model.value ? chosen.value.name : model.value))
 
 function pick(value: unknown) {
-  chosen.value = data.value?.find((item) => item.principal === value)
+  chosen.value = data.value?.items.find((item) => item.principal === value)
   model.value = String(value ?? '')
 }
 </script>
@@ -53,7 +53,7 @@ function pick(value: unknown) {
       <ComboboxInput v-model="query" :placeholder="t('bindings.search')" :aria-label="t('bindings.principal')" />
       <ComboboxEmpty>{{ isFetching ? t('ui.loading') : t('ui.empty') }}</ComboboxEmpty>
       <ComboboxViewport class="p-1">
-        <ComboboxItem v-for="item in data" :key="item.principal" :value="item.principal">
+        <ComboboxItem v-for="item in data?.items" :key="item.principal" :value="item.principal">
           <component :is="item.size === null ? UserRound : UsersRound" class="text-muted-foreground" />
           <span class="flex min-w-0 flex-col">
             <span class="truncate">{{ item.name }}</span>

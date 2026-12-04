@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Member } from '@tandem/models/api'
 import { Plus, X } from '@lucide/vue'
-import { Picker, Segment } from '@tandem/components'
-import { useOptions } from '@tandem/composables'
+import { Picker } from '@tandem/components'
+import { useAccess, useOptions } from '@tandem/composables'
 import { MemberInput } from '@tandem/models/api'
 import { useListMembers, useListUnits, useSaveMember } from '@tandem/queries/api'
 import { Button } from '@tandem/shadcn/components/button'
@@ -10,6 +10,7 @@ import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, Dia
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@tandem/shadcn/components/field'
 import { Input } from '@tandem/shadcn/components/input'
 import { Switch } from '@tandem/shadcn/components/switch'
+import { ToggleGroup, ToggleGroupItem } from '@tandem/shadcn/components/toggle-group'
 import { useForm } from '@tanstack/vue-form'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -20,17 +21,18 @@ const props = withDefaults(defineProps<{ member?: Member }>(), { member: undefin
 const open = defineModel<boolean>('open', { required: true })
 
 const { t } = useI18n()
+const allows = useAccess()
 
-const { data: units } = useListUnits()
-const { data: members } = useListMembers()
+const { data: units } = useListUnits({ query: { enabled: computed(() => allows({ permission: 'iam.units.read' })) } })
+const { data: members } = useListMembers(() => ({ status: ['active' as const], limit: 200 }), { query: { enabled: computed(() => allows({ permission: 'iam.members.read' })) } })
 const { mutate, isPending } = useSaveMember()
 
 const address = MemberInput.shape.manager.unwrap()
 const accounts = useOptions('account', MemberInput.shape.account.unwrap().options)
-const places = computed(() => [{ value: '', label: t('ui.unassigned') }, ...branches(units.value ?? [])])
+const places = computed(() => [{ value: '', label: t('ui.unassigned') }, ...(units.value ? branches(units.value) : props.member?.unit ? [{ value: props.member.unit, label: props.member.unit }] : [])])
 const managers = computed(() => [
   { value: '', label: t('members.nobody') },
-  ...(members.value ?? []).filter((item) => item.email !== props.member?.email && item.status === 'active').map((item) => ({ value: item.email, label: item.name, detail: item.email })),
+  ...(members.value?.items ?? []).filter((item) => item.email !== props.member?.email).map((item) => ({ value: item.email, label: item.name, detail: item.email })),
 ])
 const timezones = computed(() => [{ value: '', label: t('members.zone') }, ...zones()])
 const synced = computed(() => props.member?.source === 'synced')
@@ -134,7 +136,11 @@ watch(open, (value) => {
             <Field>
               <FieldLabel>{{ t('term.account') }}</FieldLabel>
               <div>
-                <Segment :model-value="field.state.value" :options="accounts" :label="t('term.account')" class="w-fit" @update:model-value="field.handleChange" />
+                <ToggleGroup type="single" variant="segment" :spacing="1" :model-value="field.state.value" :aria-label="t('term.account')" @update:model-value="(value) => value && field.handleChange(value as typeof field.state.value)">
+                  <ToggleGroupItem v-for="option in accounts" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                  </ToggleGroupItem>
+                </ToggleGroup>
               </div>
             </Field>
           </form.Field>

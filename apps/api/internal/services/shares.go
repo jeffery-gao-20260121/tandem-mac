@@ -41,18 +41,22 @@ func (s *Services) Share(ctx context.Context, holder domain.Holder, in models.Sh
 	return models.Delivery{ID: id, Manager: manager.Member.Name}, nil
 }
 
-func (s *Services) ReceivedShares(ctx context.Context, viewer domain.Viewer) ([]models.Share, error) {
-	if err := admitted(viewer); err != nil {
-		return nil, err
-	}
-	return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Manager: &viewer.Email})
+func (s *Services) ReceivedShares(ctx context.Context, viewer domain.Viewer, in models.SharesInput) (models.Page[models.Share], error) {
+	return shareCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.shares.export"}, func() ([]models.Share, error) {
+		if err := admitted(viewer); err != nil {
+			return nil, err
+		}
+		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Manager: &viewer.Email})
+	})
 }
 
-func (s *Services) SentShares(ctx context.Context, viewer domain.Viewer) ([]models.Share, error) {
-	if err := s.self(ctx, viewer, domain.SharesWrite); err != nil {
-		return nil, err
-	}
-	return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Email: &viewer.Email})
+func (s *Services) SentShares(ctx context.Context, viewer domain.Viewer, in models.SharesInput) (models.Page[models.Share], error) {
+	return shareCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.shares.export"}, func() ([]models.Share, error) {
+		if err := s.self(ctx, viewer, domain.SharesWrite); err != nil {
+			return nil, err
+		}
+		return s.shares(ctx, schemas.SharesParams{Organization: viewer.Organization, Email: &viewer.Email})
+	})
 }
 
 func (s *Services) OpenShare(ctx context.Context, viewer domain.Viewer, in models.SharePath) (models.ShareDetail, error) {
@@ -109,4 +113,27 @@ func (s *Services) shares(ctx context.Context, filter schemas.SharesParams) ([]m
 		})
 	}
 	return list, nil
+}
+
+var shareCatalog = catalog[models.Share]{
+	key: func(s models.Share) string { return s.ID },
+	sorts: map[string]func(models.Share) any{
+		"week_start": func(s models.Share) any { return s.Week },
+		"created_at": func(s models.Share) any { return s.Created },
+		"name":       func(s models.Share) any { return s.Name },
+	},
+	filters: map[string]func(models.Share) []string{
+		"state": func(s models.Share) []string {
+			if s.Read != nil {
+				return one("read")
+			}
+			return one("unread")
+		},
+	},
+	search: []func(models.Share) string{
+		func(s models.Share) string { return s.Name },
+		func(s models.Share) string { return s.Email },
+		func(s models.Share) string { return s.ManagerName },
+		func(s models.Share) string { return s.Manager },
+	},
 }

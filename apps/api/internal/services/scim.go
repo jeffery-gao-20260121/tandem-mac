@@ -22,13 +22,13 @@ func (s *Services) scim(ctx context.Context, key domain.Key) (string, error) {
 	return domain.Catalog.Writes(domain.WriterProvider).Name, s.can(ctx, key, domain.Scim, domain.Target{})
 }
 
-func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, email, external *string, page models.ScimPage) ([]models.Member, int64, error) {
+func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, in models.ScimQuery) ([]models.Member, int64, error) {
 	source, err := s.scim(ctx, key)
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.store.Members(ctx, schemas.MembersParams{Organization: key.Organization, Whole: true, Paths: []string{}, Emails: []string{}, Source: &source,
-		Email: email, ExternalID: external, Size: new(int64(page.Count)), Skip: int64(page.Start - 1)})
+		Email: in.Name, ExternalID: in.External, Size: new(int64(in.Count)), Skip: int64(in.Start - 1)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the synced members: %w", err)
 	}
@@ -42,8 +42,8 @@ func (s *Services) SyncedMembers(ctx context.Context, key domain.Key, email, ext
 		total = row.Total
 		list = append(list, memberModel(row.Member, tree, row.Groups))
 	}
-	if len(rows) == 0 && (page.Start > 1 || page.Count == 0) {
-		_, total, err = s.SyncedMembers(ctx, key, email, external, models.ScimPage{Start: 1, Count: 1})
+	if len(rows) == 0 && (in.Start > 1 || in.Count == 0) {
+		_, total, err = s.SyncedMembers(ctx, key, models.ScimQuery{Name: in.Name, External: in.External, Start: 1, Count: 1})
 	}
 	return list, total, err
 }
@@ -210,13 +210,13 @@ func (s *Services) UnsyncMember(ctx context.Context, key domain.Key, email strin
 	return nil
 }
 
-func (s *Services) SyncedGroups(ctx context.Context, key domain.Key, name, external *string, page models.ScimPage) ([]models.Group, int64, error) {
+func (s *Services) SyncedGroups(ctx context.Context, key domain.Key, in models.ScimQuery) ([]models.Group, int64, error) {
 	source, err := s.scim(ctx, key)
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.store.Groups(ctx, schemas.GroupsParams{Organization: key.Organization, Source: &source, Name: name, ExternalID: external,
-		Size: new(int64(page.Count)), Skip: int64(page.Start - 1)})
+	rows, err := s.store.Groups(ctx, schemas.GroupsParams{Organization: key.Organization, Source: &source, Name: in.Name, ExternalID: in.External,
+		Size: new(int64(in.Count)), Skip: int64(in.Start - 1)})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list the synced groups: %w", err)
 	}
@@ -236,8 +236,8 @@ func (s *Services) SyncedGroups(ctx context.Context, key domain.Key, name, exter
 		}
 		list = append(list, item)
 	}
-	if len(rows) == 0 && (page.Start > 1 || page.Count == 0) {
-		_, total, err = s.SyncedGroups(ctx, key, name, external, models.ScimPage{Start: 1, Count: 1})
+	if len(rows) == 0 && (in.Start > 1 || in.Count == 0) {
+		_, total, err = s.SyncedGroups(ctx, key, models.ScimQuery{Name: in.Name, External: in.External, Start: 1, Count: 1})
 	}
 	return list, total, err
 }
@@ -321,7 +321,7 @@ func (s *Services) SyncGroup(ctx context.Context, key domain.Key, id string, in 
 				return err
 			}
 		}
-		if err := s.regroup(ctx, q, key.Organization, source, group.ID, in, details); err != nil {
+		if err := s.regroup(ctx, q, key.Organization, group, in, details); err != nil {
 			return err
 		}
 		if len(details) == 0 && action == "iam.groups.update" {
@@ -335,7 +335,8 @@ func (s *Services) SyncGroup(ctx context.Context, key domain.Key, id string, in 
 	return s.SyncedGroup(ctx, key, id)
 }
 
-func (s *Services) regroup(ctx context.Context, q schemas.Querier, organization, source string, id int64, in models.ScimGroup, details map[string]any) error {
+func (s *Services) regroup(ctx context.Context, q schemas.Querier, organization string, group schemas.GroupRow, in models.ScimGroup, details map[string]any) error {
+	source, id := group.Source, group.ID
 	add, remove := in.Add, in.Remove
 	if in.Members != nil {
 		emails := make([]string, 0, len(*in.Members))

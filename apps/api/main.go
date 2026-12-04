@@ -22,6 +22,7 @@ var version = "dev"
 
 func main() {
 	root := &cobra.Command{Use: "api", Short: "Tandem gateway and services", SilenceUsage: true}
+	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(serve(), health(), openapi(), keys(), jobs())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

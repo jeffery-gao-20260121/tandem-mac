@@ -1,8 +1,10 @@
-import { TokensSearch } from '@tandem/models'
-import { createFileRoute, stripSearchParams } from '@tanstack/vue-router'
+import { getGetTokenReportingQueryOptions, getListAdminTokensQueryOptions } from '@tandem/queries/api'
+import { createFileRoute } from '@tanstack/vue-router'
 
 export const Route = createFileRoute('/_shell/admin/tokens')({
-  validateSearch: TokensSearch,
-  search: { middlewares: [stripSearchParams(TokensSearch.parse({}))] },
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(getListAdminTokensQueryOptions({ limit: 1, state: ['active'] }))
+    void context.queryClient.prefetchQuery(getGetTokenReportingQueryOptions({ days: 30 }))
+  },
   staticData: { title: 'shell.pages.admin.tokens', access: { permission: 'tandem.tokens.read' } },
 })

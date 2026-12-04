@@ -3,8 +3,19 @@ package models
 import "time"
 
 type ConversationsInput struct {
-	Email  string `query:"email" required:"true" format:"email" doc:"Email of the member"`
-	Period string `query:"period" required:"true" enum:"day,week,month,quarter" doc:"The last day, week, 30 days or 90 days"`
+	Email string `query:"email" required:"true" format:"email" doc:"Email of the member; Langfuse is read one member at a time"`
+	Days  int    `query:"days" enum:"1,7,30,90" default:"7" doc:"The last 1, 7, 30 or 90 days; Langfuse is read for at most 90 days"`
+	Window
+	Sort   string   `query:"sort" enum:"started,-started,turns,-turns,tokens,-tokens" default:"-started" doc:"Field to sort by, - in front for descending; the session breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"folder,session" doc:"Case-insensitive search in folder, session; Langfuse cannot search the content, so q does not either"`
+	Folder []string `query:"folder" facet:"true" doc:"Folders"`
+}
+
+type ReviewablesInput struct {
+	Window
+	Sort string   `query:"sort" enum:"name,-name,email,-email" default:"name" doc:"Field to sort by, - in front for descending; the email breaks ties"`
+	Q    string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Unit []string `query:"unit" doc:"Slug paths: only members of these units and the units below them"`
 }
 
 type SessionPath struct {

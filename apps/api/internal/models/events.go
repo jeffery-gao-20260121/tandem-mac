@@ -38,9 +38,7 @@ type TurnEvent struct {
 	Session     string    `json:"session_id" minLength:"1" maxLength:"64" doc:"Session ID of Claude Code"`
 	Turn        int32     `json:"turn" minimum:"1" doc:"Number of the prompt in the session, starting at 1"`
 	Started     time.Time `json:"started_at" doc:"Time of the prompt; at most 35 days old and at most 10 minutes ahead"`
-	Ended       time.Time `json:"ended_at" doc:"Time of the last answer, tool result or interruption; not before started_at"`
 	Labels      Labels    `json:"labels,omitempty" doc:"Labels of the turn; keys the registry does not declare are dropped"`
-	Prompt      int32     `json:"prompt_chars" minimum:"0" maximum:"1000000" doc:"Characters in the prompt"`
 	Usage       []Usage   `json:"usage" doc:"Tokens by model, one entry per model"`
 	Tools       []Tool    `json:"tools" maxItems:"500" doc:"Tool calls in order"`
 	Subagents   int32     `json:"subagents,omitempty" minimum:"0" doc:"Subagents started in the turn, nested ones included"`
@@ -72,8 +70,6 @@ type SessionEvent struct {
 	Session string    `json:"session_id" minLength:"1" maxLength:"64" doc:"Session ID of Claude Code"`
 	At      time.Time `json:"at" doc:"Time of the event; at most 35 days old and at most 10 minutes ahead"`
 	Labels  Labels    `json:"labels,omitempty" doc:"Labels of the session; keys the registry does not declare are dropped"`
-	Source  string    `json:"source,omitempty" enum:"startup,resume,clear,compact,fork" doc:"How the session started, for start events"`
-	Reason  string    `json:"reason,omitempty" enum:"clear,resume,logout,prompt_input_exit,other" doc:"Why the session ended, for end events"`
 }
 
 type Events struct {
@@ -89,7 +85,7 @@ type Receipt struct {
 
 type Rejection struct {
 	Event string `json:"event_id" doc:"event_id of the rejected event, empty when it has none"`
-	Error string `json:"error" doc:"invalid_field:<field>, nested fields written as usage.model" example:"invalid_field:ended_at"`
+	Error string `json:"error" doc:"invalid_field:<field>, nested fields written as usage.model" example:"invalid_field:started_at"`
 }
 
 func Reject(event, field string) Rejection {

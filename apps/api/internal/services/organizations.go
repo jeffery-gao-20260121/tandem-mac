@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
@@ -12,22 +13,39 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
-func (s *Services) Organizations(ctx context.Context, viewer domain.Viewer) ([]models.OrganizationSummary, error) {
-	if err := operate(viewer); err != nil {
-		return nil, err
-	}
-	rows, err := s.store.Organizations(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list organizations: %w", err)
-	}
-	list := make([]models.OrganizationSummary, 0, len(rows))
-	for _, row := range rows {
-		list = append(list, models.OrganizationSummary{
-			Organization: models.Organization{ID: row.ID, Name: row.Name, ExternalID: row.ExternalID, Active: row.Active},
-			Members:      row.Members,
-		})
-	}
-	return list, nil
+func (s *Services) Organizations(ctx context.Context, viewer domain.Viewer, in models.OrganizationsInput) (models.Page[models.OrganizationSummary], error) {
+	return organizationCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.organizations.export"}, func() ([]models.OrganizationSummary, error) {
+		if err := operate(viewer); err != nil {
+			return nil, err
+		}
+		w, err := s.interval(standard(), in.Days)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := s.store.Organizations(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list organizations: %w", err)
+		}
+		current, err := s.consume(ctx, w.period.Window(w.location))
+		if err != nil {
+			return nil, err
+		}
+		previous, err := s.consume(ctx, w.period.Prior(w.now, w.location))
+		if err != nil {
+			return nil, err
+		}
+		list := make([]models.OrganizationSummary, 0, len(rows))
+		for _, row := range rows {
+			list = append(list, models.OrganizationSummary{
+				Organization: models.Organization{ID: row.ID, Name: row.Name, ExternalID: row.ExternalID, Active: row.Active},
+				Members:      row.Members,
+				Usage:        current[row.ID],
+				Previous:     previous[row.ID],
+				Seen:         row.Seen,
+			})
+		}
+		return list, nil
+	})
 }
 
 func (s *Services) CreateOrganization(ctx context.Context, actor domain.Actor, in models.OrganizationInput) (models.Organization, bool, error) {
@@ -108,36 +126,73 @@ func company(row schemas.Organization) models.Organization {
 	return models.Organization{ID: row.ID, Name: row.Name, ExternalID: row.ExternalID, Active: row.Active}
 }
 
-func (s *Services) Candidates(ctx context.Context, viewer domain.Viewer, in models.OrganizationPath) ([]models.Candidate, error) {
-	if err := operate(viewer); err != nil {
-		return nil, err
-	}
-	if _, err := s.store.Organization(ctx, in.Organization); repositories.Missing(err) {
-		return nil, domain.Missing("Organization not found")
-	} else if err != nil {
-		return nil, fmt.Errorf("find the organization: %w", err)
-	}
-	active := schemas.StatusActive
-	members, err := s.list(ctx, in.Organization, schemas.MembersParams{Whole: true, Status: &active})
-	if err != nil {
-		return nil, err
-	}
-	admins, err := s.store.Administrators(ctx, schemas.AdministratorsParams{Organization: in.Organization, Role: domain.RoleAdmin})
-	if err != nil {
-		return nil, fmt.Errorf("list the organization admins: %w", err)
-	}
-	candidates := make([]models.Candidate, 0, len(members))
-	for _, m := range members {
-		candidates = append(candidates, models.Candidate{Email: m.Email, Name: m.Name, Unit: m.Unit, Admin: slices.Contains(admins, m.Email)})
-	}
-	slices.SortStableFunc(candidates, func(a, b models.Candidate) int {
-		switch {
-		case a.Admin == b.Admin:
-			return 0
-		case a.Admin:
-			return -1
+func (s *Services) Candidates(ctx context.Context, viewer domain.Viewer, in models.CandidatesInput) (models.Page[models.Candidate], error) {
+	return candidateCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "system.organizations.export"}, func() ([]models.Candidate, error) {
+		if err := operate(viewer); err != nil {
+			return nil, err
 		}
-		return 1
+		if _, err := s.store.Organization(ctx, in.Organization); repositories.Missing(err) {
+			return nil, domain.Missing("Organization not found")
+		} else if err != nil {
+			return nil, fmt.Errorf("find the organization: %w", err)
+		}
+		active := schemas.StatusActive
+		members, err := s.list(ctx, in.Organization, schemas.MembersParams{Whole: true, Status: &active})
+		if err != nil {
+			return nil, err
+		}
+		admins, err := s.store.Administrators(ctx, schemas.AdministratorsParams{Organization: in.Organization, Role: domain.RoleAdmin})
+		if err != nil {
+			return nil, fmt.Errorf("list the organization admins: %w", err)
+		}
+		candidates := make([]models.Candidate, 0, len(members))
+		for _, m := range members {
+			candidates = append(candidates, models.Candidate{Email: m.Email, Name: m.Name, Unit: m.Unit, Admin: slices.Contains(admins, m.Email)})
+		}
+		slices.SortStableFunc(candidates, func(a, b models.Candidate) int {
+			switch {
+			case a.Admin == b.Admin:
+				return 0
+			case a.Admin:
+				return -1
+			}
+			return 1
+		})
+		return candidates, nil
 	})
-	return candidates, nil
+}
+
+var organizationCatalog = catalog[models.OrganizationSummary]{
+	key: func(o models.OrganizationSummary) string { return o.ID },
+	sorts: map[string]func(models.OrganizationSummary) any{
+		"name":    func(o models.OrganizationSummary) any { return o.Name },
+		"members": func(o models.OrganizationSummary) any { return o.Members },
+		"users":   func(o models.OrganizationSummary) any { return o.Usage.Users },
+		"turns":   func(o models.OrganizationSummary) any { return o.Usage.Turns },
+		"tokens":  func(o models.OrganizationSummary) any { return o.Usage.Tokens },
+		"cost":    func(o models.OrganizationSummary) any { return o.Usage.Cost },
+		"seen_at": func(o models.OrganizationSummary) any { return o.Seen },
+	},
+	filters: map[string]func(models.OrganizationSummary) []string{
+		"active": func(o models.OrganizationSummary) []string { return one(strconv.FormatBool(o.Active)) },
+	},
+	search: []func(models.OrganizationSummary) string{
+		func(o models.OrganizationSummary) string { return o.Name },
+		func(o models.OrganizationSummary) string { return plain(o.ExternalID) },
+	},
+}
+
+var candidateCatalog = catalog[models.Candidate]{
+	key: func(c models.Candidate) string { return c.Email },
+	sorts: map[string]func(models.Candidate) any{
+		"name":  func(c models.Candidate) any { return c.Name },
+		"email": func(c models.Candidate) any { return c.Email },
+	},
+	filters: map[string]func(models.Candidate) []string{
+		"admin": func(c models.Candidate) []string { return one(strconv.FormatBool(c.Admin)) },
+	},
+	search: []func(models.Candidate) string{
+		func(c models.Candidate) string { return c.Name },
+		func(c models.Candidate) string { return c.Email },
+	},
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Copy, KeyRound } from '@lucide/vue'
-import { Tag } from '@tandem/components'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { useCopy } from '@tandem/composables'
 import { useCreateInstallCode } from '@tandem/queries/api'
 import { Button } from '@tandem/shadcn/components/button'
@@ -54,9 +54,9 @@ const command = '/tandem-login'
                 <Copy />
               </Button>
             </div>
-            <Tag :tone="seconds ? 'orange' : 'gray'">
+            <Badge :variant="seconds ? 'orange' : 'gray'">
               {{ seconds ? t('plugin.expires', { time: countdown }) : t('plugin.expired') }}
-            </Tag>
+            </Badge>
             <Button variant="link" size="sm" class="px-0 font-normal" :disabled="generating" @click="generate()">
               {{ t('plugin.again') }}
             </Button>

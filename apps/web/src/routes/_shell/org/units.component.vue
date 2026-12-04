@@ -3,9 +3,10 @@ import type { Bar } from '@tandem/components'
 import type { Branch } from '@tandem/models/api'
 import { ChevronRight, Network, Users } from '@lucide/vue'
 import { lineage, parse } from '@tandem/common'
-import { Bars, columnHelper, DataTable, Page, Panel, Tag } from '@tandem/components'
+import { Bars, columnHelper, DataTable, Page, Panel } from '@tandem/components'
 import { useFormats, usePlaceholder } from '@tandem/composables'
-import { useListOrgUnits, useListReportScopes } from '@tandem/queries/api'
+import { getListOrgUnitsUrl, useListOrgUnits, useListReportScopes } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@tandem/shadcn/components/breadcrumb'
 import { keepPreviousData } from '@tanstack/vue-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/vue-router'
@@ -18,7 +19,7 @@ import { Export, Project, Scope } from './-components'
 const route = getRouteApi('/_shell/org/units')
 const search = route.useSearch()
 const navigate = route.useNavigate()
-const update = (patch: Partial<typeof search.value>) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+const update = (patch: Partial<typeof search.value>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true })
 const rescope = (scope: string) => update(scope.startsWith('project:') ? { scope, project: '' } : { scope })
 const go = useNavigate()
 
@@ -27,7 +28,7 @@ const formats = useFormats()
 const names = useNames()
 
 const { data, isPending, error, isPlaceholderData } = useListOrgUnits(
-  () => ({ scope: search.value.scope || undefined, project: search.value.project || undefined, range: search.value.range }),
+  () => ({ scope: search.value.scope || undefined, project: search.value.project || undefined, range: search.value.range, limit: 200 }),
   { query: { placeholderData: keepPreviousData } },
 )
 const { data: choices } = useListReportScopes()
@@ -35,7 +36,7 @@ const { data: choices } = useListReportScopes()
 const scope = computed(() => search.value.scope || data.value?.scope || '')
 const kind = computed(() => parse(scope.value).type)
 const drillable = computed(() => kind.value === 'organization' || kind.value === 'unit')
-const branches = computed(() => data.value?.units ?? [])
+const branches = computed(() => data.value?.items ?? [])
 const placeholder = usePlaceholder({ isPending, error }, () => t('breakdown.empty'))
 const message = computed(() => (branches.value.length ? undefined : placeholder.value))
 
@@ -66,7 +67,7 @@ const comparisons = computed(() => [
 
 function open(branch: Branch) {
   if (!clickable(branch) || !branch.unit) return
-  if (branch.children) navigate({ search: (prev) => ({ ...prev, scope: `unit:${branch.unit}` }) })
+  if (branch.children) navigate({ search: (previous) => ({ ...previous, scope: `unit:${branch.unit}` }) })
   else go({ to: '/org/members', search: { scope: `unit:${branch.unit}`, project: search.value.project, range: search.value.range } })
 }
 
@@ -83,17 +84,18 @@ const columns = column.columns([
         clickable(row.original) && row.original.children ? h(ChevronRight, { class: 'size-3.5 text-muted-foreground' }) : null,
       ]),
   }),
-  column.accessor('people', { header: () => t('term.headcount'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
+  column.accessor('members', { header: () => t('term.headcount'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end', from: '3xl' } }),
   column.accessor('users', { header: () => t('figure.users.label'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
   column.accessor('active_rate', { header: () => t('figure.active_rate.label'), cell: ({ getValue }) => formats.ratio(getValue()), meta: { align: 'end' } }),
   column.accessor('turns', { header: () => t('figure.turns.label'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
-  column.accessor('turns_per_user', { header: () => t('breakdown.average'), cell: ({ getValue }) => formats.decimal(getValue()), meta: { align: 'end' } }),
-  column.accessor('tokens', { header: () => t('figure.tokens.label'), cell: ({ getValue }) => formats.tokens(getValue()), meta: { align: 'end' } }),
+  column.accessor('turns_per_user', { header: () => t('breakdown.average'), cell: ({ getValue }) => formats.decimal(getValue()), meta: { align: 'end', from: '4xl' } }),
+  column.accessor('tokens', { header: () => t('figure.tokens.label'), cell: ({ getValue }) => formats.tokens(getValue()), meta: { align: 'end', from: '4xl' } }),
   column.accessor('cost', { header: () => t('figure.cost.label'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end' } }),
-  column.accessor('cost_per_user', { header: () => t('figure.cost_per_user.label'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end' } }),
+  column.accessor('cost_per_user', { header: () => t('figure.cost_per_user.label'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end', from: '5xl' } }),
   column.accessor('skills', {
     header: () => t('term.skills'),
-    cell: ({ getValue }) => h('span', { class: 'flex flex-wrap gap-1' }, getValue().map((skill) => h(Tag, { key: skill, tone: 'blue' }, () => skill))),
+    cell: ({ getValue }) => h('span', { class: 'flex flex-wrap gap-1' }, getValue().map((skill) => h(Badge, { key: skill, variant: 'blue' }, () => skill))),
+    meta: { from: '6xl' },
   }),
 ])
 </script>
@@ -101,7 +103,7 @@ const columns = column.columns([
 <template>
   <Page :title="t('shell.pages.org.units')" :description="data ? t('breakdown.description', { n: formats.integer(branches.length), scope: names.scope(scope) }, branches.length) : undefined">
     <template #actions>
-      <Export :params="{ view: 'units', scope: search.scope || undefined, project: search.project || undefined, range: search.range }" />
+      <Export :url="getListOrgUnitsUrl({ scope: search.scope || undefined, project: search.project || undefined, range: search.range, format: 'csv' })" />
     </template>
 
     <template #filters>

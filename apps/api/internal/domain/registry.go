@@ -144,7 +144,7 @@ func (r Registry) Writes(writer string) Source {
 	return r.Sources[index]
 }
 
-func (p Permission) Grantable(scope, principal string) bool {
+func (p Permission) Bindable(scope, principal string) bool {
 	return slices.Contains(p.Scopes, scope) && slices.Contains(p.Principals, principal)
 }
 
@@ -159,7 +159,7 @@ func (p Permission) Exclusive() bool {
 func (r Registry) Effective(permissions []string, scope, principal string) []string {
 	effective := []string{}
 	for _, name := range permissions {
-		if permission, found := r.Permission(name); found && permission.Grantable(scope, principal) && !slices.Contains(effective, name) {
+		if permission, found := r.Permission(name); found && permission.Bindable(scope, principal) && !slices.Contains(effective, name) {
 			effective = append(effective, name)
 		}
 	}

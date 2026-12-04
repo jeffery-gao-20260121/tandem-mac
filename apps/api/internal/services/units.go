@@ -45,7 +45,7 @@ func (s *Services) ensure(ctx context.Context, q schemas.Querier, actor domain.A
 	}
 	organization := tenant(actor)
 	for _, slug := range absent {
-		unit, err := s.create(ctx, q, actor, organization, parent, slug, slug, "")
+		unit, err := s.create(ctx, q, actor, placement{organization: organization, parent: parent, slug: slug, name: slug})
 		if err != nil {
 			return domain.Unit{}, err
 		}
@@ -68,22 +68,30 @@ func (units index) path(unit domain.Unit) string {
 	return ""
 }
 
-func (s *Services) create(ctx context.Context, q schemas.Querier, actor domain.Actor, organization string, parent *domain.Unit, slug, name, kind string) (domain.Unit, error) {
-	params := schemas.CreateUnitParams{Organization: organization, Slug: slug, Name: name, Kind: kind}
+type placement struct {
+	organization string
+	parent       *domain.Unit
+	slug         string
+	name         string
+	kind         string
+}
+
+func (s *Services) create(ctx context.Context, q schemas.Querier, actor domain.Actor, p placement) (domain.Unit, error) {
+	created := schemas.CreateUnitParams{Organization: p.organization, Slug: p.slug, Name: p.name, Kind: p.kind}
 	path := ""
-	if parent != nil {
-		params.Parent, path = &parent.ID, parent.Path+"."
+	if p.parent != nil {
+		created.Parent, path = &p.parent.ID, p.parent.Path+"."
 	}
-	id, err := q.CreateUnit(ctx, params)
+	id, err := q.CreateUnit(ctx, created)
 	if repositories.Duplicate(err) {
-		return domain.Unit{}, domain.Conflict(fmt.Sprintf("A unit with the slug %s already exists there", slug))
+		return domain.Unit{}, domain.Conflict(fmt.Sprintf("A unit with the slug %s already exists there", p.slug))
 	}
 	if err != nil {
 		return domain.Unit{}, err
 	}
-	unit := domain.Unit{ID: id, Parent: params.Parent, Slug: slug, Name: name, Kind: kind, Path: path + fmt.Sprint(id)}
-	details := map[string]any{"slug": slug, "name": name, "kind": kind, "parent": params.Parent}
-	return unit, record(ctx, q, audit{organization: organization, actor: actor, action: "iam.units.create", kind: "unit", target: fmt.Sprint(id), details: details})
+	unit := domain.Unit{ID: id, Parent: created.Parent, Slug: p.slug, Name: p.name, Kind: p.kind, Path: path + fmt.Sprint(id)}
+	details := map[string]any{"slug": p.slug, "name": p.name, "kind": p.kind, "parent": created.Parent}
+	return unit, record(ctx, q, audit{organization: p.organization, actor: actor, action: "iam.units.create", kind: "unit", target: fmt.Sprint(id), details: details})
 }
 
 func (s *Services) Units(ctx context.Context, viewer domain.Viewer) ([]models.Unit, error) {
@@ -150,7 +158,7 @@ func (s *Services) CreateUnit(ctx context.Context, viewer domain.Viewer, in mode
 	}
 	var unit domain.Unit
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
-		unit, err = s.create(ctx, q, viewer, viewer.Organization, parent, in.Slug, strings.TrimSpace(in.Name), strings.TrimSpace(in.Kind))
+		unit, err = s.create(ctx, q, viewer, placement{organization: viewer.Organization, parent: parent, slug: in.Slug, name: strings.TrimSpace(in.Name), kind: strings.TrimSpace(in.Kind)})
 		return err
 	})
 	if err != nil {

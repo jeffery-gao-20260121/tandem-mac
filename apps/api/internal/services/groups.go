@@ -12,11 +12,13 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
-func (s *Services) Groups(ctx context.Context, viewer domain.Viewer) ([]models.Group, error) {
-	if err := s.can(ctx, viewer, domain.GroupsRead, domain.Target{}); err != nil {
-		return nil, err
-	}
-	return s.allGroups(ctx, viewer.Organization)
+func (s *Services) Groups(ctx context.Context, viewer domain.Viewer, in models.GroupsInput) (models.Page[models.Group], error) {
+	return groupCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.groups.export"}, func() ([]models.Group, error) {
+		if err := s.can(ctx, viewer, domain.GroupsRead, domain.Target{}); err != nil {
+			return nil, err
+		}
+		return s.allGroups(ctx, viewer.Organization)
+	})
 }
 
 func (s *Services) allGroups(ctx context.Context, organization string) ([]models.Group, error) {
@@ -207,4 +209,46 @@ func (s *Services) group(ctx context.Context, viewer domain.Viewer, slug string)
 		}
 	}
 	return models.Group{}, domain.Missing(fmt.Sprintf("Group %s not found", slug))
+}
+
+func (s *Services) GroupMembers(ctx context.Context, viewer domain.Viewer, in models.GroupMembersInput) (models.Page[models.Membership], error) {
+	return membershipCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.groups.export"}, func() ([]models.Membership, error) {
+		if err := s.can(ctx, viewer, domain.GroupsRead, domain.Target{}); err != nil {
+			return nil, err
+		}
+		group, err := s.group(ctx, viewer, in.Group)
+		return group.Members, err
+	})
+}
+
+var groupCatalog = catalog[models.Group]{
+	key: func(g models.Group) string { return g.Slug },
+	sorts: map[string]func(models.Group) any{
+		"name":     func(g models.Group) any { return g.Name },
+		"slug":     func(g models.Group) any { return g.Slug },
+		"members":  func(g models.Group) any { return len(g.Members) },
+		"bindings": func(g models.Group) any { return g.Bindings },
+	},
+	filters: map[string]func(models.Group) []string{
+		"source": func(g models.Group) []string { return one(g.Source) },
+	},
+	search: []func(models.Group) string{
+		func(g models.Group) string { return g.Name },
+		func(g models.Group) string { return g.Slug },
+	},
+}
+
+var membershipCatalog = catalog[models.Membership]{
+	key: func(m models.Membership) string { return m.Email },
+	sorts: map[string]func(models.Membership) any{
+		"name":  func(m models.Membership) any { return m.Name },
+		"email": func(m models.Membership) any { return m.Email },
+	},
+	filters: map[string]func(models.Membership) []string{
+		"source": func(m models.Membership) []string { return one(m.Source) },
+	},
+	search: []func(models.Membership) string{
+		func(m models.Membership) string { return m.Name },
+		func(m models.Membership) string { return m.Email },
+	},
 }

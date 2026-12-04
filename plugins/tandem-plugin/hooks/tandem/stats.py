@@ -31,8 +31,6 @@ USAGE = {
     "input_cache_creation_1h": "cache_write_1h",
     "cache_creation_input_tokens": "cache_write_5m",
 }
-SOURCES = {"startup", "resume", "clear", "compact", "fork"}
-REASONS = {"clear", "resume", "logout", "prompt_input_exit", "other"}
 TOOLS = 500
 WINDOW = timedelta(days=30)
 
@@ -133,16 +131,13 @@ def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, d
     spawned = agents(value, subagents, workflows, usage)
     user = value.user_msg
     started = upstream.parse_timestamp(user)
-    ended = max(upstream.get_turn_end_timestamp(value) or started, started)
     event = {
         "type": "turn",
         "event_id": f"{session}:{number}",
         "session_id": session,
         "turn": number,
         "started_at": moment(started),
-        "ended_at": moment(ended),
         "labels": labels.labels(user.get("cwd")) or None,
-        "prompt_chars": len(upstream.extract_text_from_content(upstream.get_content_from_row(user))),
         "usage": [{"model": model, **counts} for model, counts in usage.items()],
         "tools": tools[:TOOLS],
         "subagents": spawned,
@@ -178,8 +173,4 @@ def boundary(session: str, phase: str, payload: dict) -> dict:
         "at": moment(now),
         "labels": labels.labels(payload.get("cwd")) or None,
     }
-    if phase == "start" and payload.get("source") in SOURCES:
-        event["source"] = payload["source"]
-    if phase == "end":
-        event["reason"] = payload.get("reason") if payload.get("reason") in REASONS else "other"
     return {key: item for key, item in event.items() if item is not None}

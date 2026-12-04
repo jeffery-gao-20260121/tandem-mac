@@ -2,9 +2,10 @@
 import type { Operation } from './-components'
 import { ArrowLeft, ArrowUpRight, Plus } from '@lucide/vue'
 import { lineage, midnight, within } from '@tandem/common'
-import { Metric, Page, Panel, Tag } from '@tandem/components'
+import { Metric, Page, Panel, Strip } from '@tandem/components'
 import { useAccess, useFormats } from '@tandem/composables'
 import { useGetOrgOverview, useListBindings, useListMembers, useListOrgMembers, useListProjects, useListSettings, useListUnits } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@tandem/shadcn/components/breadcrumb'
 import { Button } from '@tandem/shadcn/components/button'
 import { Skeleton } from '@tandem/shadcn/components/skeleton'
@@ -39,13 +40,15 @@ const title = computed(() => unit.value?.name ?? (path.value ? name(path.value) 
 
 const reportable = computed(() => known.value && can('tandem.reports.read'))
 const { data: overview } = useGetOrgOverview(() => ({ scope: node.value, range: 'week' }), { query: { enabled: reportable } })
-const { data: activity } = useListOrgMembers(() => ({ scope: node.value, range: 'recent' }), { query: { enabled: reportable } })
-const { data: members } = useListMembers(() => (path.value ? { unit: path.value, status: 'active' } : { status: 'active' }), { query: { enabled: computed(() => known.value && can('iam.members.read')) } })
-const { data: bindings } = useListBindings(() => ({ node: node.value }), { query: { enabled: computed(() => known.value && can('iam.bindings.read')) } })
+const { data: activity } = useListOrgMembers(() => ({ scope: node.value, range: 'recent', limit: 200 }), { query: { enabled: reportable } })
+const { data: roster } = useListMembers(() => ({ unit: path.value ? [path.value] : undefined, status: ['active' as const], limit: 200 }), { query: { enabled: computed(() => known.value && can('iam.members.read')) } })
+const members = computed(() => roster.value?.items)
+const { data: bindings } = useListBindings(() => ({ node: node.value, relation: ['own' as const], limit: 1 }), { query: { enabled: computed(() => known.value && can('iam.bindings.read')) } })
 const { data: settings } = useListSettings(() => ({ node: node.value }), { query: { enabled: computed(() => known.value && can('iam.settings.read')) } })
-const { data: projects } = useListProjects(() => (path.value ? { unit: path.value } : {}), { query: { enabled: computed(() => known.value && can('iam.projects.read')) } })
+const { data: catalog } = useListProjects(() => ({ unit: path.value ? [path.value] : undefined, limit: 200 }), { query: { enabled: computed(() => known.value && can('iam.projects.read')) } })
+const projects = computed(() => catalog.value?.items)
 
-const usage = computed(() => activity.value?.members ?? [])
+const usage = computed(() => activity.value?.items ?? [])
 const children = computed(() => {
   const list = units.value ?? []
   return list
@@ -71,17 +74,14 @@ const strip = computed(() => {
   const seats = t('ui.seats', { n: formats.integer(overview.value?.funnel.seats) })
   return [
     { label: t('term.members'), value: formats.integer(summary.names.length), detail: t(path.value ? 'unit.direct' : 'unit.unassigned', { n: formats.integer(summary.direct) }) },
-    ...(['users', 'active_rate', 'turns', 'tokens', 'coverage'] as const).flatMap((key) => {
-      const tile = tiles.value[key]
-      if (!tile) return []
-      return [key === 'active_rate' || key === 'coverage' ? { ...tile, detail: seats } : tile]
-    }),
+    ...(['active_rate', 'coverage'] as const).flatMap((key) => (tiles.value[key] ? [{ ...tiles.value[key], detail: seats }] : [])),
   ]
 })
+const trends = computed(() => (['users', 'turns', 'tokens'] as const).flatMap((key) => (tiles.value[key] ? [tiles.value[key]] : [])))
 
 const tabs = computed(() => [
   ...(can('iam.members.read') ? [{ value: 'members' as const, label: t('term.members'), count: members.value?.length }] : []),
-  ...(can('iam.bindings.read') ? [{ value: 'bindings' as const, label: t('term.bindings'), count: bindings.value?.filter((item) => item.relation === 'own').length }] : []),
+  ...(can('iam.bindings.read') ? [{ value: 'bindings' as const, label: t('term.bindings'), count: bindings.value?.total }] : []),
   ...(can('iam.settings.read') ? [{ value: 'settings' as const, label: t('term.settings'), count: settings.value?.filter((item) => item.origin === node.value).length }] : []),
   { value: 'children' as const, label: t('term.children'), count: units.value ? children.value.length : undefined },
   ...(can('iam.projects.read') ? [{ value: 'projects' as const, label: t('term.projects'), count: projects.value?.filter((item) => item.unit === path.value).length }] : []),
@@ -136,7 +136,7 @@ function done(kind: Operation['kind'], next: string | null) {
             </BreadcrumbPage>
           </BreadcrumbItem>
           <BreadcrumbItem v-if="unit?.kind" class="ml-1">
-            <Tag>{{ unit.kind }}</Tag>
+            <Badge variant="gray">{{ unit.kind }}</Badge>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
@@ -163,13 +163,14 @@ function done(kind: Operation['kind'], next: string | null) {
           </Link>
         </Button>
       </header>
-      <div class="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        <template v-if="overview && activity">
-          <Metric v-for="tile in strip" :key="tile.label" v-bind="tile" />
-        </template>
-        <template v-else>
-          <Skeleton v-for="index in 6" :key="index" class="h-32 rounded-xl bg-foreground/6" />
-        </template>
+      <template v-if="overview && activity">
+        <Strip :items="strip" />
+        <div class="grid gap-4 sm:grid-cols-3">
+          <Metric v-for="tile in trends" :key="tile.label" v-bind="tile" />
+        </div>
+      </template>
+      <div v-else class="grid gap-4 sm:grid-cols-3">
+        <Skeleton v-for="index in 6" :key="index" class="h-32 rounded-xl bg-foreground/6" />
       </div>
     </section>
 
@@ -177,7 +178,7 @@ function done(kind: Operation['kind'], next: string | null) {
       <TabsList>
         <TabsTrigger v-for="item in tabs" :key="item.value" :value="item.value" class="px-3">
           {{ item.label }}
-          <span v-if="item.count !== undefined" class="text-xs font-normal text-muted-foreground tabular-nums">{{ formats.integer(item.count) }}</span>
+          <Badge v-if="item.count !== undefined" variant="count">{{ formats.integer(item.count) }}</Badge>
         </TabsTrigger>
       </TabsList>
       <TabsContent value="members">

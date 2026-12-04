@@ -19,52 +19,43 @@ const (
 	unattributed   = "none"
 )
 
-func (s *Services) Projects(ctx context.Context, viewer domain.Viewer, in models.ProjectsInput) ([]models.Project, error) {
-	coverage, err := s.scope(ctx, viewer, domain.ProjectsRead)
-	if err != nil {
-		return nil, err
-	}
-	tree, err := s.tree(ctx, viewer.Organization)
-	if err != nil {
-		return nil, err
-	}
-	filter := schemas.ProjectsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Projects: coverage.Identifiers()}
-	if in.Unit != "" {
-		unit, found := tree.Find(in.Unit)
-		if !found {
-			return nil, domain.Missing(fmt.Sprintf("Unit %s not found", in.Unit))
+func (s *Services) Projects(ctx context.Context, viewer domain.Viewer, in models.ProjectsInput) (models.Page[models.Project], error) {
+	return projectCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "iam.projects.export"}, func() ([]models.Project, error) {
+		coverage, err := s.scope(ctx, viewer, domain.ProjectsRead)
+		if err != nil {
+			return nil, err
 		}
-		filter.Unit = &unit.ID
-	}
-	if in.Status != "" {
-		filter.Archived = new(in.Status == statusArchived)
-	}
-	rows, err := s.store.Projects(ctx, filter)
-	if err != nil {
-		return nil, fmt.Errorf("list the projects: %w", err)
-	}
-	rules, err := s.store.Rules(ctx, schemas.RulesParams{Organization: viewer.Organization})
-	if err != nil {
-		return nil, fmt.Errorf("list the rules: %w", err)
-	}
-	spent, err := s.spending(ctx, viewer, tree, rows)
-	if err != nil {
-		return nil, err
-	}
-	list := make([]models.Project, 0, len(rows))
-	for _, row := range rows {
-		item := projectModel(row.Project, tree)
-		if value, visible := spent[row.Project.ID]; visible {
-			item.Spent = &value
+		tree, err := s.tree(ctx, viewer.Organization)
+		if err != nil {
+			return nil, err
 		}
-		for _, rule := range rules {
-			if rule.Project == row.Project.ID {
-				item.Rules = append(item.Rules, ruleModel(rule))
+		rows, err := s.store.Projects(ctx, schemas.ProjectsParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Projects: coverage.Identifiers()})
+		if err != nil {
+			return nil, fmt.Errorf("list the projects: %w", err)
+		}
+		rules, err := s.store.Rules(ctx, schemas.RulesParams{Organization: viewer.Organization})
+		if err != nil {
+			return nil, fmt.Errorf("list the rules: %w", err)
+		}
+		spent, err := s.spending(ctx, viewer, tree, rows)
+		if err != nil {
+			return nil, err
+		}
+		list := make([]models.Project, 0, len(rows))
+		for _, row := range rows {
+			item := projectModel(row.Project, tree)
+			if value, visible := spent[row.Project.ID]; visible {
+				item.Spent = &value
 			}
+			for _, rule := range rules {
+				if rule.Project == row.Project.ID {
+					item.Rules = append(item.Rules, ruleModel(rule))
+				}
+			}
+			list = append(list, item)
 		}
-		list = append(list, item)
-	}
-	return list, nil
+		return list, nil
+	})
 }
 
 func (s *Services) spending(ctx context.Context, actor domain.Actor, tree domain.Tree, rows []schemas.ProjectsRow) (map[int64]float64, error) {
@@ -78,7 +69,7 @@ func (s *Services) spending(ctx context.Context, actor domain.Actor, tree domain
 		return nil, err
 	}
 	now := s.now()
-	params := schemas.SpentParams{Organization: organization}
+	query := schemas.SpentParams{Organization: organization}
 	for _, row := range rows {
 		if !readers.Covers(domain.ProjectTarget(row.Project.ID, row.Path)) {
 			continue
@@ -89,18 +80,18 @@ func (s *Services) spending(ctx context.Context, actor domain.Actor, tree domain
 		}
 		local := now.In(location)
 		first := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, location)
-		params.Projects = append(params.Projects, row.Project.ID)
-		params.Sinces = append(params.Sinces, first)
-		params.Untils = append(params.Untils, first.AddDate(0, 1, 0))
+		query.Projects = append(query.Projects, row.Project.ID)
+		query.Sinces = append(query.Sinces, first)
+		query.Untils = append(query.Untils, first.AddDate(0, 1, 0))
 	}
-	spent := make(map[int64]float64, len(params.Projects))
-	for _, id := range params.Projects {
+	spent := make(map[int64]float64, len(query.Projects))
+	for _, id := range query.Projects {
 		spent[id] = 0
 	}
-	if len(params.Projects) == 0 {
+	if len(query.Projects) == 0 {
 		return spent, nil
 	}
-	sums, err := s.store.Spent(ctx, params)
+	sums, err := s.store.Spent(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("sum this month's cost of the projects: %w", err)
 	}
@@ -218,19 +209,19 @@ func (s *Services) SaveRules(ctx context.Context, viewer domain.Viewer, in model
 	if err != nil {
 		return models.Project{}, err
 	}
-	params := schemas.AddRulesParams{Organization: viewer.Organization, Project: current.Project.ID, Priorities: []int32{}, Selectors: []string{}}
+	added := schemas.AddRulesParams{Organization: viewer.Organization, Project: current.Project.ID, Priorities: []int32{}, Selectors: []string{}}
 	for _, rule := range in.Body.Rules {
 		if err := domain.CheckSelector(rule.Selector); err != nil {
 			return models.Project{}, err
 		}
-		params.Priorities = append(params.Priorities, rule.Priority)
-		params.Selectors = append(params.Selectors, string(pack(rule.Selector)))
+		added.Priorities = append(added.Priorities, rule.Priority)
+		added.Selectors = append(added.Selectors, string(pack(rule.Selector)))
 	}
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		if _, err := q.ClearRules(ctx, schemas.ClearRulesParams{Organization: viewer.Organization, Project: current.Project.ID}); err != nil {
 			return err
 		}
-		if err := q.AddRules(ctx, params); err != nil {
+		if err := q.AddRules(ctx, added); err != nil {
 			return err
 		}
 		if err := q.RequestReattribution(ctx, viewer.Organization); err != nil {
@@ -326,4 +317,26 @@ func ruleModel(row schemas.RulesRow) models.Rule {
 	selector := map[string]string{}
 	_ = json.Unmarshal(row.Selector, &selector)
 	return models.Rule{Priority: row.Priority, Selector: selector}
+}
+
+var projectCatalog = catalog[models.Project]{
+	key: func(p models.Project) string { return p.Slug },
+	sorts: map[string]func(models.Project) any{
+		"name":   func(p models.Project) any { return p.Name },
+		"slug":   func(p models.Project) any { return p.Slug },
+		"kind":   func(p models.Project) any { return p.Kind },
+		"unit":   func(p models.Project) any { return p.Unit },
+		"budget": func(p models.Project) any { return p.Budget },
+		"spent":  func(p models.Project) any { return p.Spent },
+	},
+	filters: map[string]func(models.Project) []string{
+		"unit":   func(p models.Project) []string { return present(p.Unit) },
+		"status": func(p models.Project) []string { return one(p.Status) },
+		"kind":   func(p models.Project) []string { return one(p.Kind) },
+	},
+	search: []func(models.Project) string{
+		func(p models.Project) string { return p.Name },
+		func(p models.Project) string { return p.Slug },
+		func(p models.Project) string { return p.Kind },
+	},
 }

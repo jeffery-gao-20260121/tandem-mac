@@ -1,10 +1,8 @@
 import type { Requirement } from '@tandem/common'
 import { holds } from '@tandem/common'
-import { useGetMe, useGetMyPermissions } from '@tandem/queries/api'
-import { computed } from 'vue'
+import { useGetMe } from '@tandem/queries/api'
 
 export function useAccess() {
   const { data: me } = useGetMe()
-  const { data } = useGetMyPermissions({ query: { enabled: computed(() => !!me.value?.organization) } })
-  return (requirement: Requirement) => !!data.value && holds(data.value.permissions, requirement)
+  return (requirement: Requirement) => !!me.value && holds(me.value.permissions, requirement)
 }

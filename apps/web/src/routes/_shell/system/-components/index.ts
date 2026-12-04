@@ -1,3 +1,6 @@
-export { default as OrganizationDialog } from './OrganizationDialog.vue'
-export { default as PriceDialog } from './PriceDialog.vue'
-export { default as RecomputeDialog } from './RecomputeDialog.vue'
+import { defineAsyncComponent } from 'vue'
+
+export * from './consumption'
+export const OrganizationDialog = defineAsyncComponent(() => import('./OrganizationDialog.vue'))
+export const PriceDialog = defineAsyncComponent(() => import('./PriceDialog.vue'))
+export const RecomputeDialog = defineAsyncComponent(() => import('./RecomputeDialog.vue'))

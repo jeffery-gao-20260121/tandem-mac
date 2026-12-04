@@ -11,6 +11,12 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/schemas"
 )
 
+const (
+	started  = "system.impersonations.start"
+	switched = "system.impersonations.switch"
+	stopped  = "system.impersonations.stop"
+)
+
 func (s *Services) Validate(ctx context.Context, viewer domain.Viewer) error {
 	switch {
 	case s.now().Sub(viewer.Started) > domain.SessionLifetime,
@@ -32,7 +38,7 @@ func (s *Services) Validate(ctx context.Context, viewer domain.Viewer) error {
 }
 
 func (s *Services) Me(ctx context.Context, viewer domain.Viewer) (models.Me, error) {
-	me := models.Me{Admin: viewer.Admin, Confined: viewer.Confined}
+	me := models.Me{Admin: viewer.Admin, Confined: viewer.Confined, Permissions: []models.Access{}}
 	if !viewer.Admin {
 		me.Email = optional(viewer.Email)
 	}
@@ -56,7 +62,8 @@ func (s *Services) Me(ctx context.Context, viewer domain.Viewer) (models.Me, err
 	if len(members) > 0 {
 		me.Member = &members[0]
 	}
-	return me, nil
+	me.Permissions, err = s.held(ctx, viewer)
+	return me, err
 }
 
 func (s *Services) Switch(ctx context.Context, viewer domain.Viewer, in models.Switch) (domain.Viewer, error) {
@@ -88,10 +95,10 @@ func (s *Services) Switch(ctx context.Context, viewer domain.Viewer, in models.S
 	}
 	previous := viewer
 	viewer.Organization, viewer.Email = in.Organization, member.Member.Email
-	entries := []audit{{organization: viewer.Organization, actor: viewer, action: "system.impersonations.start", kind: "member", target: viewer.Email}}
+	entries := []audit{{organization: viewer.Organization, actor: viewer, action: started, kind: "member", target: viewer.Email}}
 	switch {
 	case previous.Impersonating() && previous.Organization == viewer.Organization:
-		entries[0].action, entries[0].details = "system.impersonations.switch", map[string]string{"previous": previous.Email}
+		entries[0].action, entries[0].details = switched, map[string]string{"previous": previous.Email}
 	case previous.Impersonating():
 		entries = append([]audit{stopping(previous)}, entries...)
 	}
@@ -122,7 +129,7 @@ func (s *Services) Leave(ctx context.Context, viewer domain.Viewer) (domain.View
 }
 
 func stopping(viewer domain.Viewer) audit {
-	return audit{organization: viewer.Organization, actor: viewer, action: "system.impersonations.stop", kind: "member", target: viewer.Email}
+	return audit{organization: viewer.Organization, actor: viewer, action: stopped, kind: "member", target: viewer.Email}
 }
 
 func (s *Services) enterable(ctx context.Context, viewer domain.Viewer) ([]models.Organization, error) {
@@ -149,19 +156,19 @@ func (s *Services) enterable(ctx context.Context, viewer domain.Viewer) ([]model
 	return organizations, nil
 }
 
-func (s *Services) Permissions(ctx context.Context, viewer domain.Viewer) (models.Permissions, error) {
-	grants, err := s.grants(ctx, viewer)
+func (s *Services) held(ctx context.Context, viewer domain.Viewer) ([]models.Access, error) {
+	entitlements, err := s.entitlements(ctx, viewer)
 	if err != nil {
-		return models.Permissions{}, err
+		return nil, err
 	}
 	tree, err := s.tree(ctx, viewer.Organization)
 	if err != nil {
-		return models.Permissions{}, err
+		return nil, err
 	}
-	result := models.Permissions{Permissions: []models.Access{}}
+	result := []models.Access{}
 	for _, permission := range domain.Catalog.Permissions {
 		scopes := []string{}
-		for _, g := range grants {
+		for _, g := range entitlements {
 			if !slices.Contains(g.Permissions, permission.Name) {
 				continue
 			}
@@ -182,7 +189,7 @@ func (s *Services) Permissions(ctx context.Context, viewer domain.Viewer) (model
 			}
 		}
 		if len(scopes) > 0 {
-			result.Permissions = append(result.Permissions, models.Access{Permission: permission.Name, Scopes: scopes})
+			result = append(result, models.Access{Permission: permission.Name, Scopes: scopes})
 		}
 	}
 	return result, nil

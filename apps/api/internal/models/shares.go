@@ -35,3 +35,10 @@ type ShareDetail struct {
 type SharePath struct {
 	ID string `path:"id" format:"uuid" doc:"Share ID"`
 }
+
+type SharesInput struct {
+	Window
+	Sort  string   `query:"sort" enum:"week_start,-week_start,created_at,-created_at,name,-name" default:"-created_at" doc:"Field to sort by, - in front for descending; the ID breaks ties"`
+	Q     string   `query:"q" maxLength:"200" search:"name,email,manager_name,manager_email" doc:"Case-insensitive search in name, email, manager_name, manager_email"`
+	State []string `query:"state" enum:"read,unread" facet:"true" doc:"read, unread"`
+}

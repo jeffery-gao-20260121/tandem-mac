@@ -10,8 +10,9 @@ export function useRegistry() {
   const { data: me } = useGetMe()
 
   const { data: registry } = useGetRegistry({ query: { enabled: computed(() => !!me.value), staleTime: Number.POSITIVE_INFINITY } })
-  const { data: roles } = useListRoles({ query: { enabled: computed(() => allows({ permission: 'iam.roles.read' })) } })
+  const { data: list } = useListRoles({ limit: 200 }, { query: { enabled: computed(() => allows({ permission: 'iam.roles.read' })) } })
 
+  const roles = computed(() => list.value?.items)
   const named = (key: string, fallback: string) => (te(key) ? t(key) : fallback)
   const settings = computed(() => new Map((registry.value?.settings ?? []).map((item) => [item.key, item])))
   const custom = computed(() => new Map((roles.value ?? []).filter((role) => !role.predefined).map((role) => [role.slug, role.name])))

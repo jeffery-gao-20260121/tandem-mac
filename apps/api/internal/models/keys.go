@@ -63,3 +63,11 @@ type Sync struct {
 	Members int64  `json:"members" doc:"Members maintained by SCIM"`
 	Groups  int64  `json:"groups" doc:"Groups maintained by SCIM"`
 }
+
+type KeysInput struct {
+	Window
+	Sort       string   `query:"sort" enum:"name,-name,created_at,-created_at,expires_at,-expires_at,used_at,-used_at" default:"-created_at" doc:"Field to sort by, - in front for descending; the ID breaks ties"`
+	Q          string   `query:"q" maxLength:"200" search:"name,hint,email,creator" doc:"Case-insensitive search in name, hint, email, creator"`
+	Level      []string `query:"level" enum:"system,organization,user" facet:"true" doc:"system, organization, user"`
+	Permission []string `query:"permission" doc:"Only keys that carry any of these permissions"`
+}

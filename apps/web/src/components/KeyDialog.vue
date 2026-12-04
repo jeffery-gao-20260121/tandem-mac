@@ -4,7 +4,7 @@ import { Copy, TriangleAlert } from '@lucide/vue'
 import { holds, scopes } from '@tandem/common'
 import { useCopy } from '@tandem/composables'
 import { KeyInput } from '@tandem/models/api'
-import { useCreateIamKey, useCreateMyKey, useCreateSystemKey, useGetMyPermissions } from '@tandem/queries/api'
+import { useCreateIamKey, useCreateMyKey, useCreateSystemKey, useGetMe } from '@tandem/queries/api'
 import { Alert, AlertDescription } from '@tandem/shadcn/components/alert'
 import { Button } from '@tandem/shadcn/components/button'
 import { Checkbox } from '@tandem/shadcn/components/checkbox'
@@ -23,7 +23,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const copy = useCopy()
 const { registry, permission } = useRegistry()
-const { data: access } = useGetMyPermissions({ query: { enabled: props.level !== 'system' } })
+const { data: me } = useGetMe()
 
 const creators = { system: useCreateSystemKey, organization: useCreateIamKey, user: useCreateMyKey }
 const { mutate, isPending, data: issued, reset } = creators[props.level]()
@@ -31,7 +31,7 @@ const { mutate, isPending, data: issued, reset } = creators[props.level]()
 const expiry = props.level === 'system' ? KeyInput.shape.expires_in_days : KeyInput.shape.expires_in_days.unwrap()
 
 const options = computed(() => {
-  const held = access.value?.permissions ?? []
+  const held = props.level === 'system' ? [] : (me.value?.permissions ?? [])
   return (registry.value?.permissions ?? [])
     .filter((item) => {
       if (props.level === 'system') return item.scopes.includes('system')

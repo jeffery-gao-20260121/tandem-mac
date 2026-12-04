@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/mspbots/tandem/apps/api/internal/domain"
 	"github.com/mspbots/tandem/apps/api/internal/models"
@@ -37,19 +38,23 @@ func (s *Services) Verify(ctx context.Context, credential domain.Credential) (do
 	return holder, nil
 }
 
-func (s *Services) MyTokens(ctx context.Context, viewer domain.Viewer) ([]models.Token, error) {
-	if err := s.self(ctx, viewer, domain.TokensRead); err != nil {
-		return nil, err
-	}
-	return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
+func (s *Services) MyTokens(ctx context.Context, viewer domain.Viewer, in models.TokensInput) (models.Page[models.Token], error) {
+	return tokenCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.tokens.export"}, func() ([]models.Token, error) {
+		if err := s.self(ctx, viewer, domain.TokensRead); err != nil {
+			return nil, err
+		}
+		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Email: &viewer.Email, Whole: true})
+	})
 }
 
-func (s *Services) Tokens(ctx context.Context, viewer domain.Viewer) ([]models.Token, error) {
-	coverage, err := s.scope(ctx, viewer, domain.TokensRead)
-	if err != nil {
-		return nil, err
-	}
-	return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+func (s *Services) Tokens(ctx context.Context, viewer domain.Viewer, in models.TokensInput) (models.Page[models.Token], error) {
+	return tokenCatalog.browse(ctx, s, browsing{viewer: viewer, input: in, action: "tandem.tokens.export"}, func() ([]models.Token, error) {
+		coverage, err := s.scope(ctx, viewer, domain.TokensRead)
+		if err != nil {
+			return nil, err
+		}
+		return s.tokens(ctx, schemas.TokensParams{Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+	})
 }
 
 func (s *Services) RevokeMyToken(ctx context.Context, viewer domain.Viewer, in models.TokenPath) error {
@@ -139,4 +144,64 @@ func (s *Services) tokens(ctx context.Context, filter schemas.TokensParams) ([]m
 		list = append(list, token)
 	}
 	return list, nil
+}
+
+func (s *Services) Reporting(ctx context.Context, viewer domain.Viewer, in models.DaysInput) (models.Reporting, error) {
+	coverage, err := s.scope(ctx, viewer, domain.TokensRead)
+	if err != nil {
+		return models.Reporting{}, err
+	}
+	name, err := s.timezone(ctx, s.store, viewer.Organization)
+	if err != nil {
+		return models.Reporting{}, err
+	}
+	w, err := s.interval(name, in.Days)
+	if err != nil {
+		return models.Reporting{}, err
+	}
+	rows, err := s.store.Reporting(ctx, schemas.ReportingParams{Bounds: w.period.Bounds(w.location, 1), Organization: viewer.Organization, Whole: coverage.Whole, Paths: coverage.Paths(), Emails: coverage.Emails()})
+	if err != nil {
+		return models.Reporting{}, fmt.Errorf("count the reporting tokens: %w", err)
+	}
+	result := models.Reporting{Timezone: name, Range: w.span(), Days: make([]models.ReportingDay, w.period.Days)}
+	for i, day := range w.period.Dates() {
+		result.Days[i].Date = day.Format(time.DateOnly)
+	}
+	for _, row := range rows {
+		result.Days[row.Bin-1].Tokens, result.Days[row.Bin-1].Users = row.Tokens, row.Users
+	}
+	return result, nil
+}
+
+var tokenCatalog = catalog[models.Token]{
+	key: func(t models.Token) string { return t.ID },
+	sorts: map[string]func(models.Token) any{
+		"name":           func(t models.Token) any { return t.Name },
+		"email":          func(t models.Token) any { return t.Email },
+		"unit":           func(t models.Token) any { return t.Unit },
+		"created_at":     func(t models.Token) any { return t.Created },
+		"seen_at":        func(t models.Token) any { return t.Seen },
+		"plugin_version": func(t models.Token) any { return t.Plugin },
+		"client_version": func(t models.Token) any { return t.Client },
+	},
+	filters: map[string]func(models.Token) []string{
+		"unit": func(t models.Token) []string { return ancestry(t.Unit) },
+		"state": func(t models.Token) []string {
+			if t.Revoked != nil {
+				return one("revoked")
+			}
+			return one("active")
+		},
+		"plugin_version": func(t models.Token) []string { return present(t.Plugin) },
+		"client_version": func(t models.Token) []string { return present(t.Client) },
+	},
+	ranges: map[string]func(models.Token) *time.Time{
+		"seen_at": func(t models.Token) *time.Time { return t.Seen },
+	},
+	search: []func(models.Token) string{
+		func(t models.Token) string { return t.Name },
+		func(t models.Token) string { return t.Email },
+		func(t models.Token) string { return t.Hint },
+		func(t models.Token) string { return plain(t.IP) },
+	},
 }

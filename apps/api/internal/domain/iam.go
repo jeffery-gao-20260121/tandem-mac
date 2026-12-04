@@ -59,7 +59,7 @@ const (
 
 var (
 	everyone = []string{PrincipalUser, PrincipalGroup, PrincipalKey}
-	people   = []string{PrincipalUser, PrincipalGroup}
+	humans   = []string{PrincipalUser, PrincipalGroup}
 	slug     = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 	slugPath = regexp.MustCompile(`^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$`)
 )
@@ -135,7 +135,7 @@ type Scope struct {
 	ID   *int64
 }
 
-type Grant struct {
+type Entitlement struct {
 	Permissions []string
 	Scope       Scope
 	Coverage    Coverage

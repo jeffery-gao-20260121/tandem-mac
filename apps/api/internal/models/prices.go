@@ -44,3 +44,16 @@ type PeriodRequest struct {
 type Recomputation struct {
 	Updated int64 `json:"updated" doc:"Usage rows whose estimated cost was recomputed"`
 }
+
+type PricesInput struct {
+	Window
+	Sort  string   `query:"sort" enum:"model,-model,effective,-effective" default:"model" doc:"Field to sort by, - in front for descending; the effective date breaks ties"`
+	Q     string   `query:"q" maxLength:"200" search:"model" doc:"Case-insensitive search in model"`
+	Model []string `query:"model" facet:"true" doc:"Model IDs"`
+}
+
+type UnpricedInput struct {
+	Window
+	Sort string `query:"sort" enum:"model,-model,turns,-turns,seen_at,-seen_at" default:"-turns" doc:"Field to sort by, - in front for descending; the model breaks ties"`
+	Q    string `query:"q" maxLength:"200" search:"model" doc:"Case-insensitive search in model"`
+}

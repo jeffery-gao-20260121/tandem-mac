@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { Activity, Member } from '@tandem/models/api'
-import { Contact, Search } from '@lucide/vue'
-import { Ago, columnHelper, DataTable, Panel, Person, Tag } from '@tandem/components'
-import { usePlaceholder } from '@tandem/composables'
-import { useListMembers } from '@tandem/queries/api'
+import { Contact } from '@lucide/vue'
+import { Ago, columnHelper, DataTable, Panel, Person } from '@tandem/components'
+import { useCollection, usePlaceholder } from '@tandem/composables'
+import { getListMembersQueryKey, getListMembersUrl, listMembers } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@tandem/shadcn/components/input-group'
 import { Link } from '@tanstack/vue-router'
-import { computed, h, ref } from 'vue'
+import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Status } from '../../../../../components'
 import { useNames } from '../../../../../composables'
@@ -17,26 +17,29 @@ const props = defineProps<{ path: string | null; activity: Activity[] }>()
 const { t } = useI18n()
 const { unit } = useNames()
 
-const { data: members, isPending, error } = useListMembers(() => (props.path ? { unit: props.path, status: 'active' } : { status: 'active' }))
+const list = useCollection({
+  fetch: listMembers,
+  key: getListMembersQueryKey,
+  url: getListMembersUrl,
+  params: () => ({ unit: props.path ? [props.path] : undefined, status: ['active' as const] }),
+  sort: [{ id: 'name', desc: false }],
+})
 
-const placeholder = usePlaceholder({ isPending, error }, () => t('unit.empty'))
-const query = ref('')
+const placeholder = usePlaceholder({ isPending: computed(() => list.pending), error: computed(() => list.error) }, () => t('unit.empty'))
 const usage = computed(() => new Map(props.activity.map((item) => [item.email, item])))
 
 const column = columnHelper<Member>()
 const columns = column.columns([
-  column.accessor((member) => `${member.name} ${member.email}`, {
-    id: 'member',
+  column.accessor('name', {
     header: () => t('term.member'),
     cell: ({ row }) => h(Person, { name: row.original.name, detail: row.original.email }),
   }),
   column.accessor('unit', {
     header: () => t('term.unit'),
-    cell: ({ getValue }) => (getValue() === null ? h(Tag, { tone: 'orange' }, () => t('ui.unassigned')) : unit(getValue())),
-    enableGlobalFilter: false,
+    cell: ({ getValue }) => (getValue() === null ? h(Badge, { variant: 'orange' }, () => t('ui.unassigned')) : unit(getValue())),
     meta: { muted: true },
   }),
-  column.accessor('account', { header: () => t('term.account'), cell: ({ getValue }) => t(`account.${getValue()}`), enableGlobalFilter: false }),
+  column.accessor('account', { header: () => t('term.account'), cell: ({ getValue }) => t(`account.${getValue()}`), meta: { facet: (value: string) => t(`account.${value}`) } }),
   column.display({
     id: 'plugin',
     header: () => t('term.plugin'),
@@ -59,18 +62,6 @@ const columns = column.columns([
 <template>
   <Panel :title="t('unit.members')" :description="t('unit.listed')" flush>
     <template #actions>
-      <InputGroup class="h-8 w-52">
-        <InputGroupInput
-          :model-value="query"
-          class="text-[13px]"
-          :placeholder="t('members.search')"
-          :aria-label="t('members.search')"
-          @update:model-value="(value: string | number) => (query = String(value))"
-        />
-        <InputGroupAddon>
-          <Search />
-        </InputGroupAddon>
-      </InputGroup>
       <Button variant="outline" size="sm" class="font-normal" as-child>
         <Link to="/admin/members" :search="path ? { unit: path } : {}">
           <Contact class="text-muted-foreground" />
@@ -78,7 +69,11 @@ const columns = column.columns([
         </Link>
       </Button>
     </template>
-    <DataTable :columns="columns" :data="members ?? []" :search="query" :sortable="false">
+    <DataTable
+      :collection="list"
+      name="unit-members"
+      :columns="columns"
+    >
       <template #empty>
         {{ placeholder }}
       </template>

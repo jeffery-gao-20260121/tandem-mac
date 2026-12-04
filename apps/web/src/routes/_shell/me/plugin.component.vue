@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import type { Tone } from '@tandem/components'
+import type { Series, Tone } from '@tandem/components'
 import type { Token } from '@tandem/models/api'
 import type { Component } from 'vue'
 import { ChartColumn, ChevronDown, Ellipsis, Image, MessageSquareText, Plug, Plus, TextCursorInput, Trash2 } from '@lucide/vue'
-import { Ago, columnHelper, Confirm, DataTable, Page, palette, Panel, Sparkline, Tag, tones } from '@tandem/components'
+import { Ago, Chart, columnHelper, Confirm, DataTable, Page, palette, Panel, Strip, tones } from '@tandem/components'
 import { useFormats, usePlaceholder } from '@tandem/composables'
+import { midnight } from '@tandem/common'
 import { status } from '@tandem/queries'
 import { useCreateMyDeletionRequest, useGetMyDeletionRequest, useGetMyReport, useRevokeMyToken } from '@tandem/queries/api'
+import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { Card } from '@tandem/shadcn/components/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@tandem/shadcn/components/collapsible'
@@ -24,20 +26,46 @@ const formats = useFormats()
 
 const { tokens, isPending, error, config, token, state, old } = usePlugin()
 const { data: report } = useGetMyReport({ range: 'week' })
+const { data: month } = useGetMyReport({ range: 'recent' })
 const { mutate: revoke } = useRevokeMyToken()
 const { data: deletion, error: missing } = useGetMyDeletionRequest()
 const { mutate: request, isPending: requesting } = useCreateMyDeletionRequest()
 
-const { figure } = useFigures(report)
-const days = useDays(() => report.value?.range)
-const week = computed(() => (report.value?.days ?? []).slice(-7).map((day) => day.turns))
-const totals = computed(() => (['turns', 'sessions'] as const).map((name) => ({ name, value: figure(name)?.value ?? 0 })))
+const { tiles } = useFigures(report)
+const days = useDays(() => month.value?.range)
+const recent = computed(() => (month.value?.days ?? []).filter((day) => !!month.value && day.date >= month.value.range.from && day.date <= month.value.range.to))
+const trend = computed(() => ({
+  labels: recent.value.map((day) => (midnight(day.date).getDay() === 1 ? d(midnight(day.date), 'week') : '')),
+  titles: days.value,
+  series: [{ key: 'turns', label: t('figure.turns.label'), color: palette[0], mark: 'bar', values: recent.value.map((day) => day.turns) }] satisfies Series[],
+}))
 
 const tone: Record<typeof state.value, Tone> = { normal: 'green', stale: 'gray', pending: 'blue', unbound: 'red' }
 const dots: Record<typeof state.value, string> = { normal: 'bg-good', stale: 'bg-chart-muted', pending: 'bg-primary', unbound: 'bg-bad' }
 const valid = computed(() => (tokens.value ?? []).filter((item) => !item.revoked_at).length)
 const rows = computed(() => [...(tokens.value ?? [])].sort((a, b) => Number(!!a.revoked_at) - Number(!!b.revoked_at)))
 const placeholder = usePlaceholder({ isPending, error }, () => t('plugin.none'))
+const reported = computed(() => (report.value?.days ?? []).filter((day) => !!report.value && day.date >= report.value.range.from && day.date <= report.value.range.to && !!day.turns).length)
+const elapsed = computed(() => report.value?.range.elapsed ?? 0)
+
+const states = { active: 'var(--good)', pending: palette[0], revoked: 'var(--chart-muted)' }
+const stats = computed(() => {
+  const list = tokens.value ?? []
+  const count = (state: keyof typeof states) => list.filter((item) => (item.revoked_at ? 'revoked' : item.seen_at ? 'active' : 'pending') === state).length
+  return [
+    ...(['turns', 'sessions'] as const).flatMap((name, index) => {
+      const tile = tiles.value[name]
+      return tile?.trend ? [{ ...tile, label: t(`plugin.kpis.${name}`), trend: { ...tile.trend, series: { ...tile.trend.series, mark: index ? ('line' as const) : ('bar' as const) } } }] : []
+    }),
+    { label: t('plugin.kpis.tokens'), value: formats.integer(valid.value), detail: t('plugin.kpis.devices', { n: formats.integer(valid.value) }, valid.value), parts: (Object.keys(states) as Array<keyof typeof states>).map((state) => ({ label: t(`token.${state}`), value: count(state), color: states[state], detail: formats.integer(count(state)) })) },
+    {
+      label: t('plugin.kpis.days'),
+      value: formats.integer(reported.value),
+      detail: t('plugin.kpis.elapsed', { n: formats.integer(elapsed.value) }),
+      ticks: { value: reported.value, total: 7, labels: [t('plugin.scale.reported', { n: formats.integer(reported.value) }), t('plugin.scale.week')] as [string, string] },
+    },
+  ]
+})
 
 const uploads = computed<Array<{ key: 'stats' | 'content' | 'images' | 'chars'; icon: Component; value: string; tone: Tone }>>(() => {
   const value = config.value
@@ -83,7 +111,7 @@ const columns = column.columns([
       const { plugin_version: plugin, client_version: client } = row.original
       if (!plugin && !client) return h('span', { class: 'text-muted-foreground' }, '—')
       return h('span', { class: 'flex flex-col' }, [
-        plugin && h('span', { class: 'flex items-center gap-1.5' }, [t('plugin.version', { version: plugin }), !row.original.revoked_at && old(row.original) && h(Tag, { tone: 'orange' }, () => t('plugin.upgrade'))]),
+        plugin && h('span', { class: 'flex items-center gap-1.5' }, [t('plugin.version', { version: plugin }), !row.original.revoked_at && old(row.original) && h(Badge, { variant: 'orange' }, () => t('plugin.upgrade'))]),
         client && h('span', { class: 'text-xs text-muted-foreground' }, t('plugin.client', { version: client })),
       ])
     },
@@ -146,46 +174,32 @@ const columns = column.columns([
             {{ t(`plugin.hints.${state}`) }}
           </p>
           <div v-if="token?.plugin_version || token?.client_version" class="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Tag v-if="token.plugin_version">
+            <Badge variant="gray" v-if="token.plugin_version">
               {{ t('plugin.version', { version: token.plugin_version }) }}
-            </Tag>
+            </Badge>
             <template v-if="old(token)">
-              <Tag tone="orange">
+              <Badge variant="orange">
                 {{ t('plugin.upgrade') }}
-              </Tag>
+              </Badge>
               <span class="text-xs text-muted-foreground">{{ t('plugin.minimum', { version: config?.min_plugin_version }) }}</span>
             </template>
-            <Tag v-if="token.client_version">
+            <Badge variant="gray" v-if="token.client_version">
               {{ t('plugin.client', { version: token.client_version }) }}
-            </Tag>
+            </Badge>
           </div>
         </div>
       </div>
-      <div v-if="week.some(Boolean)" class="flex items-end gap-6">
-        <div class="flex flex-col gap-2">
-          <span class="text-xs font-medium text-muted-foreground">{{ t('range.week') }}</span>
-          <span class="flex gap-6">
-            <span v-for="total in totals" :key="total.name" class="flex flex-col gap-1">
-              <span class="text-2xl leading-none font-semibold">{{ formats.integer(total.value) }}</span>
-              <span class="text-xs text-muted-foreground">{{ t(`figure.${total.name}.label`) }}</span>
-            </span>
-          </span>
-        </div>
-        <Sparkline class="w-36" :series="{ key: 'turns', label: t('figure.turns.label'), color: palette[0], mark: 'bar', values: week }" :titles="days" :format="formats.integer" :height="44" />
-      </div>
     </Card>
+
+    <Strip v-if="report && tokens" :items="stats" />
 
     <Panel v-if="tokens && state === 'unbound'" :title="t('shell.actions.link')" :description="t('plugin.binding')">
       <Binding />
     </Panel>
 
-    <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <Panel :title="t('plugin.tokens')" :description="t('plugin.devices')" flush>
-        <DataTable :columns="columns" :data="rows" :sortable="false">
-          <template #empty>
-            {{ placeholder }}
-          </template>
-        </DataTable>
+    <div class="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <Panel :title="t('plugin.recent.title')" :description="t('plugin.recent.detail')" :loading="!month" :message="month && !recent.some((day) => day.turns) ? t('report.quiet') : undefined" lazy>
+        <Chart v-bind="trend" :partial="true" :format="formats.integer" :height="260" />
       </Panel>
 
       <Panel :title="t('plugin.uploads')" :description="t('plugin.scope')" flush>
@@ -198,9 +212,9 @@ const columns = column.columns([
               <span class="font-medium">{{ t(`plugin.items.${item.key}.label`) }}</span>
               <span class="text-xs text-muted-foreground">{{ t(`plugin.items.${item.key}.detail`) }}</span>
             </span>
-            <Tag :tone="item.tone" class="tabular-nums">
+            <Badge :variant="item.tone" class="tabular-nums">
               {{ item.value }}
-            </Tag>
+            </Badge>
           </li>
         </ul>
         <Collapsible v-if="config" class="border-t px-5 py-3">
@@ -226,6 +240,14 @@ const columns = column.columns([
       </Panel>
     </div>
 
+    <Panel :title="t('plugin.tokens')" :description="t('plugin.devices')" flush>
+      <DataTable :columns="columns" :data="rows" :sortable="false">
+        <template #empty>
+          {{ placeholder }}
+        </template>
+      </DataTable>
+    </Panel>
+
     <section class="flex flex-col gap-3">
       <h2 class="text-[15px] font-semibold tracking-tight text-bad">
         {{ t('plugin.danger') }}
@@ -239,9 +261,9 @@ const columns = column.columns([
             {{ t('plugin.eraseDetail') }}
           </p>
           <p v-if="resolution" class="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
-            <Tag :tone="deletion?.status === 'pending' ? 'orange' : 'gray'">
+            <Badge :variant="deletion?.status === 'pending' ? 'orange' : 'gray'">
               {{ resolution }}
-            </Tag>
+            </Badge>
             <span v-if="deletion?.note">{{ t('deletion.note', { note: deletion.note }) }}</span>
           </p>
         </div>

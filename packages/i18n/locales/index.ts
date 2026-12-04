@@ -1,10 +1,12 @@
-import { enUS } from './en-US'
-import { zhCN } from './zh-CN'
+import type { Messages } from './zh-CN'
 
 export type { Messages } from './zh-CN'
 
-export const messages = { 'zh-CN': zhCN, 'en-US': enUS }
+export const languages = [
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'en-US', label: 'English' },
+] as const
 
-export type Language = keyof typeof messages
+export type Language = (typeof languages)[number]['value']
 
-export const languages: Array<{ value: Language; label: string }> = (Object.keys(messages) as Language[]).map((value) => ({ value, label: messages[value].name }))
+export const load = (language: Language): Promise<Messages> => (language === 'en-US' ? import('./en-US').then((module) => module.enUS) : import('./zh-CN').then((module) => module.zhCN))

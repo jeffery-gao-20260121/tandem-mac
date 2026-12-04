@@ -9,6 +9,7 @@ type Me struct {
 	Organization  *Organization  `json:"organization,omitempty" doc:"Current organization, absent when none is selected"`
 	Organizations []Organization `json:"organizations" doc:"Organizations the session can enter: every organization for the administrator"`
 	Member        *Member        `json:"member,omitempty" doc:"The member the session acts as in the current organization: the signed-in member, or the member the administrator impersonates; absent when no organization is selected"`
+	Permissions   []Access       `json:"permissions" doc:"Permissions in effect in the current organization with at least one scope, in registry order: those of the member in member; empty when no organization is selected. The website shows menus and buttons by them, the api decides"`
 }
 
 type Switch struct {
@@ -23,10 +24,6 @@ type SwitchRequest struct {
 type MeOutput struct {
 	Cookie http.Cookie `header:"Set-Cookie" doc:"Session cookie"`
 	Body   Me
-}
-
-type Permissions struct {
-	Permissions []Access `json:"permissions" doc:"Permissions with at least one scope, in registry order"`
 }
 
 type Access struct {

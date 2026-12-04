@@ -11,10 +11,6 @@ func (h *handlers) GetMe(ctx context.Context, _ *struct{}) (*models.Output[model
 	return respond(h.services.Me(ctx, viewer(ctx)))
 }
 
-func (h *handlers) GetMyPermissions(ctx context.Context, _ *struct{}) (*models.Output[models.Permissions], error) {
-	return respond(h.services.Permissions(ctx, viewer(ctx)))
-}
-
 func (h *handlers) SwitchOrganization(ctx context.Context, in *models.SwitchRequest) (*models.MeOutput, error) {
 	entered, err := h.services.Switch(ctx, viewer(ctx), in.Body)
 	if err != nil {

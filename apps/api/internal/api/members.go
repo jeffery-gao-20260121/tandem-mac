@@ -6,8 +6,9 @@ import (
 	"github.com/mspbots/tandem/apps/api/internal/models"
 )
 
-func (h *handlers) ListMembers(ctx context.Context, in *models.MembersInput) (*models.Output[[]models.Member], error) {
-	return respond(h.services.Members(ctx, viewer(ctx), *in))
+func (h *handlers) ListMembers(ctx context.Context, in *models.MembersInput) (*models.Listing[models.Page[models.Member]], error) {
+	page, err := h.services.Members(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "members", err)
 }
 
 func (h *handlers) SaveMember(ctx context.Context, in *models.MemberRequest) (*models.Stored[models.Member], error) {

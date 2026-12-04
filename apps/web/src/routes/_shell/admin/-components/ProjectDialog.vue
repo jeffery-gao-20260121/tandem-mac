@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Project } from '@tandem/models/api'
 import { Picker } from '@tandem/components'
+import { useAccess } from '@tandem/composables'
 import { ProjectInput } from '@tandem/models/api'
 import { useCreateProject, useListUnits, useUpdateProject } from '@tandem/queries/api'
 import { Button } from '@tandem/shadcn/components/button'
@@ -19,12 +20,14 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ saved: [project: Project] }>()
 
 const { t } = useI18n()
+const allows = useAccess()
 
-const { data: units } = useListUnits()
+const { data: units } = useListUnits({ query: { enabled: computed(() => allows({ permission: 'iam.units.read' })) } })
 const create = useCreateProject()
 const update = useUpdateProject()
 
-const owners = computed(() => [{ value: '', label: t('scope.organization') }, ...branches(units.value ?? [])])
+const current = computed(() => props.project?.unit ?? props.unit)
+const owners = computed(() => [{ value: '', label: t('scope.organization') }, ...(units.value ? branches(units.value) : current.value ? [{ value: current.value, label: current.value }] : [])])
 const budget = ProjectInput.shape.budget
 
 const draft = () => ({

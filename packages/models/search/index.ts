@@ -4,16 +4,15 @@ import {
   getMyReportParamsRangeDefault,
   GetOrgListParams,
   GetOrgOverviewParams,
+  GetSystemOverviewParams,
+  getSystemOverviewParamsDaysDefault,
   Group,
   ListAuditsParams,
   listAuditsParamsDaysDefault,
-  listAuditsParamsPageDefault,
   ListConversationsParams,
-  ListMembersParams,
-  ListProjectsParams,
+  listConversationsParamsDaysDefault,
   ListSettingsParams,
   listSettingsParamsNodeDefault,
-  ListSystemAuditsParams,
   Role,
   Share,
 } from '../api'
@@ -22,7 +21,6 @@ const text = z.string().default('').catch('')
 const scope = GetOrgOverviewParams.shape.scope.unwrap().default('').catch('')
 const project = GetOrgOverviewParams.shape.project.unwrap().or(z.literal('')).default('').catch('')
 const range = GetMyReportParams.shape.range.catch(getMyReportParamsRangeDefault)
-const period = ListConversationsParams.shape.period.default('week').catch('week')
 
 export const NextSearch = z.object({
   next: z.string().regex(/^\/(?![/\\])/).default('/').catch('/'),
@@ -36,13 +34,12 @@ export const RangeSearch = z.object({ range })
 
 export const SharesSearch = z.object({
   share: Share.shape.id.or(z.literal('')).default('').catch(''),
+  filter: z.enum(['all', 'unread']).default('all').catch('all'),
 })
 
 export const ScopeSearch = z.object({ scope, range })
 
 export const ReportSearch = ScopeSearch.extend({ project })
-
-export const RosterSearch = ReportSearch.extend({ query: text })
 
 export const ListsSearch = z.object({
   scope,
@@ -56,8 +53,7 @@ export const UnitSearch = z.object({
 })
 
 export const ProjectsSearch = z.object({
-  status: ListProjectsParams.shape.status.unwrap().or(z.literal('all')).default('active').catch('active'),
-  query: text,
+  status: z.enum(['active', 'archived', 'all']).default('active').catch('active'),
 })
 
 export const ProjectSearch = z.object({
@@ -65,11 +61,9 @@ export const ProjectSearch = z.object({
 })
 
 export const MembersSearch = z.object({
-  unit: ListMembersParams.shape.unit.unwrap().or(z.literal('')).default('').catch(''),
-  unassigned: ListMembersParams.shape.unassigned.unwrap().default(false).catch(false),
-  status: ListMembersParams.shape.status.unwrap().or(z.literal('')).default('').catch(''),
-  source: ListMembersParams.shape.source.unwrap().or(z.literal('')).default('').catch(''),
-  query: text,
+  unit: text,
+  unassigned: z.boolean().default(false).catch(false),
+  status: z.enum(['active', 'inactive']).or(z.literal('')).default('').catch(''),
 })
 
 export const GroupsSearch = z.object({
@@ -80,31 +74,28 @@ export const RolesSearch = z.object({
   role: Role.shape.slug.default('').catch(''),
 })
 
-export const BindingsSearch = z.object({ principal: text, role: text, scope: text })
-
 export const SettingsSearch = z.object({
   node: ListSettingsParams.shape.node.catch(listSettingsParamsNodeDefault),
 })
 
-export const TokensSearch = z.object({
-  query: text,
-  revoked: z.boolean().default(false).catch(false),
-})
-
 export const ConversationsSearch = z.object({
   email: ListConversationsParams.shape.email.or(z.literal('')).default('').catch(''),
-  period,
+  days: ListConversationsParams.shape.days.catch(listConversationsParamsDaysDefault),
   session: text,
 })
 
 export const AuditSearch = z.object({
-  actor: ListAuditsParams.shape.actor.unwrap().default('').catch(''),
-  action: ListAuditsParams.shape.action.unwrap().or(z.literal('')).default('').catch(''),
-  target: ListAuditsParams.shape.target.unwrap().default('').catch(''),
   days: ListAuditsParams.shape.days.catch(listAuditsParamsDaysDefault),
-  page: ListAuditsParams.shape.page.catch(listAuditsParamsPageDefault),
+})
+
+export const PlatformSearch = z.object({
+  days: GetSystemOverviewParams.shape.days.catch(getSystemOverviewParamsDaysDefault),
+})
+
+export const OrganizationsSearch = PlatformSearch.extend({
+  status: z.enum(['all', 'active', 'inactive']).default('all').catch('all'),
 })
 
 export const SystemAuditSearch = AuditSearch.extend({
-  organization: ListSystemAuditsParams.shape.organization.unwrap().or(z.literal('')).default('').catch(''),
+  organization: text,
 })

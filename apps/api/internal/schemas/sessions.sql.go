@@ -66,25 +66,19 @@ func (q *Queries) DeleteSessions(ctx context.Context, arg DeleteSessionsParams) 
 }
 
 const endSession = `-- name: EndSession :exec
-update sessions set ended = $1::timestamptz, reason = $2
-where organization = $3 and id = $4
+update sessions set ended = $1::timestamptz
+where organization = $2 and id = $3
     and (ended is null or ended < $1::timestamptz)
 `
 
 type EndSessionParams struct {
 	Ended        time.Time `db:"ended"`
-	Reason       *string   `db:"reason"`
 	Organization string    `db:"organization"`
 	ID           string    `db:"id"`
 }
 
 func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) error {
-	_, err := q.db.Exec(ctx, endSession,
-		arg.Ended,
-		arg.Reason,
-		arg.Organization,
-		arg.ID,
-	)
+	_, err := q.db.Exec(ctx, endSession, arg.Ended, arg.Organization, arg.ID)
 	return err
 }
 
@@ -119,11 +113,10 @@ func (q *Queries) PurgeSessions(ctx context.Context, before time.Time) (int64, e
 }
 
 const saveSession = `-- name: SaveSession :execrows
-insert into sessions (organization, id, email, labels, source, started)
-values ($1, $2, $3, $4, $5, $6)
+insert into sessions (organization, id, email, labels, started)
+values ($1, $2, $3, $4, $5)
 on conflict (organization, id) do update
 set labels = case when sessions.labels = '{}'::jsonb then excluded.labels else sessions.labels end,
-    source = coalesce(sessions.source, excluded.source),
     started = least(sessions.started, excluded.started)
 where sessions.email = excluded.email
 `
@@ -133,7 +126,6 @@ type SaveSessionParams struct {
 	ID           string     `db:"id"`
 	Email        string     `db:"email"`
 	Labels       []byte     `db:"labels"`
-	Source       *string    `db:"source"`
 	Started      *time.Time `db:"started"`
 }
 
@@ -143,7 +135,6 @@ func (q *Queries) SaveSession(ctx context.Context, arg SaveSessionParams) (int64
 		arg.ID,
 		arg.Email,
 		arg.Labels,
-		arg.Source,
 		arg.Started,
 	)
 	if err != nil {

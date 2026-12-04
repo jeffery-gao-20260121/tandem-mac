@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 type Organization struct {
 	ID         string  `json:"id" format:"uuid" doc:"Organization ID"`
 	Name       string  `json:"name" doc:"Name"`
@@ -9,7 +11,10 @@ type Organization struct {
 
 type OrganizationSummary struct {
 	Organization
-	Members int64 `json:"members" doc:"Active members"`
+	Members  int64       `json:"members" doc:"Active members now"`
+	Usage    Consumption `json:"usage" doc:"Consumption in the range"`
+	Previous Consumption `json:"previous" doc:"Consumption in the period of the same length right before the range, up to the same moment"`
+	Seen     *time.Time  `json:"seen_at" nullable:"true" doc:"Start of the latest turn of the organization, null when it has none"`
 }
 
 type Candidate struct {
@@ -41,4 +46,20 @@ type OrganizationRequest struct {
 type OrganizationUpdate struct {
 	OrganizationPath
 	Body OrganizationPatch
+}
+
+type OrganizationsInput struct {
+	DaysInput
+	Window
+	Sort   string   `query:"sort" enum:"name,-name,members,-members,users,-users,turns,-turns,tokens,-tokens,cost,-cost,seen_at,-seen_at" default:"name" doc:"Field to sort by, - in front for descending; the ID breaks ties"`
+	Q      string   `query:"q" maxLength:"200" search:"name,external_id" doc:"Case-insensitive search in name, external_id"`
+	Active []string `query:"active" enum:"true,false" facet:"true" doc:"true for enabled organizations, false for disabled ones"`
+}
+
+type CandidatesInput struct {
+	OrganizationPath
+	Window
+	Sort  string   `query:"sort" enum:"name,-name,email,-email" doc:"Field to sort by, - in front for descending; organization admins first and then by name when omitted"`
+	Q     string   `query:"q" maxLength:"200" search:"name,email" doc:"Case-insensitive search in name, email"`
+	Admin []string `query:"admin" enum:"true,false" facet:"true" doc:"true for organization admins"`
 }
