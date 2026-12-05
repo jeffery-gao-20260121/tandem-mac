@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/componen
 import { Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 import Exchange from './Exchange.vue'
-import { useTranscript } from './transcript'
+import { useTranscript } from '../composables'
 
 const props = defineProps<{ session: string }>()
 

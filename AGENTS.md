@@ -171,17 +171,18 @@ src/
 ├── router.ts                创建路由，注册路由和 staticData 的类型（区域、页面、所需权限）
 ├── styles.css               Tailwind、主题、全局滚动条（细、悬停时显示）
 ├── routeTree.gen.ts         路由树，由 TanStack Router 插件生成
-├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions、令牌状态 TokenState、插件状态 Status、
+├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions（能看对话时点一条在抽屉里打开）、令牌状态 TokenState、插件状态 Status、
 │                            API key 列表 Keys（按级别取接口，自己分页）和新建 KeyDialog、审计列表 Audits（组织审计和系统审计共用，自己分页）、
 │                            范围选择 ScopePicker（组织、单元、项目、汇报线）、本人才能做的操作 Personal（模拟成员时置灰并说明原因）、
-│                            系统管理员选择要模拟的成员 ImpersonateDialog、条件编辑 Selector（排除项和归属规则共用：一行一个“字段 = 模式”，已选的字段不再出现在其他行）
+│                            系统管理员选择要模拟的成员 ImpersonateDialog、条件编辑 Selector（排除项和归属规则共用：一行一个“字段 = 模式”，已选的字段不再出现在其他行）、
+│                            对话抽屉 Transcript、每一轮 Exchange（进入可视范围再渲染）和思考过程 Thinking（对话页面、会话详情和最近会话共用）
 ├── composables/             useGlossary（权限、预置角色、开关、标签的显示名和条件的写法，只查语言包、不发请求）、
 │                            useRegistry（注册表、角色和开关的定义，带上 useGlossary，另有自定义角色的名称和开关取值的写法）、useNames（单元、项目、范围的显示名和路径）、
 │                            usePage（页面标题）、useSignOut（退出登录）、useOrganization（进入、切换、离开组织）、
 │                            useImpersonation（打开成员选择）、useIdentity（当前身份的姓名、邮箱、首字母，是否正在模拟）、
 │                            useFigures（指标的名称、口径、格式、变化和走势线）、useModels（模型的颜色、堆叠面积和费用排行）、
 │                            useHours（星期 × 钟点热力图的数据和标签）、useDays（时间范围里每天的标题）、
-│                            usePlugin（本人的令牌、插件的上报状态、版本是否低于最低版本）、
+│                            usePlugin（本人的令牌、插件的上报状态、版本是否低于最低版本）、useTranscript（对话的读取、搜索和标题，抽屉和会话详情共用）、
 │                            useCompare（较上期：上一期为 0 显示“新增”，上一期远小于本期或计数不到 5 时显示绝对增量，否则显示百分比）
 ├── utils/                   session（路由守卫取 /api/me，其中带着权限，401 时去登录页；没开放 OIDC 时 /authorize 和 /device 改为显示未开放成员登录）、permits（页面所需区域和权限的判断）、
 │                            branches（单元树的下拉选项）、zones（时区选项）、counted（指标条分段写上数值，段数超过上限时只留前几段，其余合并成“其他”）、
@@ -205,9 +206,7 @@ src/
         │                    API key、SCIM、令牌、删除申请、对话、沉默名单；-components 里是各页的对话框、授权列表 Bindings、
         │                    权限矩阵 Matrix、按注册表生成的开关表单 Settings 和输入 SettingField、授权主体 Principal 和 PrincipalPicker；
         │                    units/-components 里是详情的操作和五个标签页（成员、授权、开关、下级、项目）以及按单元汇总用量的 rollup；
-        │                    projects/-components 里是归属规则 Rules；
-        │                    conversations/-components 里是会话详情的每一轮 Exchange（进入可视范围再渲染）、思考过程 Thinking、
-        │                    列表上打开会话的抽屉 Transcript，以及抽屉和完整页面共用的读取、搜索和标题 useTranscript（transcript.ts）
+        │                    projects/-components 里是归属规则 Rules
         └── system/          系统：组织（进入时选择要模拟的成员，新建时可以填第一位组织管理员）、API key、价格、上报排除（新增排除项的对话框 ExclusionDialog）、系统审计
 ```
 

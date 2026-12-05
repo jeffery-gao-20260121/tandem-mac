@@ -223,7 +223,7 @@
 
 26. OIDC 登录（开放成员直接登录时才需要）：身份提供方登记 Web 应用，回调地址 `https://tandem.mspbots.ai/api/auth/callback`，scope `openid email profile`；应用 → Environment 加 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`（身份提供方提供）→ Save → General → Deploy。
 
-27. 模型价格（缺价格时）：Langfuse → 项目 → Settings → Models：新增模型，match pattern 匹配“系统 → 模型价格”页上列出的模型 ID，填价格；Tandem 10 分钟内同步价格表，自动补上这些模型之前没有费用的用量，不用重算。改了已有模型的价格、要用于已入库的数据时：10 分钟后 Tandem → 系统 → 模型价格 → 按新价格重算 → 选开始和结束日期。
+27. 模型价格（缺价格时）：常见的 Claude 模型也没有价格时，先请 SRE 看 Langfuse worker 的启动日志：worker 早于 Langfuse 的数据库迁移完成启动时，导入内置价格会失败（日志里是 `Error upserting default model prices`，Langfuse 4.91.0，2026-12-05 实测），重启 worker 后导入，Tandem 10 分钟内自动补上费用。确实缺价格的模型：Langfuse → 项目 → Settings → Models：新增模型，match pattern 匹配“系统 → 模型价格”页上列出的模型 ID，填价格；Tandem 10 分钟内同步价格表，自动补上这些模型之前没有费用的用量，不用重算。改了已有模型的价格、要用于已入库的数据时：10 分钟后 Tandem → 系统 → 模型价格 → 按新价格重算 → 选开始和结束日期。
 
 ## 更新
 

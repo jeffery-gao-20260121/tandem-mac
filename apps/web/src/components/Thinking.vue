@@ -5,7 +5,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@tandem/sha
 import { useQuery } from '@tanstack/vue-query'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { thinking } from '../../../../../utils'
+import { thinking } from '../utils'
 
 const props = defineProps<{ session: string; turn: number }>()
 

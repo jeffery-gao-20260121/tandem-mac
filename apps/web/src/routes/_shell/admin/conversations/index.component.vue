@@ -10,7 +10,7 @@ import { Badge } from '@tandem/shadcn/components/badge'
 import { getRouteApi, useRouter } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Transcript } from './-components'
+import { Transcript } from '../../../../components'
 
 const route = getRouteApi('/_shell/admin/conversations/')
 const search = route.useSearch()

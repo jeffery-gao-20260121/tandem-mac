@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import { computed, ref, toValue } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { conversation } from '../../../../../utils'
+import { conversation } from '../utils'
 
 export function useTranscript(session: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean> = true) {
   const { t, n } = useI18n()

@@ -3,7 +3,7 @@ import type { GetMyReportParams, ListOrgMemberSessionsParams } from '@tandem/mod
 import { Folder } from '@lucide/vue'
 import { midnight } from '@tandem/common'
 import { Panel } from '@tandem/components'
-import { useCollection, useFormats, usePlaceholder } from '@tandem/composables'
+import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
 import {
   getListMySessionsQueryKey,
   getListMySessionsUrl,
@@ -13,8 +13,10 @@ import {
   listOrgMemberSessions,
 } from '@tandem/queries/api'
 import { Button } from '@tandem/shadcn/components/button'
-import { computed, toRef } from 'vue'
+import { computed, defineAsyncComponent, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+const Transcript = defineAsyncComponent(() => import('./Transcript.vue'))
 
 const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; member?: string; scope?: string }>(), { member: undefined, scope: undefined })
 
@@ -36,6 +38,17 @@ const groups = computed(() => days.value.map((day) => ({ ...day, items: list.ite
 
 const placeholder = usePlaceholder({ isPending: toRef(list, 'pending'), error: toRef(list, 'error') }, () => t('report.quiet'))
 const turns = (value: number) => t('count.turns', { n: formats.integer(value) }, value)
+
+const allows = useAccess()
+const readable = computed(() => allows({ permission: 'tandem.conversations.read' }))
+const target = ref<string>()
+const open = ref(false)
+
+function show(session: string) {
+  if (!readable.value) return
+  target.value = session
+  open.value = true
+}
 </script>
 
 <template>
@@ -47,7 +60,15 @@ const turns = (value: number) => t('count.turns', { n: formats.integer(value) },
           <span class="text-muted-foreground tabular-nums">{{ t('count.sessions', { n: formats.integer(day.sessions) }, day.sessions) }} · {{ turns(day.turns) }}</span>
         </h3>
         <ul class="divide-y border-t">
-          <li v-for="item in day.items" :key="item.session" class="flex items-center gap-3 px-5 py-3">
+          <li
+            v-for="item in day.items"
+            :key="item.session"
+            class="flex items-center gap-3 px-5 py-3"
+            :class="readable && 'cursor-pointer transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset'"
+            :tabindex="readable ? 0 : undefined"
+            @click="show(item.session)"
+            @keydown.enter.self="show(item.session)"
+          >
             <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
               <Folder class="size-4" />
             </span>
@@ -79,5 +100,6 @@ const turns = (value: number) => t('count.turns', { n: formats.integer(value) },
     <p v-else class="px-5 py-8 text-center text-muted-foreground">
       {{ placeholder }}
     </p>
+    <Transcript v-if="target" :key="target" v-model:open="open" :session="target" />
   </Panel>
 </template>

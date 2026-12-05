@@ -6,7 +6,8 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@tandem/shadcn/com
 import { getRouteApi, Link } from '@tanstack/vue-router'
 import { useI18n } from 'vue-i18n'
 import { useCrumb } from '../../-components'
-import { Exchange, useTranscript } from './-components'
+import { Exchange } from '../../../../components'
+import { useTranscript } from '../../../../composables'
 
 const route = getRouteApi('/_shell/admin/conversations/$session')
 const params = route.useParams()
