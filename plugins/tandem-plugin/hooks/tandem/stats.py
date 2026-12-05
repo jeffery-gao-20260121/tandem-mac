@@ -114,7 +114,7 @@ def agents(value: upstream.Turn, subagents: dict[str, dict], workflows: upstream
                     if agent["path"] in visited:
                         continue
                     visited.add(agent["path"])
-                    rows = upstream.read_subagent_jsonl(agent["path"]) or []
+                    rows = transcripts.own(agent["path"], upstream.read_subagent_jsonl(agent["path"])) or []
                     tally(rows, usage, seen)
                     queue.append(rows)
     return count

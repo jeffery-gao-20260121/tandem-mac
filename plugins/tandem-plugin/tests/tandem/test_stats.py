@@ -69,6 +69,23 @@ def test_nested_agents_are_counted(stats, upstream, fixture_transcript_path):
     assert reading.client == "1.0.0"
 
 
+def test_a_fork_does_not_count_the_launches_it_inherited(stats, upstream, fixture_transcript_path, tmp_path):
+    import shutil
+
+    source = fixture_transcript_path("nested_subagents")
+    path = tmp_path / source.name
+    shutil.copy(source, path)
+    shutil.copytree(source.with_suffix(""), path.with_suffix(""))
+    folder = path.with_suffix("") / "subagents"
+    inherited = (folder / "agent-outer-agent.jsonl").read_text(encoding="utf-8").splitlines()[:2]
+    written = (folder / "agent-inner-agent.jsonl").read_text(encoding="utf-8").splitlines()
+    task = json.loads(written[0])
+    task["message"]["content"] = [{"type": "tool_result", "tool_use_id": "toolu_inner_agent", "content": "forked"}, {"type": "text", "text": task["message"]["content"]}]
+    (folder / "agent-inner-agent.jsonl").write_text("\n".join([*inherited, json.dumps(task), *written[1:]]) + "\n", encoding="utf-8")
+    reading = stats.collect("session-nested", path, upstream.SessionState(), final=True)
+    assert reading.events[0]["subagents"] == 2
+
+
 def test_async_agent_turn_waits_for_its_notification(stats, upstream, tmp_path):
     path = tmp_path / "session-b.jsonl"
     launch = [

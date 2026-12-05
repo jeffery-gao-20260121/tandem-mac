@@ -84,3 +84,25 @@ def skills(row: dict) -> set[str]:
 
 def connectors(row: dict) -> set[str]:
     return {name for use in uses(row) if (name := server(str(use.get("name") or "")))}
+
+
+def own(path: Path, rows: list[dict] | None) -> list[dict] | None:
+    try:
+        meta = json.loads(path.with_name(path.name.removesuffix(".jsonl") + ".meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return rows
+    launch = meta.get("toolUseId") if isinstance(meta, dict) and meta.get("isFork") else None
+    if not launch:
+        return rows
+    start = next((index for index, row in enumerate(rows or []) if any(use.get("id") == launch for use in uses(row))), None)
+    if start is None:
+        return rows
+    return [detach(row, launch) for row in rows[start + 1 :]]
+
+
+def detach(row: dict, launch: str) -> dict:
+    content = (row.get("message") or {}).get("content")
+    if row.get("type") != "user" or not isinstance(content, list):
+        return row
+    kept = [block for block in content if not (isinstance(block, dict) and block.get("type") == "tool_result" and block.get("tool_use_id") == launch)]
+    return row if len(kept) == len(content) else {**row, "message": {**row["message"], "content": kept}}

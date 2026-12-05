@@ -15,7 +15,7 @@ def upstream(hook_module, tmp_path, monkeypatch):
     monkeypatch.setattr(langfuse_hook, "STATE_FILE", folder / "langfuse_state.json")
     monkeypatch.setattr(langfuse_hook, "LOCK_FILE", folder / "langfuse_state.lock")
     monkeypatch.setattr(langfuse_hook, "LOG_FILE", folder / "langfuse_hook.log")
-    for name in ("flush_and_shutdown_langfuse_client", "build_session_history", "emit_turn_observations"):
+    for name in ("flush_and_shutdown_langfuse_client", "build_session_history", "emit_turn_observations", "read_new_jsonl", "save_session_state", "_start_backdated", "read_subagent_jsonl"):
         monkeypatch.setattr(langfuse_hook, name, getattr(langfuse_hook, name))
     return langfuse_hook
 
@@ -79,10 +79,10 @@ def transcript(tmp_path):
     path.parent.mkdir(parents=True)
     path.touch()
 
-    def append(*numbers: int) -> Path:
+    def append(*numbers: int, session: str = "session-a") -> Path:
         with path.open("a", encoding="utf-8") as handle:
             for number in numbers:
-                for row in conversation("session-a", number):
+                for row in conversation(session, number):
                     handle.write(json.dumps(row) + "\n")
         return path
 
