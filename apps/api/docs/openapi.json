@@ -7492,6 +7492,90 @@
         ]
       }
     },
+    "/api/admin/sessions/{session}": {
+      "delete": {
+        "operationId": "delete-session",
+        "parameters": [
+          {
+            "description": "Session ID",
+            "in": "path",
+            "name": "session",
+            "required": true,
+            "schema": {
+              "description": "Session ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "The caller lacks the permission on the target (forbidden); with an API key also a system key, or an organization key where a member is needed (forbidden)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Internal error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "A dependency is unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": []
+          }
+        ],
+        "summary": "Delete a session of the organization: its conversation in Langfuse, then its turns, usage, tools and session events in Tandem (tandem.sessions.delete, held by organization admins and by system administrators while they impersonate a member); audited as tandem.sessions.delete",
+        "tags": [
+          "conversations"
+        ]
+      }
+    },
     "/api/admin/silences": {
       "get": {
         "description": "Sortable: name, seen_at, detected_at; prefix - for descending.\nFilters: unit; comma-separated values match any of them.\nq searches: name, email.",

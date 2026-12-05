@@ -88,7 +88,7 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 			if details["sessions"], err = q.DeleteSessions(ctx, schemas.DeleteSessionsParams(member)); err != nil {
 				return err
 			}
-			if details["shares"], err = q.DeleteShares(ctx, schemas.DeleteSharesParams(member)); err != nil {
+			if details["shares"], err = q.DeleteShares(ctx, schemas.DeleteSharesParams{Organization: member.Organization, Member: member.Member}); err != nil {
 				return err
 			}
 			current, err := q.Member(ctx, schemas.MemberParams{Organization: viewer.Organization, ID: &request.Member})

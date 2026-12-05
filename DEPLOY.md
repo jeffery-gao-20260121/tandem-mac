@@ -262,4 +262,5 @@
 | 502 `Bad Gateway`，任务反复重启 | 主节点执行 `docker service inspect <App Name> --format '{{json .Spec.TaskTemplate.ContainerSpec.Healthcheck}}'`，不是 `null` 就做第 14 步再 Deploy；急用时执行 `docker service update --no-healthcheck <App Name>` |
 | `404 page not found` | 核对第 13 步的 Host |
 | Logs 列出缺的或格式不对的变量 | 核对第 10 步 |
+| 对话打不开，日志里是 `The observations v2 API is only available in a Langfuse v4 write mode` | 请 SRE 把 Langfuse 的 `LANGFUSE_MIGRATION_V4_WRITE_MODE` 去掉或改成 `dual`，要看之前的对话时开历史回填，见[基础设施层.md](docs/layers/基础设施层.md)；`/healthz` 不检查这一项 |
 | `/healthz` 返回 503 | `db` 是 `error` 时核对 `DATABASE_URL`；`langfuse` 是 `error` 时核对 `LANGFUSE_*` |

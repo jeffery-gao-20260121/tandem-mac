@@ -467,3 +467,50 @@ var personCatalog = catalog[models.Person]{
 		func(p models.Person) string { return p.Email },
 	},
 }
+
+func (s *Services) DeleteSession(ctx context.Context, viewer domain.Viewer, in models.SessionPath) error {
+	if err := admitted(viewer); err != nil {
+		return err
+	}
+	member, err := s.store.Conversation(ctx, schemas.ConversationParams{Organization: viewer.Organization, ID: in.Session})
+	if repositories.Missing(err) {
+		return domain.Missing("Session not found")
+	}
+	if err != nil {
+		return fmt.Errorf("find the session: %w", err)
+	}
+	owner, err := s.member(ctx, viewer.Organization, member)
+	if err != nil {
+		return err
+	}
+	if err := s.can(ctx, viewer, domain.SessionsDelete, memberTarget(owner)); err != nil {
+		return err
+	}
+	turns, err := s.store.Attributions(ctx, schemas.AttributionsParams{Organization: viewer.Organization, Member: member, Session: &in.Session, Since: time.Unix(0, 0).UTC()})
+	if err != nil {
+		return fmt.Errorf("list the turns of the session: %w", err)
+	}
+	traces := make([]string, 0, len(turns))
+	for _, turn := range turns {
+		traces = append(traces, domain.Trace(in.Session, int(turn.Number)))
+	}
+	if len(traces) > 0 {
+		if err := s.archive.Delete(ctx, traces); err != nil {
+			return err
+		}
+	}
+	return s.store.Transact(ctx, func(q schemas.Querier) error {
+		scope := schemas.DeleteTurnsParams{Organization: viewer.Organization, Member: member, Session: &in.Session}
+		removed, err := q.DeleteTurns(ctx, scope)
+		if err != nil {
+			return err
+		}
+		if _, err := q.DeleteSessionEvents(ctx, schemas.DeleteSessionEventsParams(scope)); err != nil {
+			return err
+		}
+		if _, err := q.DeleteSessions(ctx, schemas.DeleteSessionsParams(scope)); err != nil {
+			return err
+		}
+		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: domain.SessionsDelete, kind: "member", target: member, details: map[string]any{"session": in.Session, "turns": removed, "traces": len(traces)}})
+	})
+}

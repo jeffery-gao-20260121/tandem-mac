@@ -24,13 +24,17 @@ import type {
 } from '@tandem/models/api';
 
 import {
+  useMutation,
   useQuery
 } from '@tanstack/vue-query';
 import type {
   DataTag,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
+  UseMutationOptions,
+  UseMutationReturnType,
   UseQueryOptions,
   UseQueryReturnType
 } from '@tanstack/vue-query';
@@ -454,3 +458,91 @@ export function useGetThinking<TData = Awaited<ReturnType<typeof getThinking>>, 
 
 
 
+export const getDeleteSessionUrl = (session: string,) => {
+
+
+
+
+  return `/api/admin/sessions/${session}`
+}
+
+/**
+ * @summary Delete a session of the organization: its conversation in Langfuse, then its turns, usage, tools and session events in Tandem (tandem.sessions.delete, held by organization admins and by system administrators while they impersonate a member); audited as tandem.sessions.delete
+ */
+export const deleteSession = async (session: string, options?: RequestInit): Promise<void> => {
+
+  const res = await fetch(getDeleteSessionUrl(session),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: void, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: void = body ? JSON.parse(body) : undefined
+  return data
+}
+
+
+
+
+
+export const getDeleteSessionMutationKey = () => ['deleteSession'] as const;
+
+export const getDeleteSessionMutationOptions = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSession>>, TError,DeleteSessionMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSession>>, TError,DeleteSessionMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSessionMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSession>>, DeleteSessionMutationVariables> = (props) => {
+          const {session} = props ?? {};
+
+          return  deleteSession(session,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSessionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSession>>>
+
+    export type DeleteSessionMutationError = globalThis.Error & { info?: Failure; status?: number }
+    export type DeleteSessionMutationVariables = {session: string}
+
+    /** @summary Delete a session of the organization: its conversation in Langfuse, then its turns, usage, tools and session events in Tandem (tandem.sessions.delete, held by organization admins and by system administrators while they impersonate a member); audited as tandem.sessions.delete */
+export const useDeleteSession = <TError = globalThis.Error & { info?: Failure; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSession>>, TError,DeleteSessionMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationReturnType<
+        Awaited<ReturnType<typeof deleteSession>>,
+        TError,
+        DeleteSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSessionMutationOptions(options), queryClient);
+    }

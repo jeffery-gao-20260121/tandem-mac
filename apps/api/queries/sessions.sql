@@ -18,11 +18,14 @@ where organization = sqlc.arg(organization) and id = sqlc.arg(id)
 -- name: DeleteSessionEvents :execrows
 delete from session_events e
 using sessions s
-where s.organization = $1 and s.member = $2
+where s.organization = sqlc.arg(organization) and s.member = sqlc.arg(member)
+    and (sqlc.narg(session)::text is null or s.id = sqlc.narg(session)::text)
     and e.organization = s.organization and regexp_replace(e.id, ':(start|end):[0-9]+$', '') = s.id;
 
 -- name: DeleteSessions :execrows
-delete from sessions where organization = $1 and member = $2;
+delete from sessions
+where organization = sqlc.arg(organization) and member = sqlc.arg(member)
+    and (sqlc.narg(session)::text is null or id = sqlc.narg(session)::text);
 
 -- name: PurgeSessions :execrows
 delete from sessions s

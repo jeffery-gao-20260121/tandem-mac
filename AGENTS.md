@@ -130,7 +130,7 @@ main.go               命令行：serve、openapi、health、keys、tasks
 internal/
 ├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、系统管理员密码和设备授权用户码的防爆破；插件授权（devices.go：表单格式的请求、RFC 6749 的错误；签发授权码的网站接口）；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发（gateway.go：给 span 盖上成员，按上报排除去掉命中会话的 span）；web 的静态文件
 ├── models/           接口的请求、响应和校验规则；列表接口的查询结构体（一处声明可排序、可筛选、分面和搜索的字段）和分页响应
-├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；插件授权（authorizations.go 是授权码，devices.go 是设备授权和换令牌）、令牌、删除组织的数据、入库、上报排除（exclusions.go：系统管理员增删排除项，按成员解析，转发对话时找出命中的会话）、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
+├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope，系统管理员模拟时另有注册表 Impersonation 里的权限；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；插件授权（authorizations.go 是授权码，devices.go 是设备授权和换令牌）、令牌、删除组织的数据、入库、上报排除（exclusions.go：系统管理员增删排除项，按成员解析，转发对话时找出命中的会话）、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话和删除会话（conversations.go）、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
 ├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌、设备码和用户码的格式、设备授权的轮询规则、授权码的回环地址和 PKCE 校验、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、模型价格的匹配和计价（prices.go）、上报排除的选择器校验、按邮箱解析和模式匹配（exclusions.go）、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
 ├── schemas/          sqlc 从迁移和查询生成的代码
 ├── repositories/     连接统计库、执行迁移、事务、健康检查、定时任务用的 advisory lock
@@ -171,7 +171,7 @@ src/
 ├── router.ts                创建路由，注册路由和 staticData 的类型（区域、页面、所需权限）
 ├── styles.css               Tailwind、主题、全局滚动条（细、悬停时显示）
 ├── routeTree.gen.ts         路由树，由 TanStack Router 插件生成
-├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions（能看对话时点一条在抽屉里打开）、令牌状态 TokenState、插件状态 Status、
+├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions（能看对话时点一条在抽屉里打开，能删除会话时每条带删除按钮）、令牌状态 TokenState、插件状态 Status、
 │                            API key 列表 Keys（按级别取接口，自己分页）和新建 KeyDialog、审计列表 Audits（组织审计和系统审计共用，自己分页）、
 │                            范围选择 ScopePicker（组织、单元、项目、汇报线）、本人才能做的操作 Personal（模拟成员时置灰并说明原因）、
 │                            系统管理员选择要模拟的成员 ImpersonateDialog、条件编辑 Selector（排除项和归属规则共用：一行一个“字段 = 模式”，已选的字段不再出现在其他行）、

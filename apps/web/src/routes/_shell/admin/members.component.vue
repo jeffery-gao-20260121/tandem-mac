@@ -3,7 +3,7 @@ import type { Bar, Series } from '@tandem/components'
 import type { Member, MemberInput } from '@tandem/models/api'
 import { Download, Ellipsis, Plus, Upload, VenetianMask } from '@lucide/vue'
 import { download } from '@tandem/common'
-import { Breakdown, Chart, columnHelper, Confirm, DataTable, Page, palette, Panel, Person, Picker, Strip, Summary } from '@tandem/components'
+import { Badges, Breakdown, Chart, columnHelper, Confirm, DataTable, Page, palette, Panel, Person, Picker, Strip, Summary } from '@tandem/components'
 import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
 import { addGroupMember, getListMembersQueryKey, getListMembersUrl, listMembers, updateMember, useGetOrgOverview, useListGroups, useListMembers, useListOrgMembers, useListUnits } from '@tandem/queries/api'
 import { Badge } from '@tandem/shadcn/components/badge'
@@ -233,7 +233,7 @@ const columns = computed(() =>
     column.accessor('groups', {
       header: () => t('term.groups'),
       cell: ({ getValue }) =>
-        getValue().length ? h('span', { class: 'flex max-w-56 flex-wrap gap-1' }, getValue().map((group) => h(Badge, { key: group, variant: 'blue' }, () => teams.value.get(group) ?? group))) : '—',
+        getValue().length ? h(Badges, { class: 'max-w-56', items: getValue().map((group) => ({ key: group, label: teams.value.get(group) ?? group })), limit: 1, variant: 'blue' }) : '—',
       enableSorting: false,
       meta: { muted: true, from: '4xl' },
     }),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Activity } from '@tandem/models/api'
 import { ChartColumn, Ellipsis, VenetianMask } from '@lucide/vue'
-import { columnHelper, DataTable, Page, palette, Panel, Person, Sparkline, Strip } from '@tandem/components'
+import { Badges, columnHelper, DataTable, Page, palette, Panel, Person, Sparkline, Strip } from '@tandem/components'
 import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
 import { useGetOrgOverview } from '@tandem/queries/api'
 import { Badge } from '@tandem/shadcn/components/badge'
@@ -74,8 +74,6 @@ const tiles = computed(() => {
 const open = (member: Activity) => go({ to: '/org/members/$member', params: { member: member.member }, search: { scope: search.value.scope, range: search.value.range } })
 
 
-const tags = (values: string[]) => h('span', { class: 'flex max-w-52 flex-wrap gap-1' }, values.map((value) => h(Badge, { key: value, variant: 'blue' }, () => value)))
-
 const column = columnHelper<Activity>()
 const columns = column.columns([
   column.accessor('name', {
@@ -105,7 +103,7 @@ const columns = column.columns([
   column.accessor('turns', { header: () => t('figure.turns.label'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
   column.accessor('tokens', { header: () => t('figure.tokens.label'), cell: ({ getValue }) => formats.tokens(getValue()), meta: { align: 'end', from: '3xl' } }),
   column.accessor('cost', { header: () => t('figure.cost.label'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end' } }),
-  column.accessor('skills', { header: () => t('term.skills'), enableSorting: false, cell: ({ getValue }) => tags(getValue()), meta: { from: '6xl' } }),
+  column.accessor('skills', { header: () => t('term.skills'), enableSorting: false, cell: ({ getValue }) => h(Badges, { class: 'max-w-52', items: getValue().map((skill) => ({ key: skill, label: skill })), limit: 1, variant: 'blue' }), meta: { from: '6xl' } }),
   column.accessor('seen_at', {
     header: () => t('term.last'),
     cell: ({ getValue }) => {

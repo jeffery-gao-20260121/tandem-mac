@@ -23,3 +23,7 @@ func (h *handlers) GetConversation(ctx context.Context, in *models.SessionPath) 
 func (h *handlers) GetThinking(ctx context.Context, in *models.TurnPath) (*models.Output[[]string], error) {
 	return respond(h.services.Thinking(ctx, viewer(ctx), *in))
 }
+
+func (h *handlers) DeleteSession(ctx context.Context, in *models.SessionPath) (*struct{}, error) {
+	return nil, h.services.DeleteSession(ctx, viewer(ctx), *in)
+}

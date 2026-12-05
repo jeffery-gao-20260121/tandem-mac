@@ -49,7 +49,9 @@ where t.organization = sqlc.arg(organization)::uuid and s.member = sqlc.arg(memb
 -- name: DeleteTurns :execrows
 delete from turns t
 using sessions s
-where s.organization = $1 and s.member = $2 and t.organization = s.organization and t.session = s.id;
+where s.organization = sqlc.arg(organization) and s.member = sqlc.arg(member)
+    and (sqlc.narg(session)::text is null or s.id = sqlc.narg(session)::text)
+    and t.organization = s.organization and t.session = s.id;
 
 -- name: PurgeTurns :execrows
 delete from turns where started < sqlc.arg(before)::timestamptz;

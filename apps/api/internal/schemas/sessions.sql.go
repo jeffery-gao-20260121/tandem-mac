@@ -32,16 +32,18 @@ const deleteSessionEvents = `-- name: DeleteSessionEvents :execrows
 delete from session_events e
 using sessions s
 where s.organization = $1 and s.member = $2
+    and ($3::text is null or s.id = $3::text)
     and e.organization = s.organization and regexp_replace(e.id, ':(start|end):[0-9]+$', '') = s.id
 `
 
 type DeleteSessionEventsParams struct {
-	Organization string `db:"organization"`
-	Member       string `db:"member"`
+	Organization string  `db:"organization"`
+	Member       string  `db:"member"`
+	Session      *string `db:"session"`
 }
 
 func (q *Queries) DeleteSessionEvents(ctx context.Context, arg DeleteSessionEventsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSessionEvents, arg.Organization, arg.Member)
+	result, err := q.db.Exec(ctx, deleteSessionEvents, arg.Organization, arg.Member, arg.Session)
 	if err != nil {
 		return 0, err
 	}
@@ -49,16 +51,19 @@ func (q *Queries) DeleteSessionEvents(ctx context.Context, arg DeleteSessionEven
 }
 
 const deleteSessions = `-- name: DeleteSessions :execrows
-delete from sessions where organization = $1 and member = $2
+delete from sessions
+where organization = $1 and member = $2
+    and ($3::text is null or id = $3::text)
 `
 
 type DeleteSessionsParams struct {
-	Organization string `db:"organization"`
-	Member       string `db:"member"`
+	Organization string  `db:"organization"`
+	Member       string  `db:"member"`
+	Session      *string `db:"session"`
 }
 
 func (q *Queries) DeleteSessions(ctx context.Context, arg DeleteSessionsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSessions, arg.Organization, arg.Member)
+	result, err := q.db.Exec(ctx, deleteSessions, arg.Organization, arg.Member, arg.Session)
 	if err != nil {
 		return 0, err
 	}

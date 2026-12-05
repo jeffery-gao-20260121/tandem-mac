@@ -120,7 +120,12 @@ func (s *Services) entitlements(ctx context.Context, actor domain.Actor) ([]enti
 		if err := admitted(actor); err != nil {
 			return nil, err
 		}
-		return s.entitle(ctx, actor.Organization, actor.Member)
+		entitlements, err := s.entitle(ctx, actor.Organization, actor.Member)
+		if err != nil || !actor.Admin {
+			return entitlements, err
+		}
+		impersonation := domain.Entitlement{Permissions: domain.Catalog.Impersonation, Scope: domain.Scope{Type: domain.ScopeOrganization}, Coverage: domain.Coverage{Whole: true}}
+		return append(entitlements, entitlement{Entitlement: impersonation}), nil
 	case domain.Key:
 		switch actor.Level {
 		case domain.LevelOrganization:

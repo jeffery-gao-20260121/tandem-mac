@@ -3,10 +3,9 @@ import type { Bar } from '@tandem/components'
 import type { Branch } from '@tandem/models/api'
 import { ChevronRight, Network, Users } from '@lucide/vue'
 import { lineage, parse } from '@tandem/common'
-import { Bars, columnHelper, DataTable, Page, Panel } from '@tandem/components'
+import { Badges, Bars, columnHelper, DataTable, Page, Panel } from '@tandem/components'
 import { useFormats, usePlaceholder } from '@tandem/composables'
 import { getListOrgUnitsUrl, useListOrgUnits, useListReportScopes } from '@tandem/queries/api'
-import { Badge } from '@tandem/shadcn/components/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@tandem/shadcn/components/breadcrumb'
 import { keepPreviousData } from '@tanstack/vue-query'
 import { getRouteApi, Link, useNavigate } from '@tanstack/vue-router'
@@ -94,7 +93,7 @@ const columns = column.columns([
   column.accessor('cost_per_user', { header: () => t('figure.cost_per_user.label'), cell: ({ getValue }) => formats.currency(getValue()), meta: { align: 'end', from: '5xl' } }),
   column.accessor('skills', {
     header: () => t('term.skills'),
-    cell: ({ getValue }) => h('span', { class: 'flex flex-wrap gap-1' }, getValue().map((skill) => h(Badge, { key: skill, variant: 'blue' }, () => skill))),
+    cell: ({ getValue }) => h(Badges, { class: 'max-w-52', items: getValue().map((skill) => ({ key: skill, label: skill })), limit: 1, variant: 'blue' }),
     meta: { from: '6xl' },
   }),
 ])

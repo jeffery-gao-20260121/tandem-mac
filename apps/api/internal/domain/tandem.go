@@ -18,6 +18,7 @@ const (
 	DeletionsHandle   = "tandem.deletions.handle"
 	SharesWrite       = "tandem.shares.write"
 	SilencesRead      = "tandem.silences.read"
+	SessionsDelete    = "tandem.sessions.delete"
 	Conversations     = "system.conversations.read"
 )
 
@@ -44,7 +45,7 @@ var (
 	viewer     = []string{ReportsRead, ReportsExport, MembersRead, UnitsRead, ProjectsRead, GroupsRead}
 	maintainer = slices.Concat(viewer, []string{MembersWrite, UnitsWrite, GroupsWrite, ProjectsWrite, RolesRead, BindingsRead, SettingsRead,
 		TokensRead, TokensRevoke, DeletionsRead, DeletionsHandle, SilencesRead})
-	admin = slices.Concat(maintainer, []string{RolesWrite, BindingsWrite, SettingsWrite, AuditsRead, KeysWrite})
+	admin = slices.Concat(maintainer, []string{RolesWrite, BindingsWrite, SettingsWrite, AuditsRead, KeysWrite, SessionsDelete})
 )
 
 var tandem = Registry{
@@ -60,10 +61,12 @@ var tandem = Registry{
 		{DeletionsHandle, []string{ScopeOrganization, ScopeUnit}, humans},
 		{SharesWrite, []string{ScopeSelf}, humans},
 		{SilencesRead, []string{ScopeOrganization, ScopeUnit, ScopeReports}, everyone},
+		{SessionsDelete, []string{ScopeOrganization}, humans},
 		{Conversations, []string{ScopeSystem}, []string{PrincipalKey}},
 	},
-	Issuers: map[string]string{ConversationsRead: Conversations},
-	Own:     []string{TokensWrite, TokensRevoke, DeletionsWrite, SharesWrite},
+	Issuers:       map[string]string{ConversationsRead: Conversations},
+	Own:           []string{TokensWrite, TokensRevoke, DeletionsWrite, SharesWrite},
+	Impersonation: []string{SessionsDelete},
 	Roles: []Role{
 		{Slug: RoleMember, Implicit: true, Permissions: []string{ReportsRead, TokensRead, TokensWrite, TokensRevoke, DeletionsRead, DeletionsWrite, SharesWrite, KeysWrite}},
 		{Slug: RoleViewer, Permissions: viewer},

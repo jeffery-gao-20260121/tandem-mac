@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import type { BadgeVariants } from '@tandem/shadcn/components/badge'
 import { Badge } from '@tandem/shadcn/components/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tandem/shadcn/components/tooltip'
 import { computed } from 'vue'
 
-const props = withDefaults(defineProps<{ items: Array<{ key: string; label: string; title?: string }>; limit?: number }>(), { limit: 3 })
+const props = withDefaults(defineProps<{ items: Array<{ key: string; label: string; title?: string }>; limit?: number; variant?: BadgeVariants['variant'] }>(), { limit: 3, variant: 'gray' })
 
 const shown = computed(() => props.items.slice(0, props.limit))
 const rest = computed(() => props.items.slice(props.limit))
 </script>
 
 <template>
-  <span class="flex flex-wrap items-center gap-1">
-    <Badge v-for="item in shown" :key="item.key" variant="gray" :title="item.title">{{ item.label }}</Badge>
+  <span class="flex min-w-0 items-center gap-1">
+    <Badge v-for="item in shown" :key="item.key" :variant="variant" class="min-w-0 shrink" :title="item.title ?? item.label">
+      <span class="truncate">{{ item.label }}</span>
+    </Badge>
     <Tooltip v-if="rest.length">
       <TooltipTrigger as-child>
         <Badge variant="outline" class="cursor-default tabular-nums" tabindex="0">+{{ rest.length }}</Badge>

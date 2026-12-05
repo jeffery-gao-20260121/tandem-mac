@@ -193,16 +193,19 @@ func (q *Queries) CreateUsage(ctx context.Context, arg CreateUsageParams) error 
 const deleteTurns = `-- name: DeleteTurns :execrows
 delete from turns t
 using sessions s
-where s.organization = $1 and s.member = $2 and t.organization = s.organization and t.session = s.id
+where s.organization = $1 and s.member = $2
+    and ($3::text is null or s.id = $3::text)
+    and t.organization = s.organization and t.session = s.id
 `
 
 type DeleteTurnsParams struct {
-	Organization string `db:"organization"`
-	Member       string `db:"member"`
+	Organization string  `db:"organization"`
+	Member       string  `db:"member"`
+	Session      *string `db:"session"`
 }
 
 func (q *Queries) DeleteTurns(ctx context.Context, arg DeleteTurnsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTurns, arg.Organization, arg.Member)
+	result, err := q.db.Exec(ctx, deleteTurns, arg.Organization, arg.Member, arg.Session)
 	if err != nil {
 		return 0, err
 	}

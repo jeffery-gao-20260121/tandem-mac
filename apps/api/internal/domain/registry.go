@@ -8,15 +8,16 @@ import (
 )
 
 type Registry struct {
-	Permissions []Permission
-	Roles       []Role
-	Scopes      []ScopeType
-	Settings    []Setting
-	Labels      []Label
-	Sources     []Source
-	Members     Members
-	Issuers     map[string]string
-	Own         []string
+	Permissions   []Permission
+	Roles         []Role
+	Scopes        []ScopeType
+	Settings      []Setting
+	Labels        []Label
+	Sources       []Source
+	Members       Members
+	Issuers       map[string]string
+	Own           []string
+	Impersonation []string
 }
 
 type Roles map[string][]string
@@ -80,6 +81,7 @@ func merge(registries ...Registry) Registry {
 	for _, r := range registries {
 		maps.Copy(all.Issuers, r.Issuers)
 		all.Own = append(all.Own, r.Own...)
+		all.Impersonation = append(all.Impersonation, r.Impersonation...)
 		all.Permissions = append(all.Permissions, r.Permissions...)
 		all.Roles = append(all.Roles, r.Roles...)
 		all.Scopes = append(all.Scopes, r.Scopes...)
