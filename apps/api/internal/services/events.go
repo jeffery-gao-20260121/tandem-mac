@@ -23,8 +23,12 @@ type intake struct {
 
 func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.Events) (models.Receipt, error) {
 	now := s.now()
+	exclusions, err := s.Excluding(ctx, holder)
+	if err != nil {
+		return models.Receipt{}, err
+	}
 	var receipt models.Receipt
-	err := s.store.Transact(ctx, func(q schemas.Querier) error {
+	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		receipt = models.Receipt{Rejected: []models.Rejection{}}
 		stored := intake{usage: schemas.CreateUsageParams{Organization: holder.Organization}, tools: schemas.CreateToolsParams{Organization: holder.Organization}, pricing: s.pricing.Load()}
 		for _, event := range in.Sessions {
@@ -32,7 +36,12 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				receipt.Rejected = append(receipt.Rejected, models.Reject(event.Event, field))
 				continue
 			}
-			session := schemas.SaveSessionParams{Organization: holder.Organization, ID: event.Session, Member: holder.Member, Labels: pack(domain.Keep(event.Labels))}
+			labels := domain.Keep(event.Labels)
+			if exclusions.Match(labels) {
+				receipt.Excluded++
+				continue
+			}
+			session := schemas.SaveSessionParams{Organization: holder.Organization, ID: event.Session, Member: holder.Member, Labels: pack(labels)}
 			if event.Phase == phaseStart {
 				session.Started = &event.At
 			}
@@ -64,12 +73,17 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				receipt.Rejected = append(receipt.Rejected, models.Reject(event.Event, field))
 				continue
 			}
-			labels := pack(domain.Keep(event.Labels))
+			labels := domain.Keep(event.Labels)
+			if exclusions.Match(labels) {
+				receipt.Excluded++
+				continue
+			}
+			packed := pack(labels)
 			owned, err := q.SaveSession(ctx, schemas.SaveSessionParams{
 				Organization: holder.Organization,
 				ID:           event.Session,
 				Member:       holder.Member,
-				Labels:       labels,
+				Labels:       packed,
 				Started:      &event.Started,
 			})
 			if err != nil {
@@ -86,7 +100,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				Started:      event.Started,
 				Interrupted:  event.Interrupted,
 				Subagents:    event.Subagents,
-				Labels:       labels,
+				Labels:       packed,
 				Token:        &holder.ID,
 			})
 			if err != nil {

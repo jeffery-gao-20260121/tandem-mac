@@ -11,7 +11,7 @@ import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RecomputeDialog } from './-components'
 
-const { t, n, d } = useI18n()
+const { t, d } = useI18n()
 const formats = useFormats()
 
 const { data: summary } = useListSystemPrices(() => ({ limit: 200 }))
@@ -37,8 +37,6 @@ const placeholder = usePlaceholder({ isPending: computed(() => table.pending), e
 
 const recomputing = ref(false)
 
-const rate = (value: number | null) => (value === null ? '—' : n(value, 'currency'))
-
 const column = columnHelper<Price>()
 const columns = column.columns([
   column.accessor('model', {
@@ -63,11 +61,11 @@ const columns = column.columns([
     enableSorting: false,
     meta: { from: '2xl' },
   }),
-  column.accessor('input', { header: () => t('term.input'), cell: ({ getValue }) => rate(getValue()), enableSorting: false, meta: { align: 'end' } }),
-  column.accessor('output', { header: () => t('term.output'), cell: ({ getValue }) => rate(getValue()), enableSorting: false, meta: { align: 'end' } }),
-  column.accessor('cache_read', { header: () => t('term.read'), cell: ({ getValue }) => rate(getValue()), enableSorting: false, meta: { align: 'end', from: '3xl' } }),
-  column.accessor('cache_write_5m', { header: () => t('term.short'), cell: ({ getValue }) => rate(getValue()), enableSorting: false, meta: { align: 'end', from: '4xl' } }),
-  column.accessor('cache_write_1h', { header: () => t('term.long'), cell: ({ getValue }) => rate(getValue()), enableSorting: false, meta: { align: 'end', from: '4xl' } }),
+  column.accessor('input', { header: () => t('term.input'), cell: ({ getValue }) => formats.price(getValue()), enableSorting: false, meta: { align: 'end' } }),
+  column.accessor('output', { header: () => t('term.output'), cell: ({ getValue }) => formats.price(getValue()), enableSorting: false, meta: { align: 'end' } }),
+  column.accessor('cache_read', { header: () => t('term.read'), cell: ({ getValue }) => formats.price(getValue()), enableSorting: false, meta: { align: 'end', from: '3xl' } }),
+  column.accessor('cache_write_5m', { header: () => t('term.short'), cell: ({ getValue }) => formats.price(getValue()), enableSorting: false, meta: { align: 'end', from: '4xl' } }),
+  column.accessor('cache_write_1h', { header: () => t('term.long'), cell: ({ getValue }) => formats.price(getValue()), enableSorting: false, meta: { align: 'end', from: '4xl' } }),
   column.accessor('turns', { header: () => t('figure.turns.label'), cell: ({ getValue }) => formats.integer(getValue()), meta: { align: 'end' } }),
   column.accessor('unpriced', { header: () => t('prices.waiting'), cell: ({ getValue }) => formats.integer(getValue()), enableSorting: false, meta: { align: 'end', hidden: true } }),
   column.accessor('seen_at', { header: () => t('term.last'), cell: ({ getValue }) => d(new Date(getValue()), 'time'), meta: { muted: true, from: '5xl' } }),

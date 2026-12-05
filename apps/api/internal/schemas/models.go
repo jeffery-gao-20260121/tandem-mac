@@ -315,3 +315,16 @@ type Project struct {
 	Archived     *time.Time `db:"archived"`
 	Budget       *float64   `db:"budget"`
 }
+
+type Usage struct {
+	Organization string   `db:"organization"`
+	Session      string   `db:"session"`
+	Turn         int32    `db:"turn"`
+	Model        string   `db:"model"`
+	Input        int64    `db:"input"`
+	Output       int64    `db:"output"`
+	CacheRead    int64    `db:"cache_read"`
+	CacheWrite5m int64    `db:"cache_write_5m"`
+	CacheWrite1h int64    `db:"cache_write_1h"`
+	Cost         *float64 `db:"cost"`
+}

@@ -66,7 +66,15 @@ func (s *Services) Config(ctx context.Context, holder domain.Holder) (models.Con
 	if err != nil {
 		return models.Config{}, err
 	}
-	return decode[models.Config](resolved)
+	config, err := decode[models.Config](resolved)
+	if err != nil {
+		return models.Config{}, err
+	}
+	config.Exclusions, err = s.Excluding(ctx, holder)
+	if err != nil {
+		return models.Config{}, err
+	}
+	return config, nil
 }
 
 func (s *Services) MyConfig(ctx context.Context, viewer domain.Viewer) (models.Config, error) {
@@ -77,23 +85,7 @@ func (s *Services) MyConfig(ctx context.Context, viewer domain.Viewer) (models.C
 	if err != nil {
 		return models.Config{}, err
 	}
-	resolved, err := s.effective(ctx, s.store, viewer.Organization, domain.Chain(nil, plain(member.Path)))
-	if err != nil {
-		return models.Config{}, err
-	}
-	return decode[models.Config](resolved)
-}
-
-func (s *Services) Uploading(ctx context.Context, holder domain.Holder) (bool, error) {
-	resolved, err := s.effective(ctx, s.store, holder.Organization, domain.Chain(nil, holder.Path))
-	if err != nil {
-		return false, err
-	}
-	var enabled bool
-	if err := json.Unmarshal(resolved[domain.ContentUpload].Value, &enabled); err != nil {
-		return false, fmt.Errorf("%s is not a boolean: %w", domain.ContentUpload, err)
-	}
-	return enabled, nil
+	return s.Config(ctx, domain.Holder{Organization: viewer.Organization, Member: viewer.Member, Email: member.Member.Email, Path: plain(member.Path)})
 }
 
 func (s *Services) node(ctx context.Context, organization, text string) (place, error) {
@@ -145,7 +137,7 @@ func (s *Services) Settings(ctx context.Context, viewer domain.Viewer, in models
 			continue
 		}
 		item := resolved[setting.Key]
-		entry := models.Setting{Key: setting.Key, Value: unpack(item.Value)}
+		entry := models.Setting{Key: setting.Key, Value: unpack[any](item.Value)}
 		if item.Source != nil {
 			entry.Origin = new(where(at, *item.Source))
 		}
@@ -199,7 +191,7 @@ func (s *Services) ResetSetting(ctx context.Context, viewer domain.Viewer, in mo
 		if err != nil {
 			return err
 		}
-		details := map[string]any{"node": at.label, "previous": unpack(previous)}
+		details := map[string]any{"node": at.label, "previous": unpack[any](previous)}
 		return record(ctx, q, audit{organization: viewer.Organization, actor: viewer, action: "iam.settings.reset", kind: "setting", target: in.Key, details: details})
 	})
 	if err != nil {

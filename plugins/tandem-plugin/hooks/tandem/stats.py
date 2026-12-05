@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,11 +44,16 @@ class Reading:
 
 
 def moment(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return value.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def tally(rows: list[dict], usage: dict[str, dict[str, int]]) -> None:
-    for row in rows:
+def tally(rows: list[dict], usage: dict[str, dict[str, int]], seen: set[str]) -> None:
+    for row in latest(rows):
+        identifier = upstream.get_message_id(row)
+        if identifier:
+            if identifier in seen:
+                continue
+            seen.add(identifier)
         details = upstream.get_usage_details_from_row(row)
         if not details:
             continue
@@ -88,9 +93,9 @@ def call(use: dict, result: Any, started: Any) -> dict:
     return item
 
 
-def agents(value: upstream.Turn, subagents: dict[str, dict], workflows: upstream.WorkflowAgentTranscriptsByRunId, usage: dict[str, dict[str, int]]) -> int:
+def agents(value: upstream.Turn, subagents: dict[str, dict], workflows: upstream.WorkflowAgentTranscriptsByRunId, usage: dict[str, dict[str, int]], seen: set[str]) -> int:
     count = 0
-    seen: set[Path] = set()
+    visited: set[Path] = set()
     queue = [value.assistant_msgs]
     while queue:
         for row in queue.pop():
@@ -106,18 +111,19 @@ def agents(value: upstream.Turn, subagents: dict[str, dict], workflows: upstream
                 else:
                     continue
                 for agent in found:
-                    if agent["path"] in seen:
+                    if agent["path"] in visited:
                         continue
-                    seen.add(agent["path"])
+                    visited.add(agent["path"])
                     rows = upstream.read_subagent_jsonl(agent["path"]) or []
-                    tally(latest(rows), usage)
+                    tally(rows, usage, seen)
                     queue.append(rows)
     return count
 
 
 def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, dict], workflows: upstream.WorkflowAgentTranscriptsByRunId) -> dict:
     usage: dict[str, dict[str, int]] = {}
-    tally(value.assistant_msgs, usage)
+    seen: set[str] = set()
+    tally(value.assistant_msgs, usage, seen)
     tools: list[dict] = []
     commands: set[str] = set()
     for message in value.assistant_msgs:
@@ -128,7 +134,7 @@ def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, d
         for use in upstream.get_tool_use_blocks(upstream.get_content_from_row(message)):
             key = str(use.get("id") or "")
             tools.append(call(use, value.tool_results_by_id.get(key), value.tool_use_timestamps_by_id.get(key)))
-    spawned = agents(value, subagents, workflows, usage)
+    spawned = agents(value, subagents, workflows, usage, seen)
     user = value.user_msg
     started = upstream.parse_timestamp(user)
     event = {
@@ -152,7 +158,7 @@ def collect(session: str, transcript: Path, state: upstream.SessionState, *, fin
     turns, state = upstream.get_new_turns_from_transcript(transcript, state, subagents, flush_deferred_agent_turns=final, session_id=session)
     ready = upstream.get_turns_to_emit(turns, state, flush_deferred_agent_turns=final)
     state.turn_count += len(ready)
-    cutoff = datetime.now(timezone.utc) - WINDOW
+    cutoff = datetime.now(UTC) - WINDOW
     events: list[dict] = []
     for value in ready:
         number = state.turn_numbers.get(str(value.user_msg.get("uuid")))
@@ -164,7 +170,7 @@ def collect(session: str, transcript: Path, state: upstream.SessionState, *, fin
 
 
 def boundary(session: str, phase: str, payload: dict) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     event = {
         "type": "session",
         "event_id": f"{session}:{phase}:{round(now.timestamp() * 1000)}",

@@ -1,7 +1,7 @@
 {
   "name": "tandem-plugin",
   "displayName": "Tandem",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Claude Code usage stats, conversation traces and local commands for Tandem. Forked from the Langfuse Claude Code observability plugin.",
   "author": {
     "name": "MSPbots"
@@ -17,18 +17,8 @@
     "TANDEM_LOGIN_URL": {
       "type": "string",
       "title": "Sign-in address",
-      "description": "Website whose /authorize and /device pages /tandem-login opens; the Tandem address when empty"
-    },
-    "TANDEM_TOKEN": {
-      "type": "string",
-      "title": "Personal token",
-      "description": "Written by /tandem-login",
-      "sensitive": true
-    },
-    "TANDEM_EMAIL": {
-      "type": "string",
-      "title": "Email",
-      "description": "Written by /tandem-login"
+      "description": "Website whose /authorize and /device pages the plugin opens to sign in; the Tandem address when empty",
+      "default": ""
     },
     "CONTENT_UPLOAD": {
       "type": "boolean",

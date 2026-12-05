@@ -1,5 +1,18 @@
 import type { GetOrgListParams, GetOrgOverviewParams, GetSystemOverviewParams } from '@tandem/models/api'
-import { getGetOrgListQueryKey, getGetOrgListUrl, getListOrgMembersQueryKey, getListOrgMembersUrl, getListSystemOrganizationsQueryKey, getListSystemOrganizationsUrl, getOrgList, listOrgMembers, listSystemOrganizations } from '@tandem/queries/api'
+import {
+  getGetOrgListQueryKey,
+  getGetOrgListUrl,
+  getListOrgMembersQueryKey,
+  getListOrgMembersUrl,
+  getListSystemExclusionsQueryKey,
+  getListSystemExclusionsUrl,
+  getListSystemOrganizationsQueryKey,
+  getListSystemOrganizationsUrl,
+  getOrgList,
+  listOrgMembers,
+  listSystemExclusions,
+  listSystemOrganizations,
+} from '@tandem/queries/api'
 
 type Range = NonNullable<GetOrgOverviewParams['range']>
 type Days = NonNullable<GetSystemOverviewParams['days']>
@@ -29,3 +42,10 @@ export const directory = (search: { days: Days; status: keyof typeof states }) =
   params: { days: search.days, active: states[search.status] },
   sort: [{ id: 'turns', desc: true }],
 })
+
+export const exclusions = {
+  fetch: listSystemExclusions,
+  key: getListSystemExclusionsQueryKey,
+  url: getListSystemExclusionsUrl,
+  sort: [{ id: 'created_at', desc: true }],
+}

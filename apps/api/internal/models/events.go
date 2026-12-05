@@ -80,6 +80,7 @@ type Events struct {
 type Receipt struct {
 	Accepted   int         `json:"accepted" doc:"New events stored"`
 	Duplicates int         `json:"duplicates" doc:"Events stored before, recognized by event_id"`
+	Excluded   int         `json:"excluded" doc:"Events an upload exclusion matches, not stored"`
 	Rejected   []Rejection `json:"rejected" doc:"Invalid events, not stored"`
 }
 

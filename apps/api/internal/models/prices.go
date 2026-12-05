@@ -13,7 +13,7 @@ type Rates struct {
 type Price struct {
 	Model    string     `json:"model" doc:"Model ID as reported by Claude Code"`
 	Turns    int64      `json:"turns" doc:"Turns that used the model"`
-	Unpriced int64      `json:"unpriced" doc:"Turns that used the model and have no estimated cost; recompute them once Langfuse has a price"`
+	Unpriced int64      `json:"unpriced" doc:"Turns that used the model and have no estimated cost; they get one at the next price refresh once Langfuse has a price"`
 	Seen     time.Time  `json:"seen_at" doc:"Start of the latest turn that used the model"`
 	Priced   bool       `json:"priced" doc:"Whether new turns of the model get an estimated cost: a Langfuse model matches it and has a default price tier"`
 	Langfuse string     `json:"langfuse_model,omitempty" doc:"Name of the Langfuse model that matches; absent when none does"`

@@ -2,6 +2,7 @@ const numbers = {
   integer: { maximumFractionDigits: 0 },
   decimal: { minimumFractionDigits: 1, maximumFractionDigits: 1 },
   currency: { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' },
+  price: { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 4 },
   dollars: { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 },
   percent: { style: 'percent', maximumFractionDigits: 0 },
   ratio: { style: 'percent', maximumFractionDigits: 1 },

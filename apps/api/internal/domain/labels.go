@@ -23,12 +23,19 @@ func CheckSelector(selector map[string]string) error {
 	}
 	for key, pattern := range selector {
 		label, found := Catalog.Label(key)
-		switch {
-		case !found || !label.Rules:
+		if !found || !label.Rules {
 			return Invalid(fmt.Sprintf("%q is not a label that rules can use", key))
-		case pattern == "" || utf8.RuneCountInString(pattern) > label.Length:
-			return Invalid(fmt.Sprintf("The pattern of %s must have 1 to %d characters", key, label.Length))
 		}
+		if err := checkPattern(key, pattern, label.Length); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkPattern(key, pattern string, length int) error {
+	if pattern == "" || utf8.RuneCountInString(pattern) > length {
+		return Invalid(fmt.Sprintf("The pattern of %s must have 1 to %d characters", key, length))
 	}
 	return nil
 }

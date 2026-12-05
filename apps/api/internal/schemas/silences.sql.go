@@ -11,13 +11,13 @@ import (
 )
 
 const activity = `-- name: Activity :many
-select s.member, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
+select s.member, m.email, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
 join members m on m.id = s.member
 where t.organization = $1::uuid and t.started >= $2::timestamptz and m.status = 'active'
     and exists (select 1 from tokens k where k.member = m.id and k.revoked is null)
-group by s.member, m.timezone
+group by s.member, m.email, m.timezone
 `
 
 type ActivityParams struct {
@@ -27,6 +27,7 @@ type ActivityParams struct {
 
 type ActivityRow struct {
 	Member   string      `db:"member"`
+	Email    string      `db:"email"`
 	Timezone string      `db:"timezone"`
 	Days     []time.Time `db:"days"`
 }
@@ -40,7 +41,12 @@ func (q *Queries) Activity(ctx context.Context, arg ActivityParams) ([]ActivityR
 	var items []ActivityRow
 	for rows.Next() {
 		var i ActivityRow
-		if err := rows.Scan(&i.Member, &i.Timezone, &i.Days); err != nil {
+		if err := rows.Scan(
+			&i.Member,
+			&i.Email,
+			&i.Timezone,
+			&i.Days,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

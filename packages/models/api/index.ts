@@ -1354,6 +1354,7 @@ export type CallbackOutput = zod.output<typeof Callback>;
 export const Config = zod.object({
   "capture_images": zod.boolean().describe('Whether images are uploaded'),
   "content_upload": zod.boolean().describe('Whether conversations are uploaded; when false, /lf/* drops them'),
+  "exclusions": zod.array(zod.record(zod.string(), zod.string())).describe('Upload exclusions that apply to the member, as label key to pattern: sessions whose labels match every key of one are not uploaded; an empty one excludes everything; * matches any characters, case is ignored'),
   "max_chars": zod.int().describe('Truncation length of each conversation field; 0 means fields are not truncated'),
   "min_plugin_version": zod.string().describe('Lowest plugin version; older plugins keep working and the website asks the member to upgrade')
 })
@@ -2018,6 +2019,41 @@ export const Breakdown = zod.object({
 export type Breakdown = zod.input<typeof Breakdown>;
 export type BreakdownOutput = zod.output<typeof Breakdown>;
 
+export const Exclusion = zod.object({
+  "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
+  "id": zod.int().describe('Exclusion ID'),
+  "organization": zod.uuid().nullable().describe('Organization the exclusion applies to, null for every organization'),
+  "organization_name": zod.string().nullable().describe('Name of that organization, null for every organization'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key or email to pattern; data matching every key is not uploaded or stored; * matches any characters, case is ignored')
+})
+
+export type Exclusion = zod.input<typeof Exclusion>;
+export type ExclusionOutput = zod.output<typeof Exclusion>;
+
+export const PageExclusion = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "created_at": zod.iso.datetime({"offset":true}).describe('Creation time'),
+  "id": zod.int().describe('Exclusion ID'),
+  "organization": zod.uuid().nullable().describe('Organization the exclusion applies to, null for every organization'),
+  "organization_name": zod.string().nullable().describe('Name of that organization, null for every organization'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key or email to pattern; data matching every key is not uploaded or stored; * matches any characters, case is ignored')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type PageExclusion = zod.input<typeof PageExclusion>;
+export type PageExclusionOutput = zod.output<typeof PageExclusion>;
+
+export const ExclusionInput = zod.object({
+  "organization": zod.uuid().optional().describe('Organization the exclusion applies to; every organization when omitted'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key (repository, folder, project) or email to pattern, at least one; data matching every key is not uploaded or stored; * matches any characters, case is ignored')
+})
+
+export type ExclusionInput = zod.input<typeof ExclusionInput>;
+export type ExclusionInputOutput = zod.output<typeof ExclusionInput>;
+
 export const systemKeyInputNameMin = 1;
 export const systemKeyInputNameMax = 100;
 
@@ -2245,7 +2281,7 @@ export const Price = zod.object({
   "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest turn that used the model'),
   "start_date": zod.iso.datetime({"offset":true}).nullable().describe('Start date of that Langfuse model; among models of the same scope the latest one wins'),
   "turns": zod.int().describe('Turns that used the model'),
-  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; recompute them once Langfuse has a price')
+  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; they get one at the next price refresh once Langfuse has a price')
 })
 
 export type Price = zod.input<typeof Price>;
@@ -2267,7 +2303,7 @@ export const PagePrice = zod.object({
   "seen_at": zod.iso.datetime({"offset":true}).describe('Start of the latest turn that used the model'),
   "start_date": zod.iso.datetime({"offset":true}).nullable().describe('Start date of that Langfuse model; among models of the same scope the latest one wins'),
   "turns": zod.int().describe('Turns that used the model'),
-  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; recompute them once Langfuse has a price')
+  "unpriced": zod.int().describe('Turns that used the model and have no estimated cost; they get one at the next price refresh once Langfuse has a price')
 })).describe('Items of this page'),
   "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
   "total": zod.int().describe('Items that match the filters and the search')
@@ -3357,6 +3393,36 @@ export const GetSystemAuditSummaryParams = zod.object({
 
 export type GetSystemAuditSummaryParams = zod.input<typeof GetSystemAuditSummaryParams>;
 export type GetSystemAuditSummaryParamsOutput = zod.output<typeof GetSystemAuditSummaryParams>;
+
+export const listSystemExclusionsParamsLimitDefault = 50;
+export const listSystemExclusionsParamsLimitMin = 1;
+export const listSystemExclusionsParamsLimitMax = 200;
+
+export const listSystemExclusionsParamsCursorMax = 512;
+
+export const listSystemExclusionsParamsFormatDefault = `json`;
+export const listSystemExclusionsParamsSortDefault = `-created_at`;
+export const listSystemExclusionsParamsQMax = 200;
+
+
+export const ListSystemExclusionsParams = zod.object({
+  "limit": zod.int().min(listSystemExclusionsParamsLimitMin).max(listSystemExclusionsParamsLimitMax).default(listSystemExclusionsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listSystemExclusionsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listSystemExclusionsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['created_at', '-created_at']).default(listSystemExclusionsParamsSortDefault).describe('Field to sort by, - in front for descending'),
+  "q": zod.string().max(listSystemExclusionsParamsQMax).optional().describe('Case-insensitive search in organization_name and the patterns')
+})
+
+export type ListSystemExclusionsParams = zod.input<typeof ListSystemExclusionsParams>;
+export type ListSystemExclusionsParamsOutput = zod.output<typeof ListSystemExclusionsParams>;
+
+export const CreateSystemExclusionBody = zod.object({
+  "organization": zod.uuid().optional().describe('Organization the exclusion applies to; every organization when omitted'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key (repository, folder, project) or email to pattern, at least one; data matching every key is not uploaded or stored; * matches any characters, case is ignored')
+})
+
+export type CreateSystemExclusionBody = zod.input<typeof CreateSystemExclusionBody>;
+export type CreateSystemExclusionBodyOutput = zod.output<typeof CreateSystemExclusionBody>;
 
 export const listSystemKeysParamsLimitDefault = 50;
 export const listSystemKeysParamsLimitMin = 1;

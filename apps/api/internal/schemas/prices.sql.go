@@ -11,7 +11,7 @@ import (
 )
 
 const costs = `-- name: Costs :many
-select u.organization, u.session, u.turn, u.model, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h
+select u.organization, u.session, u.turn, u.model, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h, u.cost
 from usage u
 join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
 where t.started >= $1::timestamptz and t.started < $2::timestamptz
@@ -22,27 +22,15 @@ type CostsParams struct {
 	Until time.Time `db:"until"`
 }
 
-type CostsRow struct {
-	Organization string `db:"organization"`
-	Session      string `db:"session"`
-	Turn         int32  `db:"turn"`
-	Model        string `db:"model"`
-	Input        int64  `db:"input"`
-	Output       int64  `db:"output"`
-	CacheRead    int64  `db:"cache_read"`
-	CacheWrite5m int64  `db:"cache_write_5m"`
-	CacheWrite1h int64  `db:"cache_write_1h"`
-}
-
-func (q *Queries) Costs(ctx context.Context, arg CostsParams) ([]CostsRow, error) {
+func (q *Queries) Costs(ctx context.Context, arg CostsParams) ([]Usage, error) {
 	rows, err := q.db.Query(ctx, costs, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CostsRow
+	var items []Usage
 	for rows.Next() {
-		var i CostsRow
+		var i Usage
 		if err := rows.Scan(
 			&i.Organization,
 			&i.Session,
@@ -53,6 +41,7 @@ func (q *Queries) Costs(ctx context.Context, arg CostsParams) ([]CostsRow, error
 			&i.CacheRead,
 			&i.CacheWrite5m,
 			&i.CacheWrite1h,
+			&i.Cost,
 		); err != nil {
 			return nil, err
 		}
@@ -138,4 +127,71 @@ func (q *Queries) SetCosts(ctx context.Context, arg SetCostsParams) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const unpricedModels = `-- name: UnpricedModels :many
+select distinct model from usage where cost is null
+`
+
+func (q *Queries) UnpricedModels(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, unpricedModels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var model string
+		if err := rows.Scan(&model); err != nil {
+			return nil, err
+		}
+		items = append(items, model)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unpricedUsage = `-- name: UnpricedUsage :many
+select organization, session, turn, model, input, output, cache_read, cache_write_5m, cache_write_1h, cost
+from usage
+where cost is null and model = any($1::text[])
+limit $2::bigint
+`
+
+type UnpricedUsageParams struct {
+	Models []string `db:"models"`
+	Size   int64    `db:"size"`
+}
+
+func (q *Queries) UnpricedUsage(ctx context.Context, arg UnpricedUsageParams) ([]Usage, error) {
+	rows, err := q.db.Query(ctx, unpricedUsage, arg.Models, arg.Size)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Usage
+	for rows.Next() {
+		var i Usage
+		if err := rows.Scan(
+			&i.Organization,
+			&i.Session,
+			&i.Turn,
+			&i.Model,
+			&i.Input,
+			&i.Output,
+			&i.CacheRead,
+			&i.CacheWrite5m,
+			&i.CacheWrite1h,
+			&i.Cost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

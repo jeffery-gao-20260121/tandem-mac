@@ -19,7 +19,7 @@ import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { computed, h, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useIdentity, useRegistry } from '../composables'
+import { useGlossary, useIdentity } from '../composables'
 import Personal from './Personal.vue'
 
 const props = withDefaults(defineProps<{ level: Key['level']; placeholder: string; permission?: string[]; revocable?: boolean }>(), { permission: undefined, revocable: true })
@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{ level: Key['level']; placeholder: strin
 const emit = defineEmits<{ revoke: [key: Key] }>()
 
 const { t, d } = useI18n()
-const { permission } = useRegistry()
+const { permission } = useGlossary()
 
 const params = () => ({ permission: props.permission })
 const sort = [{ id: 'created_at', desc: true }]

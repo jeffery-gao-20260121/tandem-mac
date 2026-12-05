@@ -5,8 +5,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-
-from tandem import progress, sender, transcripts
+from tandem import config, progress, sender, transcripts
 from tandem.config import Settings
 
 SETTINGS = Settings(token="token-1", upload=False, debug=False, limit=20000, images=True)
@@ -96,7 +95,7 @@ def test_session_end_flushes_everything(flow, gateway, uploads, transcript, log)
 
 
 def test_session_start_finishes_idle_sessions(flow, gateway, uploads, transcript, log, monkeypatch):
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    config.store("token-1")
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
     path = transcript(1)
     settings = replace(SETTINGS, upload=True)
@@ -120,7 +119,7 @@ def test_session_start_finishes_idle_sessions(flow, gateway, uploads, transcript
 def test_session_start_finishes_cut_off_session_ends(flow, gateway, uploads, transcript, log, monkeypatch):
     from tandem import content
 
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    config.store("token-1")
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
     path = transcript(1)
     settings = replace(SETTINGS, upload=True)
@@ -134,6 +133,32 @@ def test_session_start_finishes_cut_off_session_ends(flow, gateway, uploads, tra
     flow.start({"session_id": "session-b"}, settings, log)
     assert uploads == [("session-a", True)]
     assert progress.read("session-a")["ended"] is True
+
+
+def test_session_start_resumes_the_uploads_left_in_the_queue(flow, gateway, log, monkeypatch):
+    from tandem import content
+
+    config.store("token-1")
+    calls = []
+    monkeypatch.setattr(content, "resume", lambda logger: calls.append(logger))
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "false")
+    flow.start({"session_id": "session-b"}, SETTINGS, log)
+    assert calls == []
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
+    flow.start({"session_id": "session-b"}, SETTINGS, log)
+    assert calls == [log]
+
+
+def test_session_start_signs_in_again_when_the_token_is_refused(flow, gateway, log, monkeypatch):
+    from tandem import background
+
+    calls = []
+    monkeypatch.setattr(background, "login", lambda logger: calls.append(logger) or True)
+    flow.start({"session_id": "session-b"}, SETTINGS, log)
+    assert calls == []
+    gateway.status = 401
+    flow.start({"session_id": "session-b"}, SETTINGS, log)
+    assert calls == [log]
 
 
 def test_session_start_skips_active_sessions(flow, gateway, uploads, transcript, log):
@@ -196,8 +221,37 @@ def test_backfill_waits_for_sessions_still_in_use(flow, gateway, uploads, transc
     assert uploads == []
 
 
+def test_drain_uploads_with_the_token_of_the_hook(flow, log, monkeypatch):
+    from tandem import content
+
+    calls = []
+    monkeypatch.setattr(content, "drain", lambda token, logger: calls.append(token))
+    flow.handle("drain", {}, SETTINGS, log)
+    assert calls == ["token-1"]
+
+
 def test_finish_reports_the_session_end(flow, gateway, uploads, transcript, log):
     path = transcript(1)
     flow.handle("finish", {"session_id": "session-a", "transcript_path": str(path)}, SETTINGS, log)
     assert gateway.events[0] == "session-a:1"
     assert progress.read("session-a")["closed"] is True
+
+
+def test_excluded_sessions_stay_on_the_machine(flow, gateway, uploads, transcript, log):
+    path = transcript(1, 2)
+    settings = replace(SETTINGS, upload=True, exclusions=({"folder": "TANDEM"},))
+    assert flow.track("session-a", path, settings, log, extra=[{"event_id": "session-a:start:1", "labels": {"folder": "tandem"}}], final=True) == 0
+    assert gateway.events == []
+    assert uploads == []
+    assert progress.read("session-a")["excluded"] is True
+    transcript(3)
+    flow.track("session-a", path, replace(settings, exclusions=()), log, final=True)
+    assert gateway.events == ["session-a:3"]
+    assert uploads == []
+
+
+def test_other_sessions_are_not_excluded(flow, gateway, uploads, transcript, log):
+    path = transcript(1, 2)
+    flow.track("session-a", path, replace(SETTINGS, upload=True, exclusions=({"folder": "private-*"},)), log, final=True)
+    assert gateway.events == ["session-a:1", "session-a:2"]
+    assert uploads == [("session-a", True)]

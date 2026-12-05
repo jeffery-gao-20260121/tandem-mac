@@ -1,6 +1,9 @@
+import gzip
 import hashlib
 import json
 import logging
+import random
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,9 +13,12 @@ from tandem import config
 from tandem.config import DATA, VERSION
 
 HALT = DATA / "halt"
+PAUSE = DATA / "pause"
 OUTBOX = DATA / "outbox"
 BATCH = 200
 SIZE = 1_000_000
+DELAY = 30
+CEILING = 3600
 
 
 def fingerprint(token: str) -> str:
@@ -26,6 +32,30 @@ def halted(token: str) -> bool:
         return False
 
 
+def pause() -> tuple[float, int]:
+    try:
+        until, failures = json.loads(PAUSE.read_text(encoding="utf-8"))
+        return float(until), int(failures)
+    except (OSError, ValueError, TypeError):
+        return 0.0, 0
+
+
+def paused() -> bool:
+    return time.time() < pause()[0]
+
+
+def fail(wait: float = 0) -> None:
+    failures = pause()[1]
+    delay = wait or DELAY * 2 ** min(failures, 7) * random.uniform(0.5, 1)
+    PAUSE.parent.mkdir(parents=True, exist_ok=True)
+    PAUSE.write_text(json.dumps([time.time() + min(delay, CEILING), failures + 1]), encoding="utf-8")
+
+
+def recover() -> None:
+    if PAUSE.exists() and not paused():
+        PAUSE.unlink(missing_ok=True)
+
+
 def request(method: str, path: str, *, token: str = "", body: Any = None, form: dict | None = None, timeout: float = 5, client: str = "") -> tuple[int, dict, str]:
     agent = f"tandem-plugin/{VERSION} claude-code/{client}" if client else f"tandem-plugin/{VERSION}"
     headers = {"Accept": "application/json", "User-Agent": agent}
@@ -33,8 +63,9 @@ def request(method: str, path: str, *, token: str = "", body: Any = None, form: 
         headers["Authorization"] = f"Bearer {token}"
     data = None
     if body is not None:
-        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        data = gzip.compress(json.dumps(body, ensure_ascii=False).encode("utf-8"))
         headers["Content-Type"] = "application/json"
+        headers["Content-Encoding"] = "gzip"
     if form is not None:
         data = urllib.parse.urlencode(form).encode("utf-8")
         headers["Content-Type"] = "application/x-www-form-urlencoded"
@@ -43,17 +74,23 @@ def request(method: str, path: str, *, token: str = "", body: Any = None, form: 
             text = response.read()
             if token:
                 HALT.unlink(missing_ok=True)
+                recover()
             return response.status, json.loads(text) if text else {}, response.headers.get("X-Request-Id", "")
     except urllib.error.HTTPError as error:
         if error.code == 401 and token:
             HALT.parent.mkdir(parents=True, exist_ok=True)
             HALT.write_text(fingerprint(token), encoding="utf-8")
+        if (error.code == 429 or error.code >= 500) and token:
+            wait = error.headers.get("Retry-After", "")
+            fail(int(wait) if wait.isdigit() else 0)
         try:
             detail = json.loads(error.read() or b"{}")
         except ValueError:
             detail = {}
         return error.code, detail if isinstance(detail, dict) else {}, error.headers.get("X-Request-Id", "")
     except (urllib.error.URLError, OSError, ValueError):
+        if token:
+            fail()
         return 0, {}, ""
 
 
@@ -93,16 +130,16 @@ def post(token: str, batch: list[dict], log: logging.LoggerAdapter, *, client: s
 def deliver(token: str, events: list[dict], log: logging.LoggerAdapter, *, client: str) -> int:
     sent = 0
     for batch in batches(events):
-        if not post(token, batch, log, client=client):
+        if paused() or not post(token, batch, log, client=client):
             break
         sent += len(batch)
     return sent
 
 
 def share(token: str, log: logging.LoggerAdapter) -> None:
-    if halted(token):
-        return
     for item in sorted(OUTBOX.glob("*.json")):
+        if halted(token) or paused():
+            return
         try:
             body = json.loads(item.read_text(encoding="utf-8"))
         except (OSError, ValueError):

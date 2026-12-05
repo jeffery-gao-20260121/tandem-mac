@@ -21,6 +21,7 @@ import {
   ScrollText,
   ServerCog,
   ShieldCheck,
+  ShieldOff,
   ShieldUser,
   SlidersHorizontal,
   Trash2,
@@ -65,6 +66,7 @@ const pages = {
   organizations: { label: 'shell.pages.system.organizations', icon: Building2, link: linkOptions({ to: '/system/organizations' }) },
   issuers: { label: 'shell.pages.system.keys', icon: KeySquare, link: linkOptions({ to: '/system/keys' }) },
   prices: { label: 'shell.pages.system.prices', icon: BadgeDollarSign, link: linkOptions({ to: '/system/prices' }) },
+  exclusions: { label: 'shell.pages.system.exclusions', icon: ShieldOff, link: linkOptions({ to: '/system/exclusions' }) },
   records: { label: 'shell.pages.system.audit', icon: ScrollText, link: linkOptions({ to: '/system/audit', activeOptions: loose }) },
 }
 
@@ -121,7 +123,7 @@ export function useAreas() {
           { label: 'shell.sections.data', pages: [pages.tokens, pages.deletions, pages.silence, pages.conversations] },
         ],
       },
-      { key: 'system', icon: ServerCog, sections: [{ label: 'shell.sections.main', pages: [pages.platform, pages.organizations, pages.issuers, pages.prices, pages.records] }] },
+      { key: 'system', icon: ServerCog, sections: [{ label: 'shell.sections.main', pages: [pages.platform, pages.organizations, pages.issuers, pages.prices, pages.exclusions, pages.records] }] },
     ]
     return definitions
       .map((area) => {

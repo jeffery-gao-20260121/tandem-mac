@@ -111,6 +111,18 @@ func (q *Queries) EraseDevices(ctx context.Context, organization string) (int64,
 	return result.RowsAffected(), nil
 }
 
+const eraseExclusions = `-- name: EraseExclusions :execrows
+delete from exclusions where organization = $1::uuid
+`
+
+func (q *Queries) EraseExclusions(ctx context.Context, organization string) (int64, error) {
+	result, err := q.db.Exec(ctx, eraseExclusions, organization)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const eraseGroups = `-- name: EraseGroups :execrows
 delete from groups where organization = $1
 `

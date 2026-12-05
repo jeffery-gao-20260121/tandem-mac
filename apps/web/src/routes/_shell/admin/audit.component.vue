@@ -9,7 +9,7 @@ import { getRouteApi } from '@tanstack/vue-router'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Audits } from '../../../components'
-import { useRegistry } from '../../../composables'
+import { useGlossary } from '../../../composables'
 import { counted } from '../../../utils'
 
 const route = getRouteApi('/_shell/admin/audit')
@@ -22,7 +22,7 @@ const period = computed({
 
 const { t, d } = useI18n()
 const formats = useFormats()
-const registry = useRegistry()
+const glossary = useGlossary()
 const days = ref<'7' | '30' | '90'>('30')
 const { data: summary } = useGetAuditSummary(() => ({ days: Number(days.value) as 7 | 30 | 90 }))
 const kinds = computed(() => {
@@ -32,12 +32,12 @@ const kinds = computed(() => {
     counts.set(resource, (counts.get(resource) ?? 0) + item.count)
   }
   const sorted = [...counts].sort((a, b) => b[1] - a[1])
-  return sorted.map(([resource, value], index) => ({ label: registry.named(`resource.${resource.split('.').slice(1).join('.')}`, resource), value, color: palette[index % palette.length] }))
+  return sorted.map(([resource, value], index) => ({ label: glossary.named(`resource.${resource.split('.').slice(1).join('.')}`, resource), value, color: palette[index % palette.length] }))
 })
 const named = (value: string) => {
   const parts = value.split('.')
   if (parts.length < 3) return value
-  return `${registry.named(`resource.${parts.slice(1, -1).join('.')}`, parts.slice(1, -1).join('.'))} · ${registry.named(`action.${parts.at(-1)}`, parts.at(-1) ?? value)}`
+  return `${glossary.named(`resource.${parts.slice(1, -1).join('.')}`, parts.slice(1, -1).join('.'))} · ${glossary.named(`action.${parts.at(-1)}`, parts.at(-1) ?? value)}`
 }
 const metrics = computed(() => {
   if (!summary.value) return []

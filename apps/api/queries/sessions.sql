@@ -35,3 +35,7 @@ where not exists (
     select 1 from sessions s
     where s.organization = e.organization and s.id = regexp_replace(e.id, ':(start|end):[0-9]+$', '')
 );
+
+-- name: SessionLabels :many
+select id, labels from sessions
+where organization = sqlc.arg(organization)::uuid and member = sqlc.arg(member)::uuid and id = any(sqlc.arg(sessions)::text[]);

@@ -10,7 +10,7 @@ import { Button } from '@tandem/shadcn/components/button'
 import { getRouteApi } from '@tanstack/vue-router'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRegistry } from '../../../composables'
+import { useGlossary } from '../../../composables'
 import { Matrix, RoleDialog } from './-components'
 import { counted } from '../../../utils'
 
@@ -21,7 +21,7 @@ const navigate = route.useNavigate()
 const { t } = useI18n()
 const formats = useFormats()
 const allows = useAccess()
-const { title } = useRegistry()
+const { title } = useGlossary()
 
 const { data: listing } = useListRoles(() => ({ limit: 200 }))
 const table = useCollection({ fetch: listRoles, key: getListRolesQueryKey, url: getListRolesUrl })

@@ -6,7 +6,6 @@ import sys
 from unittest import mock
 
 import pytest
-
 import tandem_hook
 from tandem import config
 
@@ -20,26 +19,34 @@ def quiet():
         handler.close()
 
 
-def test_internal_runs_do_nothing(monkeypatch):
-    monkeypatch.setenv("TANDEM_INTERNAL", "1")
-    assert tandem_hook.main(["stop"]) == 0
-
-
 def test_without_a_token_the_hook_stays_silent(data, monkeypatch):
-    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
-    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", raising=False)
+    from tandem import background
+
+    monkeypatch.setattr(background, "login", lambda logger: pytest.fail("only a session start signs in"))
     with mock.patch.dict(os.environ):
         assert tandem_hook.main(["stop"]) == 0
         assert os.environ.get("LANGFUSE_BASE_URL") != config.GATEWAY + "/lf"
     assert not data.exists()
 
 
+def test_a_session_start_without_a_token_signs_in(data, monkeypatch, quiet):
+    from tandem import background, flow, log
+
+    calls = []
+    monkeypatch.setattr(log, "DATA", data)
+    monkeypatch.setattr(background, "login", lambda logger: calls.append(logger) or True)
+    monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: pytest.fail("nothing is reported without a token"))
+    with mock.patch.dict(os.environ):
+        assert tandem_hook.main(["session-start"]) == 0
+        assert os.environ.get("LANGFUSE_BASE_URL") != config.GATEWAY + "/lf"
+    assert len(calls) == 1
+
+
 def test_payload_is_read_as_utf8(data, upstream, monkeypatch, quiet):
     from tandem import flow, log
 
     seen = []
-    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    config.store("token-1")
     monkeypatch.setattr(log, "DATA", data)
     monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: seen.append((command, payload)))
     payload = {"session_id": "session-a", "transcript_path": "C:/Users/Zoë/.claude/projects/work/session-a.jsonl"}
@@ -55,8 +62,7 @@ def test_session_end_finishes_in_the_background(data, upstream, monkeypatch, qui
     from tandem import background, flow, log
 
     calls, seen = [], []
-    monkeypatch.delenv("TANDEM_INTERNAL", raising=False)
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    config.store("token-1")
     monkeypatch.setattr(log, "DATA", data)
     monkeypatch.setattr(background, "detach", lambda command, payload, logger: calls.append((command, payload)) or detached)
     monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: seen.append(command))
@@ -66,6 +72,14 @@ def test_session_end_finishes_in_the_background(data, upstream, monkeypatch, qui
         assert tandem_hook.main(["session-end"]) == 0
     assert calls == [("finish", payload)]
     assert seen == handled
+
+
+def test_trace_runs_on_the_environment_of_the_worker(monkeypatch):
+    from tandem import content
+
+    monkeypatch.setattr(config, "load", lambda: pytest.fail("the worker prepared the environment"))
+    monkeypatch.setattr(content, "trace", lambda: 7)
+    assert tandem_hook.main(["trace"]) == 7
 
 
 def test_prepare_points_the_upstream_hook_at_the_gateway(data):

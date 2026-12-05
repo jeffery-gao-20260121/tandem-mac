@@ -103,7 +103,7 @@ func (s *Services) audits(ctx context.Context, viewer domain.Viewer, system bool
 	items := make([]models.Audit, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, models.Audit{ID: row.ID, At: row.At, Organization: row.Organization, Actor: row.Actor, ActorName: row.ActorName, ActorEmail: row.ActorEmail,
-			Action: row.Action, TargetType: row.TargetType, TargetID: row.TargetID, Details: unpack(row.Details), MemberName: row.MemberName, MemberEmail: row.MemberEmail})
+			Action: row.Action, TargetType: row.TargetType, TargetID: row.TargetID, Details: unpack[any](row.Details), MemberName: row.MemberName, MemberEmail: row.MemberEmail})
 	}
 	facets := grouped(in, counts, func(row schemas.AuditFacetsRow) (string, string, int64) { return row.Field, row.Value, row.Count })
 	return paged(w, items, total, facets), s.exported(ctx, audit{organization: viewer.Organization, actor: viewer, action: action}, w, len(items))

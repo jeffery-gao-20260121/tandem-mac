@@ -6,7 +6,16 @@ from pathlib import Path
 
 import langfuse_hook as upstream
 
-from tandem import config, content, progress, sender, stats, transcripts
+from tandem import (
+    background,
+    config,
+    content,
+    labels,
+    progress,
+    sender,
+    stats,
+    transcripts,
+)
 from tandem.config import Settings
 
 QUOTA = 500
@@ -39,15 +48,21 @@ def track(
             record["client"] = reading.client or record["client"]
             if reading.dropped:
                 log.info("dropped=%d older than 30 days", reading.dropped)
+        fresh = events + (extra or [])
+        kept = [event for event in fresh if not labels.excluded(settings.exclusions, event.get("labels") or {})]
+        if len(kept) < len(fresh):
+            record["excluded"] = True
+            log.info("excluded=%d", len(fresh) - len(kept))
         holder: dict = {}
         upstream.update_session_state(holder, "stats", state)
-        record.update(stats=holder["stats"], transcript_path=str(transcript), queue=record["queue"] + events + (extra or []), closed=final, ended=False)
+        record.update(stats=holder["stats"], transcript_path=str(transcript), queue=record["queue"] + kept, closed=final, ended=False)
         progress.write(session, record)
         if sender.halted(settings.token):
             return 0
         sent = sender.deliver(settings.token, record["queue"][:quota], log, client=record["client"]) if quota > 0 else 0
         record["queue"] = record["queue"][sent:]
-        done = not transcript.is_file() or (not record["queue"] and content.sync(session, transcript, state, log, upload=settings.upload, final=final))
+        upload = settings.upload and not record.get("excluded")
+        done = not transcript.is_file() or (not record["queue"] and content.sync(session, transcript, state, log, upload=upload, final=final))
         record["ended"] = final and done and not record["queue"]
         progress.write(session, record)
         return sent
@@ -96,6 +111,8 @@ def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None
     if status == 200:
         config.remember(body)
         settings = config.load()
+    elif status == 401:
+        background.login(log)
     progress.prune(stats.WINDOW.total_seconds())
     session = str(payload.get("session_id") or "")
     quota = QUOTA
@@ -108,6 +125,8 @@ def start(payload: dict, settings: Settings, log: logging.LoggerAdapter) -> None
         if found is not None:
             transcript, final = found
             quota -= track(other, transcript, settings, log, quota=quota, final=final, wait=0)
+    if settings.upload and not sender.halted(settings.token):
+        content.resume(log)
     sender.share(settings.token, log)
 
 
@@ -127,8 +146,8 @@ def handle(command: str, payload: dict, settings: Settings, log: logging.LoggerA
         report(payload, settings, log, final=False)
     elif command in ("session-end", "finish"):
         report(payload, settings, log, final=True)
-    elif command == "content":
-        content.upload(payload, log)
+    elif command == "drain":
+        content.drain(settings.token, log)
 
 
 def selftest(settings: Settings) -> int:

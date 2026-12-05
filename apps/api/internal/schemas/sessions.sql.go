@@ -142,3 +142,39 @@ func (q *Queries) SaveSession(ctx context.Context, arg SaveSessionParams) (int64
 	}
 	return result.RowsAffected(), nil
 }
+
+const sessionLabels = `-- name: SessionLabels :many
+select id, labels from sessions
+where organization = $1::uuid and member = $2::uuid and id = any($3::text[])
+`
+
+type SessionLabelsParams struct {
+	Organization string   `db:"organization"`
+	Member       string   `db:"member"`
+	Sessions     []string `db:"sessions"`
+}
+
+type SessionLabelsRow struct {
+	ID     string `db:"id"`
+	Labels []byte `db:"labels"`
+}
+
+func (q *Queries) SessionLabels(ctx context.Context, arg SessionLabelsParams) ([]SessionLabelsRow, error) {
+	rows, err := q.db.Query(ctx, sessionLabels, arg.Organization, arg.Member, arg.Sessions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SessionLabelsRow
+	for rows.Next() {
+		var i SessionLabelsRow
+		if err := rows.Scan(&i.ID, &i.Labels); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

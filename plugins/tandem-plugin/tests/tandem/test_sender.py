@@ -1,10 +1,11 @@
+import gzip
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
-
 from tandem import config, sender
 
 
@@ -21,14 +22,20 @@ def gateway(data, monkeypatch):
 
         def answer(self):
             length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length)) if length else None
+            raw = self.rfile.read(length) if length else b""
+            if raw and self.headers.get("Content-Encoding") == "gzip":
+                raw = gzip.decompress(raw)
+            body = json.loads(raw) if raw else None
             state.calls.append({"method": self.command, "path": self.path, "headers": dict(self.headers), "body": body})
-            status, reply = state.replies.pop(0) if state.replies else (200, {})
+            item = state.replies.pop(0) if state.replies else (200, {})
+            status, reply, extra = item[0], item[1], item[2] if len(item) > 2 else {}
             payload = json.dumps(reply).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.send_header("X-Request-Id", f"request-{len(state.calls)}")
+            for name, value in extra.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(payload)
 
@@ -103,10 +110,55 @@ def test_share_sends_the_outbox(gateway, log):
     sender.OUTBOX.mkdir(parents=True)
     for week in ("2026-11-23", "2026-11-30"):
         (sender.OUTBOX / f"weekly-{week}.json").write_text(json.dumps({"week_start": week, "content": "Done."}), encoding="utf-8")
-    gateway.replies.extend([(503, {}), (200, {"manager": True})])
+    gateway.replies.extend([(200, {}), (200, {"manager": True})])
     sender.share("token-1", log)
     assert [call["path"] for call in gateway.calls] == ["/v1/shares", "/v1/shares"]
-    assert [item.name for item in sender.OUTBOX.iterdir()] == ["weekly-2026-11-23.json"]
+    assert list(sender.OUTBOX.iterdir()) == []
+
+
+def test_share_backs_off_on_server_errors(gateway, log):
+    sender.OUTBOX.mkdir(parents=True)
+    for week in ("2026-11-23", "2026-11-30"):
+        (sender.OUTBOX / f"weekly-{week}.json").write_text(json.dumps({"week_start": week, "content": "Done."}), encoding="utf-8")
+    gateway.replies.append((503, {}))
+    sender.share("token-1", log)
+    assert [call["path"] for call in gateway.calls] == ["/v1/shares"]
+    assert sorted(item.name for item in sender.OUTBOX.iterdir()) == ["weekly-2026-11-23.json", "weekly-2026-11-30.json"]
+    assert sender.paused()
+
+
+def test_request_compresses_json_bodies(gateway):
+    sender.request("POST", "/v1/events", token="token-1", body={"events": events(2)})
+    assert gateway.calls[0]["headers"]["Content-Encoding"] == "gzip"
+    assert [event["event_id"] for event in gateway.calls[0]["body"]["events"]] == ["session-a:1", "session-a:2"]
+
+
+def test_transient_errors_back_off_and_hold_delivery(gateway, log):
+    gateway.replies.append((503, {}))
+    assert sender.deliver("token-1", events(1), log, client="") == 0
+    assert sender.paused()
+    assert sender.deliver("token-1", events(1), log, client="") == 0
+    assert len(gateway.calls) == 1
+
+
+def test_retry_after_sets_the_pause(gateway):
+    gateway.replies.append((429, {}, {"Retry-After": "120"}))
+    sender.request("POST", "/v1/events", token="token-1", body={"events": events(1)})
+    assert 110 < sender.pause()[0] - time.time() <= 120
+
+
+def test_success_clears_an_expired_pause(gateway):
+    sender.PAUSE.parent.mkdir(parents=True, exist_ok=True)
+    sender.PAUSE.write_text(json.dumps([time.time() - 1, 4]), encoding="utf-8")
+    assert not sender.paused()
+    sender.request("GET", "/v1/config", token="token-1")
+    assert not sender.PAUSE.exists()
+
+
+def test_recover_keeps_a_live_pause(data):
+    sender.fail(120)
+    sender.recover()
+    assert sender.PAUSE.exists()
 
 
 def test_share_waits_while_halted(gateway, log):

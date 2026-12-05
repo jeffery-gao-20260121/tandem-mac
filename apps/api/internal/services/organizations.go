@@ -182,7 +182,7 @@ func (s *Services) DeleteOrganization(ctx context.Context, actor domain.Actor, i
 		}{
 			{"bindings", q.EraseBindings}, {"settings", q.EraseSettings}, {"roles", q.EraseRoles}, {"reattributions", q.EraseReattributions},
 			{"rules", q.EraseRules}, {"projects", q.EraseProjects}, {"memberships", q.EraseMemberships}, {"groups", q.EraseGroups},
-			{"members", q.EraseMembers}, {"units", q.EraseUnits},
+			{"members", q.EraseMembers}, {"units", q.EraseUnits}, {"exclusions", q.EraseExclusions},
 		} {
 			count, err := step.erase(ctx, in.Organization)
 			if err != nil {

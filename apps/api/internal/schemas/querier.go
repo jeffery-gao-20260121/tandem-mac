@@ -16,6 +16,7 @@ type Querier interface {
 	Administrators(ctx context.Context, arg AdministratorsParams) ([]string, error)
 	Admissions(ctx context.Context, email string) ([]AdmissionsRow, error)
 	Admitted(ctx context.Context, arg AdmittedParams) (string, error)
+	ApplicableExclusions(ctx context.Context, organization string) ([][]byte, error)
 	Attributions(ctx context.Context, arg AttributionsParams) ([]AttributionsRow, error)
 	AuditFacets(ctx context.Context, arg AuditFacetsParams) ([]AuditFacetsRow, error)
 	Audits(ctx context.Context, arg AuditsParams) ([]AuditsRow, error)
@@ -33,13 +34,14 @@ type Querier interface {
 	Conversation(ctx context.Context, arg ConversationParams) (string, error)
 	ConversationFacets(ctx context.Context, arg ConversationFacetsParams) ([]ConversationFacetsRow, error)
 	Conversations(ctx context.Context, arg ConversationsParams) ([]ConversationsRow, error)
-	Costs(ctx context.Context, arg CostsParams) ([]CostsRow, error)
+	Costs(ctx context.Context, arg CostsParams) ([]Usage, error)
 	CountAudits(ctx context.Context, arg CountAuditsParams) (int64, error)
 	CountConversations(ctx context.Context, arg CountConversationsParams) (int64, error)
 	CountMembers(ctx context.Context, arg CountMembersParams) (int64, error)
 	CreateAuthorization(ctx context.Context, arg CreateAuthorizationParams) error
 	CreateBinding(ctx context.Context, arg CreateBindingParams) (int64, error)
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) error
+	CreateExclusion(ctx context.Context, arg CreateExclusionParams) (CreateExclusionRow, error)
 	CreateGroup(ctx context.Context, arg CreateGroupParams) (int64, error)
 	CreateKey(ctx context.Context, arg CreateKeyParams) (string, error)
 	CreateLink(ctx context.Context, arg CreateLinkParams) error
@@ -55,6 +57,7 @@ type Querier interface {
 	DecideDevice(ctx context.Context, arg DecideDeviceParams) (int64, error)
 	DeleteBinding(ctx context.Context, arg DeleteBindingParams) (int64, error)
 	DeleteDevice(ctx context.Context, hash []byte) error
+	DeleteExclusion(ctx context.Context, id int64) (DeleteExclusionRow, error)
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) (int64, error)
 	DeleteNodeSettings(ctx context.Context, arg DeleteNodeSettingsParams) (int64, error)
 	DeletePrincipalBindings(ctx context.Context, arg DeletePrincipalBindingsParams) (int64, error)
@@ -72,6 +75,7 @@ type Querier interface {
 	EraseBindings(ctx context.Context, organization string) (int64, error)
 	EraseDeletions(ctx context.Context, organization string) (int64, error)
 	EraseDevices(ctx context.Context, organization string) (int64, error)
+	EraseExclusions(ctx context.Context, organization string) (int64, error)
 	EraseGroups(ctx context.Context, organization string) (int64, error)
 	EraseKeys(ctx context.Context, organization string) ([][]byte, error)
 	EraseLinks(ctx context.Context, organization string) (int64, error)
@@ -88,6 +92,7 @@ type Querier interface {
 	EraseSilences(ctx context.Context, organization string) (int64, error)
 	EraseTokens(ctx context.Context, organization string) ([][]byte, error)
 	EraseUnits(ctx context.Context, organization string) (int64, error)
+	Exclusions(ctx context.Context) ([]ExclusionsRow, error)
 	Folders(ctx context.Context, arg FoldersParams) ([]FoldersRow, error)
 	Grants(ctx context.Context, arg GrantsParams) ([]GrantsRow, error)
 	Group(ctx context.Context, arg GroupParams) (GroupRow, error)
@@ -158,6 +163,7 @@ type Querier interface {
 	SaveSession(ctx context.Context, arg SaveSessionParams) (int64, error)
 	SaveShare(ctx context.Context, arg SaveShareParams) (string, error)
 	SaveSilence(ctx context.Context, arg SaveSilenceParams) error
+	SessionLabels(ctx context.Context, arg SessionLabelsParams) ([]SessionLabelsRow, error)
 	SetCosts(ctx context.Context, arg SetCostsParams) (int64, error)
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	Settings(ctx context.Context, organization string) ([]SettingsRow, error)
@@ -175,6 +181,8 @@ type Querier interface {
 	UnitCounts(ctx context.Context, organization string) ([]UnitCountsRow, error)
 	Units(ctx context.Context, organization string) ([]UnitsRow, error)
 	Unlock(ctx context.Context, key int64) (bool, error)
+	UnpricedModels(ctx context.Context) ([]string, error)
+	UnpricedUsage(ctx context.Context, arg UnpricedUsageParams) ([]Usage, error)
 	UpdateGroup(ctx context.Context, arg UpdateGroupParams) error
 	UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error)
 	UpdateProject(ctx context.Context, arg UpdateProjectParams) error

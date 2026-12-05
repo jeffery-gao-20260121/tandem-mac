@@ -120,7 +120,7 @@ func (s *Services) save(ctx context.Context, q schemas.Querier, e *effects, c ch
 	}
 	details := map[string]any{
 		"email": c.entry.Email, "name": c.entry.Name, "unit": c.entry.Unit, "manager": c.entry.Manager, "timezone": c.entry.Timezone, "account": c.entry.Account,
-		"status": c.entry.Status, "source": c.entry.Source, "external_id": c.entry.ExternalID, "attributes": unpack(c.entry.Attributes),
+		"status": c.entry.Status, "source": c.entry.Source, "external_id": c.entry.ExternalID, "attributes": unpack[any](c.entry.Attributes),
 	}
 	maps.Copy(details, c.extra)
 	return id, record(ctx, q, audit{organization: c.entry.Organization, actor: c.actor, action: action, kind: "member", target: id, details: details})

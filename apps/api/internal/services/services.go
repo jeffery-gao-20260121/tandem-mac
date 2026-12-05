@@ -93,10 +93,11 @@ func plain(pointer *string) string {
 	return *pointer
 }
 
-func unpack(raw []byte) any {
-	var value any
-	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
-		return nil
+func unpack[T any](raw []byte) T {
+	var value T
+	if json.Unmarshal(raw, &value) != nil {
+		var empty T
+		return empty
 	}
 	return value
 }

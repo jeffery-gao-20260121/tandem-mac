@@ -1,11 +1,11 @@
 -- name: Activity :many
-select s.member, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
+select s.member, m.email, m.timezone, array_agg(distinct (t.started at time zone m.timezone)::date)::date[] as days
 from turns t
 join sessions s on s.organization = t.organization and s.id = t.session
 join members m on m.id = s.member
 where t.organization = sqlc.arg(organization)::uuid and t.started >= sqlc.arg(since)::timestamptz and m.status = 'active'
     and exists (select 1 from tokens k where k.member = m.id and k.revoked is null)
-group by s.member, m.timezone;
+group by s.member, m.email, m.timezone;
 
 -- name: SaveSilence :exec
 insert into silences (organization, member) values ($1, $2)

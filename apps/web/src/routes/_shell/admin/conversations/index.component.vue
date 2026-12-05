@@ -5,15 +5,17 @@ import { Choice, columnHelper, DataTable, Page, Panel, Person, Picker } from '@t
 import { useCollection, useFormats, usePlaceholder } from '@tandem/composables'
 import { ListConversationsParams } from '@tandem/models/api'
 import { getListConversationsQueryKey, getListConversationsUrl, listConversations, useListConversationMembers } from '@tandem/queries/api'
+import { Alert, AlertDescription } from '@tandem/shadcn/components/alert'
 import { Badge } from '@tandem/shadcn/components/badge'
-import { getRouteApi, useNavigate } from '@tanstack/vue-router'
+import { getRouteApi, useRouter } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Transcript } from './-components'
 
 const route = getRouteApi('/_shell/admin/conversations/')
 const search = route.useSearch()
 const navigate = route.useNavigate()
-const go = useNavigate()
+const router = useRouter()
 const update = (patch: Partial<typeof search.value>) => navigate({ search: (previous) => ({ ...previous, ...patch }), replace: true })
 
 const { t, d } = useI18n()
@@ -34,7 +36,20 @@ const list = useCollection({
   sort: [{ id: 'started_at', desc: true }],
 })
 const placeholder = usePlaceholder({ isPending: computed(() => list.pending), error: computed(() => list.error) }, () => t('conversations.empty'))
-const open = (conversation: Conversation) => go({ to: '/admin/conversations/$session', params: { session: conversation.session } })
+const target = computed<string | undefined>((previous) => search.value.session || previous)
+
+let pushed = false
+
+function open(conversation: Conversation) {
+  pushed = true
+  navigate({ search: (previous) => ({ ...previous, session: conversation.session }) })
+}
+
+function close() {
+  if (pushed) router.history.back()
+  else update({ session: '' })
+  pushed = false
+}
 
 const column = columnHelper<Conversation>()
 const columns = [
@@ -74,12 +89,10 @@ const columns = [
       <Choice :model-value="String(search.days)" :options="periods" :label="t('term.period')" :icon="CalendarDays" @update:model-value="(days) => update({ days: Number(days) as typeof search.days })" />
     </template>
 
-    <section class="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/4 px-5 py-3">
-      <Eye class="size-4 shrink-0 text-primary" aria-hidden="true" />
-      <p class="text-muted-foreground">
-        {{ t('conversations.audit') }}
-      </p>
-    </section>
+    <Alert variant="info">
+      <Eye />
+      <AlertDescription>{{ t('conversations.audit') }}</AlertDescription>
+    </Alert>
 
     <Panel :title="t('conversations.sessions')" flush>
       <DataTable :collection="list" name="conversations" :columns="columns" @open="open">
@@ -88,5 +101,7 @@ const columns = [
         </template>
       </DataTable>
     </Panel>
+
+    <Transcript v-if="target" :key="target" :session="target" :open="search.session !== ''" @update:open="(value) => value || close()" />
   </Page>
 </template>

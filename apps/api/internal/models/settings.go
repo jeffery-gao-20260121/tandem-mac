@@ -25,8 +25,9 @@ type SettingRequest struct {
 }
 
 type Config struct {
-	Upload  bool   `json:"content_upload" doc:"Whether conversations are uploaded; when false, /lf/* drops them"`
-	Limit   int    `json:"max_chars" doc:"Truncation length of each conversation field; 0 means fields are not truncated"`
-	Images  bool   `json:"capture_images" doc:"Whether images are uploaded"`
-	Minimum string `json:"min_plugin_version" doc:"Lowest plugin version; older plugins keep working and the website asks the member to upgrade"`
+	Upload     bool                `json:"content_upload" doc:"Whether conversations are uploaded; when false, /lf/* drops them"`
+	Limit      int                 `json:"max_chars" doc:"Truncation length of each conversation field; 0 means fields are not truncated"`
+	Images     bool                `json:"capture_images" doc:"Whether images are uploaded"`
+	Minimum    string              `json:"min_plugin_version" doc:"Lowest plugin version; older plugins keep working and the website asks the member to upgrade"`
+	Exclusions []map[string]string `json:"exclusions" doc:"Upload exclusions that apply to the member, as label key to pattern: sessions whose labels match every key of one are not uploaded; an empty one excludes everything; * matches any characters, case is ignored"`
 }

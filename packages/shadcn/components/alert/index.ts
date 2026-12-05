@@ -15,6 +15,8 @@ export const alertVariants = cva(
           "text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90",
         warning:
           "border-[#fcd9b6] bg-[#fff8f1] [&>svg]:text-[#c2410c]",
+        info:
+          "border-primary/20 bg-primary/4 [&>svg]:text-primary",
       },
     },
     defaultVariants: {

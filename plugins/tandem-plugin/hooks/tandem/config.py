@@ -1,9 +1,11 @@
 import json
 import os
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 SERVICE = "https://tandem.mspbots.ai"
+PLUGIN = "tandem-plugin"
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
@@ -18,6 +20,7 @@ class Settings:
     debug: bool
     limit: int
     images: bool
+    exclusions: tuple[dict[str, str], ...] = ()
 
 
 def option(name: str) -> str:
@@ -29,6 +32,23 @@ def gateway(value: str) -> str:
 
 
 GATEWAY = gateway(option("TANDEM_URL"))
+
+
+@cache
+def token() -> str:
+    import keyring
+
+    try:
+        return keyring.get_password(PLUGIN, GATEWAY) or ""
+    except Exception:
+        return ""
+
+
+def store(value: str) -> None:
+    import keyring
+
+    keyring.set_password(PLUGIN, GATEWAY, value)
+    token.cache_clear()
 
 
 def remote() -> dict:
@@ -44,13 +64,20 @@ def remember(values: dict) -> None:
     CACHE.write_text(json.dumps(values), encoding="utf-8")
 
 
+def rules(value: object) -> tuple[dict[str, str], ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(rule for rule in value if isinstance(rule, dict) and all(isinstance(key, str) and isinstance(item, str) for key, item in rule.items()))
+
+
 def load() -> Settings:
     server = remote()
     limit = server.get("max_chars")
     return Settings(
-        token=option("TANDEM_TOKEN"),
+        token=token(),
         upload=server.get("content_upload") is not False and option("CONTENT_UPLOAD").lower() != "false",
         debug=option("TANDEM_DEBUG").lower() == "true",
-        limit=limit if isinstance(limit, int) and limit >= 0 else 20000,
+        limit=limit if isinstance(limit, int) and limit >= 0 else 0,
         images=server.get("capture_images") is not False,
+        exclusions=rules(server.get("exclusions")),
     )

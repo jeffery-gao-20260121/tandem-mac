@@ -58,6 +58,8 @@ const search = computed({
 })
 const total = computed(() => remote?.total)
 const loading = computed(() => !!remote?.loading)
+const preset = JSON.stringify(filters.value)
+const unmatched = computed(() => (!!search.value || (filters.value.length > 0 && JSON.stringify(filters.value) !== preset)) && !remote?.pending && !remote?.error)
 const selection = defineModel<string[]>('selection', { default: () => [] })
 
 const slots = defineSlots<{
@@ -391,7 +393,10 @@ const sorted = (value: false | 'asc' | 'desc') => (value === 'asc' ? 'ascending'
                   <Inbox />
                 </EmptyMedia>
                 <EmptyDescription>
-                  <slot name="empty">
+                  <template v-if="unmatched">
+                    {{ t('ui.empty') }}
+                  </template>
+                  <slot v-else name="empty">
                     {{ t('ui.empty') }}
                   </slot>
                 </EmptyDescription>

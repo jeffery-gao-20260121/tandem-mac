@@ -1,8 +1,8 @@
-import { getGetConversationQueryOptions } from '@tandem/queries/api'
 import { createFileRoute } from '@tanstack/vue-router'
+import { conversation } from '../../../../utils'
 
 export const Route = createFileRoute('/_shell/admin/conversations/$session')({
   loader: ({ context, params }) => {
-    void context.queryClient.prefetchQuery(getGetConversationQueryOptions(encodeURIComponent(params.session)))
+    void context.queryClient.prefetchQuery(conversation(params.session))
   },
 })

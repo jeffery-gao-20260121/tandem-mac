@@ -3,6 +3,7 @@ export * from './auth';
 export * from './bindings';
 export * from './conversations';
 export * from './deletions';
+export * from './exclusions';
 export * from './groups';
 export * from './keys';
 export * from './me';

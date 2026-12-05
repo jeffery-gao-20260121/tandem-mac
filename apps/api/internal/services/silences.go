@@ -34,8 +34,15 @@ func (s *Services) detect(ctx context.Context, organization string) (int, error)
 	if err != nil {
 		return 0, err
 	}
+	exclusions, err := s.applicable(ctx, organization)
+	if err != nil {
+		return 0, err
+	}
 	members := []string{}
 	for _, row := range rows {
+		if exclusions.For(row.Email).Everything() {
+			continue
+		}
 		location, err := time.LoadLocation(row.Timezone)
 		if err != nil {
 			return 0, fmt.Errorf("time zone of %s: %w", row.Member, err)

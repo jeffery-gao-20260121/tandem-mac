@@ -15,11 +15,41 @@ def test_claude_config_dir_holds_the_data_and_the_transcripts(monkeypatch, tmp_p
         importlib.reload(transcripts)
 
 
+def test_the_token_is_kept_per_address(vault, monkeypatch):
+    config.store("token-1")
+    assert vault == {("tandem-plugin", config.GATEWAY): "token-1"}
+    assert config.token() == "token-1"
+    monkeypatch.setattr(config, "GATEWAY", "http://localhost:3300")
+    config.token.cache_clear()
+    assert config.token() == ""
+
+
+def test_the_token_is_read_once_until_a_new_one_is_stored(vault, monkeypatch):
+    import keyring
+
+    reads = []
+    monkeypatch.setattr(keyring, "get_password", lambda service, username: reads.append(username) or vault.get((service, username)))
+    assert config.token() == config.token() == ""
+    config.store("token-1")
+    assert config.token() == config.token() == "token-1"
+    assert reads == [config.GATEWAY, config.GATEWAY]
+
+
+def test_an_unreadable_keyring_means_no_token(monkeypatch):
+    import keyring
+
+    def locked(service, username):
+        raise RuntimeError("the credential store is locked")
+
+    monkeypatch.setattr(keyring, "get_password", locked)
+    assert config.token() == ""
+
+
 def test_server_switches_win(data, monkeypatch):
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_TOKEN", "token-1")
+    config.store("token-1")
     monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", "true")
     settings = config.load()
-    assert (settings.token, settings.upload, settings.limit, settings.images) == ("token-1", True, 20000, True)
+    assert (settings.token, settings.upload, settings.limit, settings.images) == ("token-1", True, 0, True)
 
     config.remember({"content_upload": False, "max_chars": 5000, "capture_images": False})
     settings = config.load()
@@ -39,8 +69,16 @@ def test_zero_turns_truncation_off(data):
 def test_bad_server_values_fall_back(data, monkeypatch):
     monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_CONTENT_UPLOAD", raising=False)
     config.remember({"max_chars": "lots"})
-    assert config.load().limit == 20000
+    assert config.load().limit == 0
     config.remember({"max_chars": -1})
-    assert config.load().limit == 20000
+    assert config.load().limit == 0
     config.CACHE.write_text("[]", encoding="utf-8")
     assert config.load().upload is True
+
+
+def test_exclusions_come_from_the_server(data):
+    assert config.load().exclusions == ()
+    config.remember({"exclusions": [{"repository": "github.com/acme/*"}, {}, {"folder": 3}, "all"]})
+    assert config.load().exclusions == ({"repository": "github.com/acme/*"}, {})
+    config.remember({"exclusions": "all"})
+    assert config.load().exclusions == ()

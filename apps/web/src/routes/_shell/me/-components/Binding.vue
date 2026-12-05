@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const copy = useCopy()
 
-const steps = ['run', 'approve', 'restart'] as const
+const steps = ['open', 'approve', 'use'] as const
 const command = '/tandem-login'
 </script>
 
@@ -26,7 +26,7 @@ const command = '/tandem-login'
         <StepperDescription class="text-[13px]">
           {{ t(`plugin.steps.${step}.detail`) }}
         </StepperDescription>
-        <div v-if="step === 'run'" class="mt-2 flex w-fit items-center gap-1 rounded-md border bg-muted/60 py-1 pr-1 pl-3">
+        <div v-if="step === 'open'" class="mt-2 flex w-fit items-center gap-1 rounded-md border bg-muted/60 py-1 pr-1 pl-3">
           <code class="font-mono text-[13px]">{{ command }}</code>
           <Button variant="ghost" size="icon-xs" :aria-label="t('plugin.command')" @click="copy(command)">
             <Copy />

@@ -314,9 +314,7 @@ func projectModel(p schemas.Project, tree domain.Tree) models.Project {
 }
 
 func ruleModel(row schemas.RulesRow) models.Rule {
-	selector := map[string]string{}
-	_ = json.Unmarshal(row.Selector, &selector)
-	return models.Rule{Priority: row.Priority, Selector: selector}
+	return models.Rule{Priority: row.Priority, Selector: unpack[map[string]string](row.Selector)}
 }
 
 var projectCatalog = catalog[models.Project]{

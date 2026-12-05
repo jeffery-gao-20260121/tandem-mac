@@ -12,6 +12,7 @@ export function useFormats() {
     ratio: guard((value) => n(value, 'ratio')),
     percent: guard((value) => n(value, 'percent')),
     currency: guard((value) => n(value, 'currency')),
+    price: guard((value) => n(value, 'price')),
     dollars: guard((value) => n(value, 'dollars')),
     tokens: guard(compact),
     duration: guard((value) => {

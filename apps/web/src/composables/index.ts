@@ -1,6 +1,7 @@
 export * from './compare'
 export * from './days'
 export * from './figures'
+export * from './glossary'
 export * from './hours'
 export * from './models'
 export * from './names'

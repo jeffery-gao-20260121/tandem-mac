@@ -1,5 +1,7 @@
 import json
+import re
 import subprocess
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -16,6 +18,14 @@ def labels(cwd: Any) -> dict[str, str]:
     return {key: value for key, value in values.items() if value}
 
 
+def excluded(rules: Iterable[dict[str, str]], values: dict[str, str]) -> bool:
+    return any(all(key in values and like(pattern, values[key]) for key, pattern in rule.items()) for rule in rules)
+
+
+def like(pattern: str, value: str) -> bool:
+    return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), value, re.IGNORECASE | re.DOTALL) is not None
+
+
 def repository(cwd: str) -> str:
     try:
         result = subprocess.run(
@@ -25,6 +35,7 @@ def repository(cwd: str) -> str:
             errors="replace",
             timeout=TIMEOUT,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            check=False,
         )
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return ""

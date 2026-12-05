@@ -5,6 +5,7 @@ import { elapsed, today } from '@tandem/common'
 import { Board, Breakdown, columnHelper, DataTable, Page, palette, Panel, Person, Strip } from '@tandem/components'
 import { useAccess, useCollection, useFormats, usePlaceholder } from '@tandem/composables'
 import { getListAdminSilencesQueryKey, getListAdminSilencesUrl, listAdminSilences, useListAdminSilences, useListAdminTokens } from '@tandem/queries/api'
+import { Alert, AlertDescription } from '@tandem/shadcn/components/alert'
 import { Badge } from '@tandem/shadcn/components/badge'
 import { Button } from '@tandem/shadcn/components/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@tandem/shadcn/components/card'
@@ -88,14 +89,10 @@ const columns = column.columns([
 
 <template>
   <Page :title="t('shell.pages.admin.silence')" :description="t('silence.rule')">
-    <section class="flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/4 px-5 py-4">
-      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
-        <BellOff class="size-4" />
-      </span>
-      <p class="text-muted-foreground">
-        {{ t('silence.detail') }}
-      </p>
-    </section>
+    <Alert variant="info">
+      <BellOff />
+      <AlertDescription>{{ t('silence.detail') }}</AlertDescription>
+    </Alert>
 
     <Strip :items="summary" />
 

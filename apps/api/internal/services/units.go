@@ -128,7 +128,7 @@ func (s *Services) units(ctx context.Context, organization string, visible func(
 		}
 		for _, value := range values {
 			if value.Node.Type == domain.ScopeUnit && *value.Node.ID == unit.ID {
-				item.Settings[value.Key] = unpack(value.Value)
+				item.Settings[value.Key] = unpack[any](value.Value)
 			}
 		}
 		list = append(list, item)

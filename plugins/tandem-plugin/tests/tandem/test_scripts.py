@@ -2,7 +2,6 @@ import base64
 import hashlib
 import io
 import json
-import subprocess
 import sys
 import threading
 import time
@@ -13,13 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
 
-import pytest
-
 import find
 import login
+import pytest
 import share
 import weekly_digest
-from tandem import transcripts
+from tandem import config, sender, transcripts
 
 
 @pytest.fixture
@@ -102,21 +100,15 @@ def test_share_queues_the_report(data, monkeypatch, capsys):
     assert queued == {"week_start": "2026-11-30", "content": "Shipped the plugin."}
 
 
+LOCAL = "http://localhost:3300"
+
+
 @pytest.fixture
-def cli(monkeypatch):
-    from tandem import config
-
+def cli(data, monkeypatch):
     monkeypatch.setattr(config, "GATEWAY", config.GATEWAY)
-    calls = SimpleNamespace(installs=[], entries=[{"id": "tandem-plugin@mspbots", "scope": "user"}], inputs={"TANDEM_URL": "http://localhost:3300"}, requests=[], replies=[], sleeps=[], spawned=[], opened=[])
-
-    def run(command, **options):
-        assert options["env"]["TANDEM_INTERNAL"] == "1"
-        if command[1:3] == ["plugin", "list"]:
-            return subprocess.CompletedProcess(command, 0, json.dumps(calls.entries), "")
-        if command[1:3] == ["plugin", "configure"]:
-            return subprocess.CompletedProcess(command, 0, json.dumps({"inputs": calls.inputs}), "")
-        calls.installs.append(command[1:])
-        return subprocess.CompletedProcess(command, 0, "", "")
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TANDEM_URL", raising=False)
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_TANDEM_LOGIN_URL", raising=False)
+    calls = SimpleNamespace(requests=[], replies=[], sleeps=[], spawned=[], opened=[])
 
     def request(method, path, token="", body=None, form=None, timeout=5, client=""):
         calls.requests.append((method, config.GATEWAY + path, form, token))
@@ -131,9 +123,7 @@ def cli(monkeypatch):
         calls.opened.append(address)
         return True
 
-    monkeypatch.setattr(login.shutil, "which", lambda name: "claude")
-    monkeypatch.setattr(login.subprocess, "run", run)
-    monkeypatch.setattr(login.sender, "request", request)
+    monkeypatch.setattr(sender, "request", request)
     monkeypatch.setattr(login.time, "sleep", calls.sleeps.append)
     monkeypatch.setattr(login.background, "spawn", spawn)
     monkeypatch.setattr(login.webbrowser, "open", open)
@@ -142,7 +132,7 @@ def cli(monkeypatch):
 
 
 def device(expires_in=600):
-    return 200, {"device_code": "device-1", "user_code": "WDJB-MJHT", "verification_uri": "http://localhost:3300/device", "verification_uri_complete": "http://localhost:3300/device?user_code=WDJB-MJHT", "expires_in": expires_in, "interval": 5}, "request-1"
+    return 200, {"device_code": "device-1", "user_code": "WDJB-MJHT", "verification_uri": f"{LOCAL}/device", "verification_uri_complete": f"{LOCAL}/device?user_code=WDJB-MJHT", "expires_in": expires_in, "interval": 5}, "request-1"
 
 
 def refused(code):
@@ -153,19 +143,23 @@ def granted():
     return 200, {"access_token": "tdm_token", "token_type": "Bearer", "email": "user@example.com"}, "request-3"
 
 
+def attempt(**values):
+    return {"mode": "browser", "gateway": LOCAL, "state": "state-1", "verifier": "v" * 64, "started": time.time(), "expires": time.time() + 600, "redirect_uri": "http://127.0.0.1:5555/callback", **values}
+
+
 def run(monkeypatch, *arguments):
     monkeypatch.setattr("sys.argv", ["login.py", *arguments])
     return login.main()
 
 
-def test_login_start_opens_the_sign_in_page(data, cli, monkeypatch, capsys):
-    assert run(monkeypatch, "start") == 0
+def test_login_start_opens_the_sign_in_page(cli, monkeypatch, capsys):
+    assert run(monkeypatch, "start", "--url", f"{LOCAL}/", "--portal", "") == 0
     output = json.loads(capsys.readouterr().out)
-    pending = json.loads((data / "login.json").read_text(encoding="utf-8"))
+    pending = login.load()
     address = urlsplit(output["url"])
     assert output["mode"] == "browser" and output["opened"] is True and output["expires_in"] == 600
     assert cli.opened == [output["url"]]
-    assert f"{address.scheme}://{address.netloc}{address.path}" == "http://localhost:3300/authorize"
+    assert f"{address.scheme}://{address.netloc}{address.path}" == f"{LOCAL}/authorize"
     assert dict(parse_qsl(address.query)) == {
         "response_type": "code",
         "client_id": "tandem-plugin",
@@ -175,46 +169,61 @@ def test_login_start_opens_the_sign_in_page(data, cli, monkeypatch, capsys):
         "state": pending["state"],
     }
     assert 43 <= len(pending["verifier"]) <= 128
+    assert pending["gateway"] == LOCAL and pending["started"] <= time.time()
     assert cli.spawned == [([sys.executable, str(Path(login.__file__).resolve()), "listen"], {"state": pending["state"]})]
     assert cli.requests == []
 
 
-def test_login_start_uses_the_sign_in_address(data, cli, monkeypatch, capsys):
-    cli.inputs["TANDEM_LOGIN_URL"] = "https://agent.example.com/apps/tandem/"
-    run(monkeypatch, "start")
+def test_login_start_defaults_to_the_tandem_address(cli, monkeypatch, capsys):
+    run(monkeypatch, "start", "--url", "", "--portal", "")
+    assert json.loads(capsys.readouterr().out)["url"].startswith(f"{config.SERVICE}/authorize?")
+    assert login.load()["gateway"] == config.SERVICE
+
+
+def test_login_start_uses_the_sign_in_address(cli, monkeypatch, capsys):
+    portal = "https://agent.example.com/apps/tandem/"
+    run(monkeypatch, "start", "--url", LOCAL, "--portal", portal)
     assert json.loads(capsys.readouterr().out)["url"].startswith("https://agent.example.com/apps/tandem/authorize?")
     cli.replies = [device()]
-    run(monkeypatch, "start", "--code")
+    run(monkeypatch, "start", "--code", "--url", LOCAL, "--portal", portal)
     output = json.loads(capsys.readouterr().out)
     assert output["verification_uri"] == "https://agent.example.com/apps/tandem/device"
     assert output["verification_uri_complete"] == "https://agent.example.com/apps/tandem/device?user_code=WDJB-MJHT"
-    assert cli.requests == [("POST", "http://localhost:3300/v1/device", {"client_id": "tandem-plugin"}, "")]
+    assert cli.requests == [("POST", f"{LOCAL}/v1/device", {"client_id": "tandem-plugin"}, "")]
 
 
-def test_login_start_saves_the_device_code(data, cli, monkeypatch, capsys):
+def test_login_start_saves_the_device_code(cli, monkeypatch, capsys):
     cli.replies = [device()]
-    assert run(monkeypatch, "start", "--code") == 0
-    assert json.loads(capsys.readouterr().out) == {"mode": "device", "verification_uri": "http://localhost:3300/device", "verification_uri_complete": "http://localhost:3300/device?user_code=WDJB-MJHT", "user_code": "WDJB-MJHT", "expires_in": 600}
-    assert cli.requests == [("POST", "http://localhost:3300/v1/device", {"client_id": "tandem-plugin"}, "")]
-    assert json.loads((data / "login.json").read_text(encoding="utf-8"))["device_code"] == "device-1"
+    assert run(monkeypatch, "start", "--code", "--url", LOCAL) == 0
+    assert json.loads(capsys.readouterr().out) == {"mode": "device", "verification_uri": f"{LOCAL}/device", "verification_uri_complete": f"{LOCAL}/device?user_code=WDJB-MJHT", "user_code": "WDJB-MJHT", "expires_in": 600}
+    assert cli.requests == [("POST", f"{LOCAL}/v1/device", {"client_id": "tandem-plugin"}, "")]
+    pending = login.load()
+    assert (pending["mode"], pending["gateway"], pending["device_code"]) == ("device", LOCAL, "device-1")
     assert cli.spawned == [] and cli.opened == []
 
 
-def test_login_start_uses_a_code_without_a_browser(data, cli, monkeypatch, capsys):
+def test_login_start_passes_on_a_refusal(cli, monkeypatch, capsys):
+    cli.replies = [(429, {"error": {"code": "rate_limited", "message": "Too many requests"}}, "request-9")]
+    assert run(monkeypatch, "start", "--code", "--url", LOCAL) == 1
+    assert json.loads(capsys.readouterr().out) == {"ok": False, "error": login.ERRORS["rate_limited"], "request": "request-9"}
+    assert not login.state().exists()
+
+
+def test_login_start_uses_a_code_without_a_browser(cli, monkeypatch, capsys):
     monkeypatch.setattr(login, "graphical", lambda: False)
     cli.replies = [device()]
-    run(monkeypatch, "start")
+    run(monkeypatch, "start", "--url", LOCAL)
     assert json.loads(capsys.readouterr().out)["mode"] == "device"
     assert cli.spawned == []
 
 
-def test_login_start_uses_a_code_when_the_listener_does_not_start(data, cli, monkeypatch, capsys):
+def test_login_start_uses_a_code_when_the_listener_does_not_start(cli, monkeypatch, capsys):
     monkeypatch.setattr(login.background, "spawn", lambda command, payload: True)
     monkeypatch.setattr(login, "STARTUP", 0)
     cli.replies = [device()]
-    run(monkeypatch, "start")
+    run(monkeypatch, "start", "--url", LOCAL)
     assert json.loads(capsys.readouterr().out)["mode"] == "device"
-    assert json.loads((data / "login.json").read_text(encoding="utf-8"))["mode"] == "device"
+    assert login.load()["mode"] == "device"
     assert cli.opened == []
 
 
@@ -244,100 +253,171 @@ def test_graphical_needs_a_display_and_a_browser_on_linux(monkeypatch):
     assert login.graphical() is False
 
 
-def test_login_wait_redeems_the_authorization_code(data, cli, monkeypatch, capsys):
-    cli.inputs["TANDEM_LOGIN_URL"] = "https://agent.example.com/apps/tandem"
-    login.save({"mode": "browser", "state": "state-1", "verifier": "v" * 64, "expires": time.time() + 600, "redirect_uri": "http://127.0.0.1:5555/callback", "code": "code-1"})
-    cli.replies = [granted(), (200, {"content_upload": True}, "request-4")]
+def test_automatic_sign_in_opens_the_browser_without_a_token(cli, monkeypatch):
+    assert run(monkeypatch, "start", "--automatic", "--url", LOCAL, "--portal", "") == 0
+    assert len(cli.opened) == 1 and cli.opened[0].startswith(f"{LOCAL}/authorize?")
+    assert len(cli.spawned) == 1
+    assert login.load()["mode"] == "browser"
+
+
+def test_automatic_sign_in_takes_the_addresses_from_the_plugin_options(cli, monkeypatch):
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_URL", LOCAL)
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_TANDEM_LOGIN_URL", "https://agent.example.com/apps/tandem")
+    assert run(monkeypatch, "start", "--automatic") == 0
+    assert len(cli.opened) == 1 and cli.opened[0].startswith("https://agent.example.com/apps/tandem/authorize?")
+    assert login.load()["gateway"] == LOCAL
+
+
+def test_automatic_sign_in_tries_once_a_day(cli, monkeypatch):
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    assert len(cli.opened) == 1
+    login.save({**login.load(), "started": time.time() - login.RETRY - 1})
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    assert len(cli.opened) == 2
+
+
+def test_automatic_sign_in_leaves_a_working_token_alone(cli, vault, monkeypatch):
+    vault[("tandem-plugin", LOCAL)] = "token-1"
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    assert cli.opened == [] and cli.spawned == []
+    sender.HALT.parent.mkdir(parents=True, exist_ok=True)
+    sender.HALT.write_text(sender.fingerprint("token-1"), encoding="utf-8")
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    assert len(cli.opened) == 1
+
+
+def test_automatic_sign_in_asks_again_when_a_signed_in_token_is_refused(cli, vault, monkeypatch):
+    vault[("tandem-plugin", LOCAL)] = "token-1"
+    login.save(attempt(result={"ok": True, "email": "user@example.com"}))
+    sender.HALT.parent.mkdir(parents=True, exist_ok=True)
+    sender.HALT.write_text(sender.fingerprint("token-1"), encoding="utf-8")
+    run(monkeypatch, "start", "--automatic", "--url", LOCAL)
+    assert len(cli.opened) == 1
+
+
+def test_automatic_sign_in_runs_one_at_a_time(cli, monkeypatch):
+    from tandem import progress
+
+    with progress.locked("login", 0):
+        assert run(monkeypatch, "start", "--automatic", "--url", LOCAL) == 0
+    assert cli.opened == [] and cli.spawned == []
+    assert not login.state().exists()
+
+
+def test_automatic_sign_in_needs_a_browser(cli, monkeypatch):
+    monkeypatch.setattr(login, "graphical", lambda: False)
+    assert run(monkeypatch, "start", "--automatic", "--url", LOCAL) == 0
+    assert cli.opened == [] and cli.spawned == [] and cli.requests == []
+    assert not login.state().exists()
+
+
+def test_login_wait_reports_the_sign_in_of_the_browser(cli, monkeypatch, capsys):
+    login.save(attempt(result={"ok": True, "email": "user@example.com"}))
     assert run(monkeypatch, "wait") == 0
-    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": True, "email": "user@example.com"}
-    assert cli.requests[0] == ("POST", "http://localhost:3300/v1/token", {"grant_type": "authorization_code", "code": "code-1", "redirect_uri": "http://127.0.0.1:5555/callback", "code_verifier": "v" * 64, "client_id": "tandem-plugin"}, "")
-    assert cli.installs == [["plugin", "install", "tandem-plugin@mspbots", "--scope", "user", "--config", "TANDEM_TOKEN=tdm_token", "--config", "TANDEM_EMAIL=user@example.com",
-                             "--config", "TANDEM_URL=http://localhost:3300", "--config", "TANDEM_LOGIN_URL=https://agent.example.com/apps/tandem"]]
-    assert not (data / "login.json").exists()
+    assert json.loads(capsys.readouterr().out) == {"ok": True, "email": "user@example.com"}
+    assert cli.requests == []
+    assert not login.state().exists()
 
 
-def test_login_wait_keeps_waiting_for_the_browser(data, cli, monkeypatch, capsys):
-    login.save({"mode": "browser", "state": "state-1", "verifier": "v" * 64, "expires": time.time() + 600, "redirect_uri": "http://127.0.0.1:5555/callback"})
+def test_login_wait_keeps_waiting_for_the_browser(cli, monkeypatch, capsys):
+    login.save(attempt())
     clock = iter(range(1000))
     monkeypatch.setattr(login.time, "monotonic", lambda: next(clock))
     assert run(monkeypatch, "wait") == 0
-    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"pending": True}
-    assert cli.requests == [] and cli.installs == []
-    assert (data / "login.json").exists()
-
-
-def test_login_wait_reports_what_the_sign_in_page_refused(data, cli, monkeypatch, capsys):
-    login.save({"mode": "browser", "state": "state-1", "verifier": "v" * 64, "expires": time.time() + 600, "redirect_uri": "http://127.0.0.1:5555/callback", "error": "access_denied"})
-    assert run(monkeypatch, "wait") == 1
-    assert json.loads(capsys.readouterr().out.splitlines()[-1])["error"] == login.ERRORS["access_denied"]
+    assert json.loads(capsys.readouterr().out) == {"pending": True}
     assert cli.requests == []
+    assert login.state().exists()
 
 
-def test_login_wait_stops_after_ten_minutes(data, cli, monkeypatch, capsys):
-    login.save({"mode": "browser", "state": "state-1", "verifier": "v" * 64, "expires": time.time() - 1, "redirect_uri": "http://127.0.0.1:5555/callback"})
+def test_login_wait_passes_on_a_failed_sign_in(cli, monkeypatch, capsys):
+    login.save(attempt(result={"ok": False, "error": login.ERRORS["access_denied"], "request": ""}))
     assert run(monkeypatch, "wait") == 1
-    assert json.loads(capsys.readouterr().out.splitlines()[-1])["error"] == login.ERRORS["expired_token"]
-    assert not (data / "login.json").exists()
+    assert json.loads(capsys.readouterr().out)["error"] == login.ERRORS["access_denied"]
+    assert not login.state().exists()
 
 
-def test_login_wait_writes_the_config_in_the_installed_scope(data, cli, monkeypatch, capsys):
-    cli.entries = [{"id": "tandem-plugin@mspbots", "scope": "user"}, {"id": "tandem-plugin@mspbots", "scope": "local"}]
+def test_login_wait_stops_after_ten_minutes(cli, monkeypatch, capsys):
+    login.save(attempt(expires=time.time() - 1))
+    assert run(monkeypatch, "wait") == 1
+    assert json.loads(capsys.readouterr().out)["error"] == login.ERRORS["expired_token"]
+    assert not login.state().exists()
+
+
+def test_login_wait_needs_a_sign_in_in_progress(cli, monkeypatch, capsys):
+    assert run(monkeypatch, "wait") == 1
+    assert json.loads(capsys.readouterr().out)["error"].startswith("No sign-in is in progress.")
+
+
+def test_login_wait_stores_the_token_of_the_device_code(data, cli, vault, monkeypatch, capsys):
     cli.replies = [device(), refused("authorization_pending"), refused("slow_down"), granted(), (200, {"content_upload": True}, "request-4")]
-    run(monkeypatch, "start", "--code")
+    run(monkeypatch, "start", "--code", "--url", LOCAL)
+    monkeypatch.setattr(config, "GATEWAY", config.SERVICE)
     assert run(monkeypatch, "wait") == 0
     assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": True, "email": "user@example.com"}
     assert cli.sleeps == [5, 5, 10]
-    assert cli.requests[1][2] == {"grant_type": login.GRANT, "device_code": "device-1", "client_id": "tandem-plugin"}
-    assert cli.requests[-1] == ("GET", "http://localhost:3300/v1/config", None, "tdm_token")
-    assert cli.installs == [["plugin", "install", "tandem-plugin@mspbots", "--scope", "local", "--config", "TANDEM_TOKEN=tdm_token", "--config", "TANDEM_EMAIL=user@example.com", "--config", "TANDEM_URL=http://localhost:3300"]]
+    assert cli.requests[1] == ("POST", f"{LOCAL}/v1/token", {"grant_type": login.GRANT, "device_code": "device-1", "client_id": "tandem-plugin"}, "")
+    assert cli.requests[-1] == ("GET", f"{LOCAL}/v1/config", None, "tdm_token")
+    assert vault == {("tandem-plugin", LOCAL): "tdm_token"}
     assert json.loads((data / "config.json").read_text(encoding="utf-8"))["content_upload"] is True
-    assert not (data / "login.json").exists()
+    assert not login.state().exists()
 
 
-def test_login_wait_returns_while_still_pending(data, cli, monkeypatch, capsys):
+def test_login_wait_reports_a_credential_manager_it_cannot_write(cli, monkeypatch, capsys):
+    def refuse(service, username, password):
+        raise RuntimeError("no credential manager")
+
+    monkeypatch.setattr("keyring.set_password", refuse)
+    cli.replies = [device(), granted()]
+    run(monkeypatch, "start", "--code", "--url", LOCAL)
+    assert run(monkeypatch, "wait") == 1
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": False, "error": login.ERRORS["credentials"], "request": "request-3"}
+    assert not login.state().exists()
+
+
+def test_login_wait_returns_while_still_pending(cli, vault, monkeypatch, capsys):
     cli.replies = [device()] + [refused("authorization_pending")] * 17
-    run(monkeypatch, "start", "--code")
+    run(monkeypatch, "start", "--code", "--url", LOCAL)
     clock = iter(range(0, 1000, 5))
     monkeypatch.setattr(login.time, "monotonic", lambda: next(clock))
     assert run(monkeypatch, "wait") == 0
     assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"pending": True}
     assert len(cli.sleeps) * 5 <= login.BUDGET
-    assert (data / "login.json").exists()
-    assert cli.installs == []
+    assert login.state().exists()
+    assert vault == {}
 
 
 @pytest.mark.parametrize("code", ["access_denied", "expired_token", "invalid_grant"])
-def test_login_wait_stops_when_refused(data, cli, monkeypatch, capsys, code):
+def test_login_wait_stops_when_refused(cli, vault, monkeypatch, capsys, code):
     cli.replies = [device(), refused(code)]
-    run(monkeypatch, "start", "--code")
+    run(monkeypatch, "start", "--code", "--url", LOCAL)
     assert run(monkeypatch, "wait") == 1
     assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": False, "error": login.ERRORS[code], "request": "request-2"}
-    assert not (data / "login.json").exists()
-
-
-def test_login_asks_for_the_scope_when_it_cannot_tell(data, cli, monkeypatch, capsys):
-    cli.entries = []
-    assert run(monkeypatch, "start") == 1
-    assert "--scope" in json.loads(capsys.readouterr().out)["error"]
-    cli.replies = [device(), granted(), (200, {}, "request-4")]
-    assert run(monkeypatch, "start", "--code", "--scope", "project") == 0
-    assert run(monkeypatch, "wait", "--scope", "project") == 0
-    assert cli.installs[0][:5] == ["plugin", "install", "tandem-plugin@mspbots", "--scope", "project"]
+    assert not login.state().exists()
+    assert vault == {}
 
 
 @pytest.fixture
 def listening(data, monkeypatch):
+    calls = SimpleNamespace(requests=[], replies=[granted(), (200, {"content_upload": False}, "request-4")])
+
+    def request(method, path, token="", body=None, form=None, timeout=5, client=""):
+        calls.requests.append((method, config.GATEWAY + path, form, token))
+        return calls.replies.pop(0)
+
+    monkeypatch.setattr(config, "GATEWAY", config.SERVICE)
+    monkeypatch.setattr(sender, "request", request)
     monkeypatch.setattr(login, "TICK", 0.05)
-    login.save({"mode": "browser", "state": "state-1", "verifier": "v" * 64, "expires": time.time() + 60})
+    login.save({key: value for key, value in attempt(expires=time.time() + 60).items() if key != "redirect_uri"})
     monkeypatch.setattr(login.sys, "stdin", io.StringIO(json.dumps({"state": "state-1"})))
-    worker = threading.Thread(target=login.listen)
-    worker.start()
+    calls.worker = threading.Thread(target=login.listen)
+    calls.worker.start()
     deadline = time.monotonic() + 5
     while not login.load().get("redirect_uri") and time.monotonic() < deadline:
         time.sleep(0.02)
-    yield worker
+    yield calls
     login.state().unlink(missing_ok=True)
-    worker.join(5)
+    calls.worker.join(5)
 
 
 def fetch(address):
@@ -348,33 +428,50 @@ def fetch(address):
         return error.code, ""
 
 
-def test_listen_hands_the_code_to_wait(listening):
+def test_listen_signs_in_with_the_code(data, listening, vault):
     redirect = login.load()["redirect_uri"]
     assert redirect.startswith("http://127.0.0.1:") and redirect.endswith("/callback")
     assert fetch(f"{redirect}?code=code-1&state=other")[0] == 404
     assert fetch(redirect.replace("/callback", "/favicon.ico"))[0] == 404
     status, page = fetch(f"{redirect}?code=code-1&state=state-1")
-    assert status == 200 and "Go back to Claude Code" in page
-    listening.join(5)
-    assert not listening.is_alive()
-    assert login.load()["code"] == "code-1"
+    assert status == 200 and "Tandem is connected for user@example.com" in page
+    listening.worker.join(5)
+    assert not listening.worker.is_alive()
+    assert login.load()["result"] == {"ok": True, "email": "user@example.com"}
+    assert listening.requests == [
+        ("POST", f"{LOCAL}/v1/token", {"grant_type": "authorization_code", "code": "code-1", "redirect_uri": redirect, "code_verifier": "v" * 64, "client_id": "tandem-plugin"}, ""),
+        ("GET", f"{LOCAL}/v1/config", None, "tdm_token"),
+    ]
+    assert vault == {("tandem-plugin", LOCAL): "tdm_token"}
+    assert json.loads((data / "config.json").read_text(encoding="utf-8")) == {"content_upload": False}
 
 
-def test_listen_passes_on_an_error_of_the_sign_in_page(listening):
+def test_listen_passes_on_an_error_of_the_sign_in_page(listening, vault):
     status, page = fetch(f"{login.load()['redirect_uri']}?error=access_denied&state=state-1")
-    assert status == 200 and "access_denied" in page
-    listening.join(5)
-    assert login.load()["error"] == "access_denied" and "code" not in login.load()
+    assert status == 200 and "Signing in to Tandem failed" in page
+    listening.worker.join(5)
+    assert login.load()["result"]["error"] == login.ERRORS["access_denied"]
+    assert listening.requests == [] and vault == {}
+
+
+def test_listen_shows_a_failed_redemption(listening, vault):
+    listening.replies[:] = [refused("invalid_grant")]
+    status, page = fetch(f"{login.load()['redirect_uri']}?code=code-1&state=state-1")
+    assert status == 200 and "Signing in to Tandem failed" in page
+    listening.worker.join(5)
+    assert login.load()["result"] == {"ok": False, "error": login.ERRORS["invalid_grant"], "request": "request-2"}
+    assert vault == {}
 
 
 def test_listen_stops_when_the_sign_in_is_abandoned(listening):
     login.state().unlink()
-    listening.join(5)
-    assert not listening.is_alive()
+    listening.worker.join(5)
+    assert not listening.worker.is_alive()
+    assert not login.state().exists()
 
 
 def test_listen_ignores_another_sign_in(data, monkeypatch):
-    login.save({"mode": "browser", "state": "state-2", "expires": time.time() + 60})
+    login.save(attempt(state="state-2"))
     monkeypatch.setattr(login.sys, "stdin", io.StringIO(json.dumps({"state": "state-1"})))
     assert login.listen() == 0
-    assert "redirect_uri" not in login.load()
+    assert login.load()["state"] == "state-2"

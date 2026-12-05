@@ -128,10 +128,10 @@ tandem/
 ```
 main.go               命令行：serve、openapi、health、keys、tasks
 internal/
-├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、系统管理员密码和设备授权用户码的防爆破；插件授权（devices.go：表单格式的请求、RFC 6749 的错误；签发授权码的网站接口）；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发；web 的静态文件
+├── api/              huma 登记的接口（routes.go）和处理函数（按资源分文件，和 operationId 同名）；错误格式；请求 ID、访问日志、请求体上限、gzip 请求体、客户端 IP；会话 cookie、API key 和个人令牌的校验、限流、系统管理员密码和设备授权用户码的防爆破；插件授权（devices.go：表单格式的请求、RFC 6749 的错误；签发授权码的网站接口）；统计事件的逐条字段校验；列表接口（lists.go：按查询结构体给契约补可排序、筛选、分面和搜索字段的说明，`format=csv` 时写 CSV）；SCIM 接口（scim.go：在 elimity-com/scim 上实现 User 和 Group 的资源处理，SCIM 属性和成员、用户组之间的映射，过滤只接受 eq 和 and，attributes 和 excludedAttributes）；/lf/* 转发（gateway.go：给 span 盖上成员，按上报排除去掉命中会话的 span）；web 的静态文件
 ├── models/           接口的请求、响应和校验规则；列表接口的查询结构体（一处声明可排序、可筛选、分面和搜索的字段）和分页响应
-├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；插件授权（authorizations.go 是授权码，devices.go 是设备授权和换令牌）、令牌、删除组织的数据、入库、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
-├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌、设备码和用户码的格式、设备授权的轮询规则、授权码的回环地址和 PKCE 校验、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、模型价格的匹配和计价（prices.go）、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
+├── services/         应用服务：OIDC 登录、系统管理员登录、会话、进入组织和模拟成员、组织、一次性登录链接；组织与权限（iam.go 里的 can 和 scope；单元、成员的编辑、外部应用写入和 CSV 导入、用户组、项目和规则、重新归属、角色、授权和授出的限制、开关的取值、API key、SCIM 同步的读写规则、组织的审计和系统审计）；插件授权（authorizations.go 是授权码，devices.go 是设备授权和换令牌）、令牌、删除组织的数据、入库、上报排除（exclusions.go：系统管理员增删排除项，按成员解析，转发对话时找出命中的会话）、费用、报表和导出、周报分享、删除申请、沉默检测、清理、读取对话、健康检查；列表的分页、筛选、排序、搜索、分面和导出审计（lists.go）
+├── domain/           注册表（registry.go 是类型，iam.go 是通用的 iam、system 声明，tandem.go 是 Tandem 的声明）、范围和节点的写法、覆盖和锚点、单元树、开关的类型校验和取值链、标签的筛选和归属规则的校验；登录的尝试和 ID token 的邮箱规则、会话（系统管理员标记）、API key、令牌、设备码和用户码的格式、设备授权的轮询规则、授权码的回环地址和 PKCE 校验、User-Agent 里的版本、事件的时间窗口、报表的周期、上一周期、趋势、分段、移动平均和名单规则、沉默规则、保留期、模型价格的匹配和计价（prices.go）、上报排除的选择器校验、按邮箱解析和模式匹配（exclusions.go）、列表游标的编码和校验（cursors.go）、错误，以及由 clients 实现的接口
 ├── schemas/          sqlc 从迁移和查询生成的代码
 ├── repositories/     连接统计库、执行迁移、事务、健康检查、定时任务用的 advisory lock
 ├── clients/          Langfuse（API key 认证、观测的游标分页、删除 trace、模型价格表的分页、健康检查）和身份提供方（OIDC 发现、授权码加 PKCE 的换取、ID token 的签名和 nonce 校验）
@@ -143,8 +143,8 @@ docs/openapi.json     接口契约，由 openapi 命令生成
 ```
 
 - 契约：每个接口都在 `api/routes.go` 登记，带 tag 和安全方案：`session`（会话 cookie）、`key`（API key，带所需的权限）、`token`（插件的个人令牌）。外部应用接口的 tag 是 `applications`，插件接口的 tag 是 `plugin`，网站接口按资源分 tag；web 的代码生成排除这两个 tag 和跳转类的接口（health、login、callback、link）。SCIM 接口 `/scim/v2/*` 由 elimity-com/scim 提供，自带 `/ServiceProviderConfig`、`/ResourceTypes`、`/Schemas` 发现接口，不在契约里。`POST /v1/events` 关掉了 huma 的整体校验，由处理函数按契约里的 TurnEvent、SessionEvent 逐条校验，不合法的放进 rejected；请求体除了 events 不能有别的字段，用原始请求体检查。
-- 定时任务：`internal/tasks` 用 robfig/cron v3 在 `serve` 的进程里按本地时区触发，任务本身是 services 的 `Cleanup`、`DetectSilence`、`Reattribute`、`RefreshPrices`，取锁用 repositories 的 `Exclusive`（`pg_try_advisory_lock`）；`RefreshPrices` 不取锁，启动时先执行一次，把价格表放在进程内存里。任务和时间表见[服务层.md](docs/layers/服务层.md#定时任务tasks)。
-- 镜像：`Dockerfile` 以仓库根目录为构建上下文，排除规则在 `Dockerfile.dockerignore`；分三步构建：先用 Node 和 `package.json` 里 packageManager 指定的 pnpm 构建 web，再编译 api，最后把 api 和 web 的构建产物（放在 `/web`）装进 distroless 镜像。
+- 定时任务：`internal/tasks` 用 robfig/cron v3 在 `serve` 的进程里按本地时区触发，任务本身是 services 的 `Cleanup`、`DetectSilence`、`Reattribute`、`RefreshPrices`，取锁用 repositories 的 `Exclusive`（`pg_try_advisory_lock`）；`RefreshPrices` 启动时先执行一次，取价格表不取锁，放在进程内存里，补费用时取锁。任务和时间表见[服务层.md](docs/layers/服务层.md#定时任务tasks)。
+- 镜像：`Dockerfile` 以仓库根目录为构建上下文，排除规则在 `Dockerfile.dockerignore`；分三步构建：先用 Node 和 `package.json` 里 packageManager 指定的 pnpm 构建 web，再编译 api，最后把 api 和 web 的构建产物（放在 `/web`）装进 distroless 镜像，`HEALTHCHECK` 执行 `/api health`。
 - ltree：单元路径是 ltree，sqlc 把它映射成 Go 的 string；查询里传路径数组写 `sqlc.arg(paths)::text[]::ltree[]`，读路径时直接选列，不要转成 text，否则 sqlc 认不出可空。
 
 ## 路由约定
@@ -174,8 +174,9 @@ src/
 ├── components/              跨区域的应用组件：Logo、时间范围 Range、个人报表 Usage 和最近会话 Sessions、令牌状态 TokenState、插件状态 Status、
 │                            API key 列表 Keys（按级别取接口，自己分页）和新建 KeyDialog、审计列表 Audits（组织审计和系统审计共用，自己分页）、
 │                            范围选择 ScopePicker（组织、单元、项目、汇报线）、本人才能做的操作 Personal（模拟成员时置灰并说明原因）、
-│                            系统管理员选择要模拟的成员 ImpersonateDialog
-├── composables/             useRegistry（注册表：权限、角色、开关、标签的显示名和开关的定义）、useNames（单元、项目、范围的显示名和路径）、
+│                            系统管理员选择要模拟的成员 ImpersonateDialog、条件编辑 Selector（排除项和归属规则共用：一行一个“字段 = 模式”，已选的字段不再出现在其他行）
+├── composables/             useGlossary（权限、预置角色、开关、标签的显示名和条件的写法，只查语言包、不发请求）、
+│                            useRegistry（注册表、角色和开关的定义，带上 useGlossary，另有自定义角色的名称和开关取值的写法）、useNames（单元、项目、范围的显示名和路径）、
 │                            usePage（页面标题）、useSignOut（退出登录）、useOrganization（进入、切换、离开组织）、
 │                            useImpersonation（打开成员选择）、useIdentity（当前身份的姓名、邮箱、首字母，是否正在模拟）、
 │                            useFigures（指标的名称、口径、格式、变化和走势线）、useModels（模型的颜色、堆叠面积和费用排行）、
@@ -183,7 +184,8 @@ src/
 │                            usePlugin（本人的令牌、插件的上报状态、版本是否低于最低版本）、
 │                            useCompare（较上期：上一期为 0 显示“新增”，上一期远小于本期或计数不到 5 时显示绝对增量，否则显示百分比）
 ├── utils/                   session（路由守卫取 /api/me，其中带着权限，401 时去登录页；没开放 OIDC 时 /authorize 和 /device 改为显示未开放成员登录）、permits（页面所需区域和权限的判断）、
-│                            branches（单元树的下拉选项）、zones（时区选项）、counted（指标条分段写上数值，段数超过上限时只留前几段，其余合并成“其他”）
+│                            branches（单元树的下拉选项）、zones（时区选项）、counted（指标条分段写上数值，段数超过上限时只留前几段，其余合并成“其他”）、
+│                            conversation 和 thinking（读取对话和思考过程的查询选项：每次读取都记入审计，取到后不再重新请求）、complete 和 trimmed（条件是否填完整、去掉模式的首尾空白）
 └── routes/
     ├── __root.*             根路由：浏览器标题、通知、开发工具、界面语言、出错页、404
     ├── login.*              登录：开放 OIDC 时的“用 OIDC 登录”按钮、系统管理员的密码表单、登录失败的原因
@@ -204,8 +206,9 @@ src/
         │                    权限矩阵 Matrix、按注册表生成的开关表单 Settings 和输入 SettingField、授权主体 Principal 和 PrincipalPicker；
         │                    units/-components 里是详情的操作和五个标签页（成员、授权、开关、下级、项目）以及按单元汇总用量的 rollup；
         │                    projects/-components 里是归属规则 Rules；
-        │                    conversations/-components 里是会话详情的每一轮 Exchange（进入可视范围再渲染）和思考过程 Thinking
-        └── system/          系统：组织（进入时选择要模拟的成员，新建时可以填第一位组织管理员）、API key、价格、系统审计
+        │                    conversations/-components 里是会话详情的每一轮 Exchange（进入可视范围再渲染）、思考过程 Thinking、
+        │                    列表上打开会话的抽屉 Transcript，以及抽屉和完整页面共用的读取、搜索和标题 useTranscript（transcript.ts）
+        └── system/          系统：组织（进入时选择要模拟的成员，新建时可以填第一位组织管理员）、API key、价格、上报排除（新增排除项的对话框 ExclusionDialog）、系统审计
 ```
 
 - 页面：在 `staticData` 里声明区域（`area`）和所需权限（`access`，注册表里的权限，可以带锚点范围）；外壳按 `GET /api/me` 里的权限过滤菜单，规则见[展示层.md](docs/layers/展示层.md#导航)。
@@ -218,11 +221,11 @@ src/
 - 分页：列表接口返回 `{items, next_cursor, total, facets}`，`@tandem/composables` 的 `useCollection` 按游标每次取 50 条，筛选、排序或搜索变了就从第一页重来。表格（components 的 DataTable）虚拟滚动、表头固定，滚到底自动取下一页；工具栏有分面筛选（带数量）、总数、搜索、管理列（存在 localStorage 的 `tandem.columns.<表>`）和导出。最近会话按游标翻页，每页的 `days` 合并后做按天分组的标题。不分页的小表（报表里算出来的行）在浏览器里排序。
 - 分包：页面代码按路由分包，入口只含路由定义、search 参数的校验和 `/api/me` 的守卫。生成的请求代码按契约的 tag 分文件（`queries/api/<tag>.ts`，由 Orval 在同一目录生成的 `index.ts` 汇总导出），入口只带守卫用到的 `me`，其余打进用到它们的分包；生成的 zod 模型按纯函数摇树，入口里只有 search 参数用到的几个。图表、较重的对话框和抽屉是异步组件，用到时才加载；其余模块交给 Rolldown 的默认分包，不手工分组。路由的 loader 和列表的辅助函数只从不含组件的目录（如 `utils`）导入，免得把组件带进入口。
 - 列表：`useCollection({ fetch, key, url, params, sort, limit, exportable })`，类型只从 `fetch` 推断，如 `useCollection({ fetch: listOrgMembers, key: getListOrgMembersQueryKey, url: getListOrgMembersUrl, params: () => ({ scope, range }), sort: [{ id: 'turns', desc: true }] })`；带路径参数的接口把三个函数包一层，`fetch` 的参数写明类型。返回一个响应式对象：`sorting`、`filters`、`search`、`items`、`pages`（每页原始响应，取 `range`、`days` 等）、`total`、`facets`、`more`、`loading`、`stale`、`pending`、`error`、`next()`，以及 `download()`（`exportable` 为假时没有，比如缺 `tandem.reports.export`）。
-- 表格：接口分页的表格写 `<DataTable :collection="list" :columns name>`，排序、分面、搜索、总数、加载更多和导出 CSV 都由这个对象驱动；本地数据写 `:data`，可以带 `sort`、`sortable`。列的 `meta.facet`（值的显示名）让这一列出现在分面下拉里，`meta.hidden` 默认隐藏，`meta.from`（`2xl` 到 `6xl`，即表格宽 42rem 到 72rem）声明表格多宽时才显示这一列，`meta.align`、`meta.muted`、`meta.class` 管对齐和颜色；被隐藏列的关键信息用 `@<宽度>/table:hidden` 并到前面一列的第二行。工具栏放不下时依次把管理列和导出收成图标、搜索收成图标按钮、分面收进“筛选”下拉，分面超过 3 个时一直收在“筛选”里；接口没声明排序的列写 `enableSorting: false`。页面的标签和筛选放 `#filters` 插槽；`selectable` 加 `identify` 开多选，批量操作放 `#bulk`。`name` 用来在浏览器里记住列的显隐。
+- 表格：接口分页的表格写 `<DataTable :collection="list" :columns name>`，排序、分面、搜索、总数、加载更多和导出 CSV 都由这个对象驱动；本地数据写 `:data`，可以带 `sort`、`sortable`。列的 `meta.facet`（值的显示名）让这一列出现在分面下拉里，`meta.hidden` 默认隐藏，`meta.from`（`2xl` 到 `6xl`，即表格宽 42rem 到 72rem）声明表格多宽时才显示这一列，`meta.align`、`meta.muted`、`meta.class` 管对齐和颜色；被隐藏列的关键信息用 `@<宽度>/table:hidden` 并到前面一列的第二行。工具栏放不下时依次把管理列和导出收成图标、搜索收成图标按钮、分面收进“筛选”下拉，分面超过 3 个时一直收在“筛选”里；接口没声明排序的列写 `enableSorting: false`。页面的标签和筛选放 `#filters` 插槽，空状态放 `#empty` 插槽，有搜索或分面筛选和默认的不同时没有结果改为显示“没有符合条件的记录”；`selectable` 加 `identify` 开多选，批量操作放 `#bulk`。`name` 用来在浏览器里记住列的显隐。
 - 指标格：Metric 和 Strip 收同样的字段：`label`、`value`、`hint`、`detail`（说明行）、`change`（较上期，用 useCompare 或 useFigures 算），图形只给一种：`trend`（带 `labels: [起, 止]`）、`ticks`、`quota`、`parts`；`ratio`、`gauge` 画在数字左边。Strip 按位置取色，并让同一条的图形区和标注行等高。
-- 卡片：Panel 有 `title`、`description`、`loading`、`message`（空或出错时的文字）、`lazy`（进入主内容区可视范围前 200px 才渲染）、`flush`（表格贴边）和 `#actions`、`#footer` 插槽；底部汇总用 Summary（`items: {label, value, change?}[]`）。同一排的卡片放在 grid 里自然拉伸，不写 `items-start`。
+- 卡片：Panel 有 `title`、`description`、`loading`、`message`（空或出错时的文字）、`lazy`（进入所在滚动区域的可视范围前 200px 才渲染，滚动区域是带 `data-scroll-restoration-id` 的主内容区或抽屉）、`flush`（表格贴边）和 `#actions`、`#footer` 插槽；底部汇总用 Summary（`items: {label, value, change?}[]`）。同一排的卡片放在 grid 里自然拉伸，不写 `items-start`。
 - 排行：Bars 的每项是 `{label, value, detail, change}`，胶囊底条按数值比例，`columns: 2` 两列排，`icon` 和 `#actions` 给每行加图标和按钮。
-- shadcn-vue 的组件：用它的命令行加到 `packages/shadcn`（在那个目录运行 `pnpm dlx shadcn-vue@2.9.0 add <组件>`，已有的文件不覆盖）。生成后改过的地方：主题 `theme.css`、按钮的默认样式、提示的 warning 样式、确认按钮 AlertDialogAction 的 variant、图表提示 ChartTooltipContent（数值为 0 时也显示，名称和数值之间留出间距）。
+- shadcn-vue 的组件：用它的命令行加到 `packages/shadcn`（在那个目录运行 `pnpm dlx shadcn-vue@2.9.0 add <组件>`，已有的文件不覆盖）。生成后改过的地方：主题 `theme.css`、按钮的默认样式、提示的 warning 样式和 info 样式、确认按钮 AlertDialogAction 的 variant、图表提示 ChartTooltipContent（数值为 0 时也显示，名称和数值之间留出间距）。
 
 ## 国际化
 

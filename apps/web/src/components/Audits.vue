@@ -7,7 +7,7 @@ import { getListAuditsQueryKey, getListAuditsUrl, getListSystemAuditsQueryKey, g
 import { Badge } from '@tandem/shadcn/components/badge'
 import { computed, h, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRegistry } from '../composables'
+import { useGlossary } from '../composables'
 
 type Days = 1 | 7 | 30 | 90
 
@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{ organization?: string; organizations?: 
 const days = defineModel<Days>('days', { required: true })
 
 const { t, n, d } = useI18n()
-const { named } = useRegistry()
+const { named } = useGlossary()
 
 const order = [{ id: 'at', desc: true }]
 const list = props.organizations

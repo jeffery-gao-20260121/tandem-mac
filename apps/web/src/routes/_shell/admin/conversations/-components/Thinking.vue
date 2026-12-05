@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue'
 import { usePlaceholder } from '@tandem/composables'
-import { useGetThinking } from '@tandem/queries/api'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@tandem/shadcn/components/collapsible'
+import { useQuery } from '@tanstack/vue-query'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { thinking } from '../../../../../utils'
 
 const props = defineProps<{ session: string; turn: number }>()
 
@@ -12,9 +13,7 @@ const { t } = useI18n()
 
 const open = ref(false)
 
-const { data: thoughts, isPending, error } = useGetThinking(() => encodeURIComponent(props.session), () => props.turn, {
-  query: { enabled: open, staleTime: Number.POSITIVE_INFINITY },
-})
+const { data: thoughts, isPending, error } = useQuery({ ...thinking(() => props.session, () => props.turn), enabled: open })
 
 const placeholder = usePlaceholder({ isPending, error }, () => t('conversations.blank'))
 </script>

@@ -2,15 +2,17 @@ import json
 import logging
 import subprocess
 import sys
-from pathlib import Path
 
-HOOK = Path(__file__).resolve().parents[1] / "tandem_hook.py"
-DETACHED = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+from tandem import config
+
+HOOK = config.ROOT / "hooks" / "tandem_hook.py"
+LOGIN = config.ROOT / "scripts" / "login.py"
+HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 BREAKAWAY = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
 
 
 def spawn(command: list[str], payload: dict) -> bool:
-    for flags in dict.fromkeys((DETACHED | BREAKAWAY, DETACHED)):
+    for flags in dict.fromkeys((HIDDEN | BREAKAWAY, HIDDEN)):
         try:
             child = subprocess.Popen(
                 command,
@@ -33,3 +35,9 @@ def detach(command: str, payload: dict, log: logging.LoggerAdapter) -> bool:
     detached = spawn([sys.executable, str(HOOK), command], payload)
     log.info("%s %s", command, "detached" if detached else "failed to detach")
     return detached
+
+
+def login(log: logging.LoggerAdapter) -> bool:
+    started = spawn([sys.executable, str(LOGIN), "start", "--automatic"], {})
+    log.info("login %s", "started" if started else "failed to start")
+    return started

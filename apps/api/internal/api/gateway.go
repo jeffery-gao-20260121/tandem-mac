@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/httprate"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
+	spans "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -93,12 +94,13 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusTooManyRequests, "rate_limited", "Too many requests")
 		return
 	}
-	enabled, err := g.services.Uploading(r.Context(), holder)
+	config, err := g.services.Config(r.Context(), holder)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	if !enabled {
+	exclusions := domain.Exclusions(config.Exclusions)
+	if !config.Upload || exclusions.Everything() {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -112,13 +114,28 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var large *http.MaxBytesError
-	sessions, err := stamp(out, holder.Member)
+	request, textual, err := read(out)
 	switch {
 	case errors.As(err, &large):
 		refuse(w, http.StatusRequestEntityTooLarge, "payload_too_large", "The request body is larger than 10 MB")
 		return
 	case err != nil:
 		refuse(w, http.StatusBadRequest, "invalid_request", "The traces cannot be read as OTLP")
+		return
+	}
+	sessions := stamp(request, holder.Member)
+	withheld, err := g.services.Withheld(r.Context(), holder, exclusions, sessions)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	sessions = withhold(request, sessions, withheld)
+	if len(request.ResourceSpans) == 0 {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if err := write(out, request, textual); err != nil {
+		fail(w, r, err)
 		return
 	}
 	result := &outcome{ResponseWriter: w, status: http.StatusOK}
@@ -145,35 +162,36 @@ func (o *outcome) Unwrap() http.ResponseWriter {
 	return o.ResponseWriter
 }
 
-func stamp(r *http.Request, member string) ([]string, error) {
+func read(r *http.Request) (*collector.ExportTraceServiceRequest, bool, error) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Content-Encoding")), "gzip") {
 		reader, err := gzip.NewReader(bytes.NewReader(body))
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if body, err = io.ReadAll(io.LimitReader(reader, limit+1)); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if len(body) > limit {
-			return nil, &http.MaxBytesError{Limit: limit}
+			return nil, false, &http.MaxBytesError{Limit: limit}
 		}
 		r.Header.Del("Content-Encoding")
 	}
 	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	textual := kind == "application/json"
-	var request collector.ExportTraceServiceRequest
+	request := &collector.ExportTraceServiceRequest{}
 	if textual {
-		err = protojson.Unmarshal(body, &request)
+		err = protojson.Unmarshal(body, request)
 	} else {
-		err = proto.Unmarshal(body, &request)
+		err = proto.Unmarshal(body, request)
 	}
-	if err != nil {
-		return nil, err
-	}
+	return request, textual, err
+}
+
+func stamp(request *collector.ExportTraceServiceRequest, member string) []string {
 	var sessions []string
 	owner := &common.KeyValue{Key: identity, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: member}}}
 	foreign := func(attribute *common.KeyValue) bool {
@@ -186,25 +204,52 @@ func stamp(r *http.Request, member string) ([]string, error) {
 		for _, scope := range resource.ScopeSpans {
 			for _, span := range scope.Spans {
 				span.Attributes = append(slices.DeleteFunc(span.Attributes, foreign), owner)
-				for _, attribute := range span.Attributes {
-					if value := attribute.GetValue().GetStringValue(); (attribute.Key == "session.id" || attribute.Key == "langfuse.session.id") && value != "" && !slices.Contains(sessions, value) {
-						sessions = append(sessions, value)
-					}
+				if value := session(span); value != "" && !slices.Contains(sessions, value) {
+					sessions = append(sessions, value)
 				}
 			}
 		}
 	}
+	return sessions
+}
+
+func session(span *spans.Span) string {
+	for _, attribute := range span.Attributes {
+		if value := attribute.GetValue().GetStringValue(); (attribute.Key == "session.id" || attribute.Key == "langfuse.session.id") && value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func withhold(request *collector.ExportTraceServiceRequest, sessions, withheld []string) []string {
+	if len(withheld) == 0 {
+		return sessions
+	}
+	for _, resource := range request.ResourceSpans {
+		for _, scope := range resource.ScopeSpans {
+			scope.Spans = slices.DeleteFunc(scope.Spans, func(span *spans.Span) bool { return slices.Contains(withheld, session(span)) })
+		}
+		resource.ScopeSpans = slices.DeleteFunc(resource.ScopeSpans, func(scope *spans.ScopeSpans) bool { return len(scope.Spans) == 0 })
+	}
+	request.ResourceSpans = slices.DeleteFunc(request.ResourceSpans, func(resource *spans.ResourceSpans) bool { return len(resource.ScopeSpans) == 0 })
+	return slices.DeleteFunc(sessions, func(value string) bool { return slices.Contains(withheld, value) })
+}
+
+func write(r *http.Request, request *collector.ExportTraceServiceRequest, textual bool) error {
+	var body []byte
+	var err error
 	if textual {
-		body, err = protojson.Marshal(&request)
+		body, err = protojson.Marshal(request)
 	} else {
-		body, err = proto.Marshal(&request)
+		body, err = proto.Marshal(request)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	r.Header.Del("Content-Length")
-	return sessions, nil
+	return nil
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

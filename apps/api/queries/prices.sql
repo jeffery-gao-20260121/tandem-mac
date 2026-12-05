@@ -7,10 +7,19 @@ join turns t on t.organization = u.organization and t.session = u.session and t.
 group by u.model;
 
 -- name: Costs :many
-select u.organization, u.session, u.turn, u.model, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h
+select u.organization, u.session, u.turn, u.model, u.input, u.output, u.cache_read, u.cache_write_5m, u.cache_write_1h, u.cost
 from usage u
 join turns t on t.organization = u.organization and t.session = u.session and t.number = u.turn
 where t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz;
+
+-- name: UnpricedModels :many
+select distinct model from usage where cost is null;
+
+-- name: UnpricedUsage :many
+select organization, session, turn, model, input, output, cache_read, cache_write_5m, cache_write_1h, cost
+from usage
+where cost is null and model = any(sqlc.arg(models)::text[])
+limit sqlc.arg(size)::bigint;
 
 -- name: SetCosts :execrows
 update usage u

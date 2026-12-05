@@ -2,7 +2,7 @@
 
 A Claude Code plugin that reports usage stats and conversation traces to Tandem and adds three local commands. It is a fork of the [Langfuse Claude Code observability plugin](https://github.com/langfuse/Claude-Observability-Plugin) v1.2.2 (MIT).
 
-The organization installs it on every employee's computer through Claude Code managed settings, from the marketplace at the root of this repository: see [Rolling out to the organization](#rolling-out-to-the-organization). uv must be on PATH. Each employee runs `/tandem-login` once on each computer to link the plugin to their Tandem account: see [First use](#first-use).
+The organization installs it on every employee's computer through Claude Code managed settings, from the marketplace at the root of this repository: see [Rolling out to the organization](#rolling-out-to-the-organization). uv must be on PATH. When a session starts without a valid token, the plugin opens the Tandem sign-in page in the browser; the employee signs in once on each computer and reporting starts: see [First use](#first-use).
 
 ## Rolling out to the organization
 
@@ -15,7 +15,7 @@ Before you start:
 | Tandem | Deployed and healthy at `https://tandem.mspbots.ai`, see [DEPLOY.md](../../DEPLOY.md) |
 | Platform | `https://agent.mspbots.ai/apps/tandem` is published and serves `/authorize` and `/device`. Tandem has no OIDC sign-in, so employees can link the plugin only there |
 | claude.ai | A Team or Enterprise organization, and its Owner or Primary Owner for step 1 |
-| Computers: Claude Code | v2.1.285 or later, signed in with the company claude.ai account. API keys and third-party providers don't receive server-managed settings, and `/tandem-login` reads the plugin options with `claude plugin configure`, which v2.1.285 added |
+| Computers: Claude Code | v2.1.285 or later, signed in with the company claude.ai account: API keys and third-party providers don't receive server-managed settings. The terminal, the VS Code and JetBrains extensions and the Code tab of Claude Desktop run the plugin; claude.ai and the Chat and Cowork tabs of Claude Desktop don't, because they take their plugins from the claude.ai account |
 | Computers: tools | git and uv on PATH: Claude Code clones the marketplace with git, and uv runs the hooks and scripts |
 | Computers: network | `github.com`, `api.anthropic.com`, `tandem.mspbots.ai`, and PyPI or the uv mirrors IT sets, from which uv fetches Python 3.12 and the hook's dependencies on first use |
 
@@ -59,9 +59,9 @@ In claude.ai, open **Organization settings** → **Claude Code** → **Managed s
 
 - Claude Code fetches server-managed settings at startup and every hour, then registers the marketplace and installs the plugin at the start of the employee's next session.
 - By default Claude Code applies one managed source per computer, server-managed settings first, so keep these keys in the same JSON as the organization's other Claude Code policy. On Enterprise with group configurations, put them in every group's configuration and in **Everyone else**: configurations don't merge.
-- 【需实测】 The settings reference lets managed settings set `pluginConfigs`, keyed by plugin ID, but doesn't say how a managed entry combines with what `/tandem-login` saves for the employee: `TANDEM_TOKEN` in secure storage, `TANDEM_EMAIL` and the two addresses in the user settings. Step 2 tests it; if the computer doesn't reach **Reporting**, remove `pluginConfigs` and have employees set the sign-in address themselves, see [Troubleshooting](#troubleshooting).
+- 【需实测】 The settings reference lets managed settings set `pluginConfigs`, keyed by plugin ID, but doesn't say whether the hooks then receive it as `CLAUDE_PLUGIN_OPTION_TANDEM_LOGIN_URL` and `/tandem-login` as `${user_config.TANDEM_LOGIN_URL}`. Step 2 tests it: if the sign-in page that opens reads `Members do not sign in on this site`, they don't; remove `pluginConfigs` and have employees set the sign-in address themselves, see [Troubleshooting](#troubleshooting).
 
-The plugin goes out through managed settings only, not through **Organization settings** → **Plugins & skills**: organization sync there takes only private or internal repositories on github.com, and a plugin it syncs loads as `tandem-plugin@synced`, while `/tandem-login` and the scripts expect `tandem-plugin@mspbots` and its data folder `tandem-plugin-mspbots`.
+The plugin goes out through managed settings only, not through **Organization settings** → **Plugins & skills**: organization sync there takes only private or internal repositories on github.com, and a plugin it syncs loads as `tandem-plugin@synced`, while the scripts of the skills, which don't receive `CLAUDE_PLUGIN_DATA`, expect the data folder of `tandem-plugin@mspbots`, `tandem-plugin-mspbots`.
 
 ### 2. Check on one computer
 
@@ -74,7 +74,7 @@ The plugin goes out through managed settings only, not through **Organization se
 
 ### 3. Tell the employees
 
-Ask every employee to run `/tandem-login` once on each computer, as in [First use](#first-use). Until then the plugin sends nothing.
+Tell every employee that a browser tab will ask them to sign in to Tandem when Claude Code starts, as in [First use](#first-use). Until they sign in, the plugin sends nothing; if they close the tab, it asks again a day later, or they run `/tandem-login`.
 
 ### MDM or a file instead
 
@@ -103,7 +103,9 @@ In a Claude Code session the same takes `/plugin marketplace add opendesign-os/t
 
 | What runs | Prompts | Why |
 |---|---|---|
-| The hooks: SessionStart and Stop in the background, SessionEnd within 5 seconds | None | Hooks run `uv run --quiet --script "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py" …` as the employee, outside permission rules and the sandbox. On Windows they run in Git Bash when it is installed, otherwise in PowerShell |
+| The hooks: SessionStart and Stop in the background, SessionEnd within 5 seconds | None | Hooks run `uv run --quiet --script "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py" …` as the employee, outside permission rules and the sandbox. On Windows they run in Git Bash when it is installed, otherwise in PowerShell. The processes they start in the background, for the conversation upload, the end of a session and the sign-in, have no console window |
+| The sign-in that the SessionStart hook starts without a valid token | None | It opens the default browser and listens on `127.0.0.1` for 10 minutes at most |
+| The token in Windows Credential Manager | None | A generic credential `tandem-plugin` of the employee's Windows account, read by the hooks and written by the sign-in |
 | `uv run` in `/tandem-login`, `/tandem-weekly` and `/tandem-find` | None | Each skill's `allowed-tools` pre-approves `Bash(uv run:*)` and `PowerShell(uv run:*)` for its turn; on Windows Claude Code runs them with the PowerShell tool, which is on by default for claude.ai accounts. The pre-approval holds even when the organization sets `allowManagedPermissionRulesOnly`, because the marketplace is declared in the managed `extraKnownMarketplaces` (v2.1.284 or later) |
 | Anything else Claude runs | As usual | The employee's permission settings |
 
@@ -111,30 +113,29 @@ In a Claude Code session the same takes `/plugin marketplace add opendesign-os/t
 
 Each employee, once on each computer:
 
-1. Start Claude Code signed in with the company claude.ai account. If `/tandem-login` isn't there yet, run `/reload-plugins` or start Claude Code again.
-2. Run `/tandem-login`. A browser window opens `https://agent.mspbots.ai/apps/tandem/authorize`, and Claude shows the full address in case no window appears. If Claude asks whether the plugin is installed for the user, the project or locally, answer user.
-3. Sign in there if the page asks. The tab then reads `Tandem received the sign-in. Go back to Claude Code to finish; you can close this tab.`
-4. Claude says you are signed in as your email, and that after a restart your usage is reported, starting with the sessions of the last 30 days on this computer.
-5. Start Claude Code again and use it for one turn.
-6. Open `https://agent.mspbots.ai/apps/tandem`, which takes you into Tandem, then **Workspace** → **My plugin**. The card reads **Reporting**, with the time of the last report and the plugin version. **Not reported yet** means the token is issued and no turn has arrived; **Not linked** means your account has no valid token.
+1. Start Claude Code signed in with the company claude.ai account. The plugin opens `https://agent.mspbots.ai/apps/tandem/authorize` in the default browser. If no page opens, for example because the plugin arrived during this session, start Claude Code again or run `/tandem-login`.
+2. Sign in there if the page asks. The tab then reads `Tandem is connected for <your email>. You can close this tab.`
+3. Keep working. Your usage is reported from the end of the current turn, without a restart; the sessions of the last 30 days on this computer follow in the background from the next session start.
+4. Open `https://agent.mspbots.ai/apps/tandem`, which takes you into Tandem, then **Workspace** → **My plugin**. The card reads **Reporting**, with the time of the last report and the plugin version. **Not reported yet** means the token is issued and no turn has arrived; **Not linked** means your account has no valid token.
 
-Without a browser on the computer, such as over SSH, `/tandem-login` switches to a code by itself; to ask for one, run `/tandem-login --code`, open the link it shows on any device, check the 8-letter code and approve it within 10 minutes.
-
-【需实测】 The question in step 2: a plugin that managed settings install has the scope `managed` in `claude plugin list --json`, which `scripts/login.py` doesn't look for. With the answer user, it saves the token with `claude plugin install --scope user`, which also installs the plugin at user scope.
+If you close the page without signing in, the plugin asks again a day later; to sign in before that, run `/tandem-login`. Without a browser on the computer, such as over SSH, `/tandem-login` switches to a code by itself; to ask for one, run `/tandem-login --code`, open the link it shows on any device, check the 8-letter code and approve it within 10 minutes.
 
 ## Signing in
 
-`/tandem-login` gets the plugin a personal token from Tandem, which is its OAuth 2.0 authorization server; the client is `tandem-plugin`. It runs `scripts/login.py start` and then `scripts/login.py wait`; each `wait` returns after about 90 seconds and Claude runs it again while it reports `pending`. There are two forms:
+The plugin gets a personal token from Tandem, which is its OAuth 2.0 authorization server; the client is `tandem-plugin`. `scripts/login.py` does all of it:
 
-- **Browser** (the default): the authorization code flow with PKCE (RFC 7636) and a loopback redirect (RFC 8252). `start` hands a state and a code verifier to a background process that listens on `http://127.0.0.1:<free port>/callback` and outlives the script, then opens `<sign-in address>/authorize` in the browser and prints the address in case no window appears. The employee signs in there and the page sends the browser back to the listener with a code, without anything to approve; `wait` exchanges the code and the verifier at `/v1/token`. The listener stops after the callback, after 10 minutes, or as soon as that sign-in is over.
-- **User code**: the device authorization of RFC 8628. `start --code` asks Tandem for a code and shows `<sign-in address>/device?user_code=…`; the employee checks the code on that page and approves it, and `wait` polls until then. `start` falls back to it by itself in SSH sessions, on Linux without `DISPLAY` or `WAYLAND_DISPLAY`, without a browser, or when the listener does not start within 5 seconds.
+- **Automatically**: when a session starts without a token, or Tandem refuses the token, the SessionStart hook runs `login.py start --automatic` in the background, which starts the browser sign-in below. It doesn't when a sign-in started in the last 24 hours and didn't succeed, or when the computer has no browser to show.
+- **Browser** (also the default of `/tandem-login`): the authorization code flow with PKCE (RFC 7636) and a loopback redirect (RFC 8252). `start` hands a state and a code verifier to a background process that listens on `http://127.0.0.1:<free port>/callback` and outlives the script, then opens `<sign-in address>/authorize` in the browser and prints the address in case no window appears. The employee signs in there and the page sends the browser back to the listener with a code, without anything to approve; the listener exchanges the code and the verifier at `/v1/token`, stores the token and shows the result in the tab. It stops after the callback, after 10 minutes, or as soon as another sign-in starts.
+- **User code**: the device authorization of RFC 8628, from `/tandem-login` only. `start --code` asks Tandem for a code and shows `<sign-in address>/device?user_code=…`; the employee checks the code on that page and approves it, and `wait` polls until then. `start` falls back to it by itself in SSH sessions, on Linux without `DISPLAY` or `WAYLAND_DISPLAY`, without a browser, or when the listener does not start within 5 seconds.
 
-Either way the token and the email are written into the plugin options in the scope the plugin is installed in (`claude plugin list` tells it; `--scope user|project|local` sets it when it cannot tell). The sign-in in progress is kept in `login.json` in the plugin data folder and removed when it ends.
+`/tandem-login` runs `scripts/login.py start` and then `scripts/login.py wait`; each `wait` returns after about 90 seconds and Claude runs it again while it reports `pending`.
+
+The token goes into Windows Credential Manager through keyring, as the generic credential `tandem-plugin` whose user name is the Tandem address; it is never written into the plugin options or a file. The hooks read it every time they run, so a new token is used at once. The sign-in in progress, and the last one started automatically, are kept in `login.json` in the plugin data folder.
 
 Two options set the addresses:
 
 - `TANDEM_URL`: the address of Tandem, `https://tandem.mspbots.ai` unless set; the hooks, the content upload and the token requests of `login.py` use it. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:39300`.
-- `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages `/tandem-login` opens; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues. When Tandem has no OIDC sign-in configured, its own pages only tell the employee that member sign-in is closed, so the plugin must be installed with `TANDEM_LOGIN_URL` set to such an application, as in [Rolling out to the organization](#rolling-out-to-the-organization).
+- `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages the plugin opens; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues. When Tandem has no OIDC sign-in configured, its own pages only tell the employee that member sign-in is closed, so the plugin must be installed with `TANDEM_LOGIN_URL` set to such an application, as in [Rolling out to the organization](#rolling-out-to-the-organization).
 
 The hooks, the events, the modules in `hooks/tandem` and the commands are described in [docs/layers/端侧层.md](../../docs/layers/端侧层.md), the files the plugin keeps on the computer in [docs/layers/数据层.md](../../docs/layers/数据层.md#员工电脑上的数据).
 
@@ -145,8 +146,9 @@ The hooks, the events, the modules in `hooks/tandem` and the commands are descri
   - `repository`: the git remote of the working directory (`origin`, otherwise the first remote) as `host/path`, without the scheme, credentials, port and `.git`, for example `github.com/mspbots/tandem`. Remotes without a host, such as local paths, give none.
   - `folder`: the last segment of the working directory, `(home)` for the home directory.
   - `project`: the Tandem project from `.tandem.json`, see [Pinning a repository to a project](#pinning-a-repository-to-a-project).
-- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off. Each field is cut at the length Tandem sets, 20,000 characters unless the organization changes it; 0 means fields are not cut.
+- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off. Fields are uploaded in full unless the organization sets a length in Tandem (`max_chars`), and then each field is cut at that length.
 - **Earlier sessions**: the first time a token is used on a computer, the sessions of the last 30 days in the `projects` folder of the Claude Code configuration (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`) are sent as well, as usage stats and, when uploads are on, conversations. They go out in the background over the next session starts, at most 500 events each time.
+- **Exclusions**: Tandem's system administrator can exclude repositories, folders, projects or members from reporting, under **System** → **Upload exclusions**. At each session start the plugin fetches the exclusions that apply to the signed-in member with the other settings and drops the matching usage stats events on the computer; once an event of a session matches, the conversation of that session is not uploaded either. Tandem drops matching data on arrival too, so an exclusion added in the middle of a session holds before the plugin fetches it. **My plugin** lists the exclusions that apply to the employee.
 
 ## Pinning a repository to a project
 
@@ -166,18 +168,18 @@ The plugin uses the nearest `.tandem.json` from the working directory up, so the
 | `/plugin` → **Errors**: `Command 'git' not found or is in an unsafe location` | git isn't on PATH | Install Git for Windows, open a new terminal, check `git --version`, start Claude Code again |
 | `/plugin` → **Errors**: `Git clone timed out after 120s` | `github.com` is slow or blocked | Open access to `github.com`, start Claude Code again |
 | `uv` is not recognized | uv isn't installed or isn't on PATH | `winget install --id=astral-sh.uv -e`, open a new terminal, start Claude Code again |
-| Claude asks where the plugin is installed | See the note under [First use](#first-use) | Answer user |
-| The sign-in page reads `Members do not sign in on this site` | `TANDEM_LOGIN_URL` is empty, so `/tandem-login` opened Tandem's own page | `/plugin configure tandem-plugin@mspbots`, set **Sign-in address** to `https://agent.mspbots.ai/apps/tandem`, run `/tandem-login` again |
+| No sign-in page when Claude Code starts | A sign-in started less than a day ago and didn't finish, the plugin arrived during the session, or the computer has no browser | Run `/tandem-login` |
+| The sign-in page reads `Members do not sign in on this site` | `TANDEM_LOGIN_URL` is empty, so the plugin opened Tandem's own page | `/plugin configure tandem-plugin@mspbots`, set **Sign-in address** to `https://agent.mspbots.ai/apps/tandem`, run `/tandem-login` |
 | `The sign-in expired after 10 minutes. Run /tandem-login again.` | The page wasn't finished in time | Run `/tandem-login` again |
-| No browser window | No browser on the computer | Open the address Claude shows, or run `/tandem-login --code` |
-| **My plugin** stays at **Not reported yet** | Claude Code wasn't started again after signing in, or the hooks fail | Start Claude Code again and use one turn. For details, turn on **Debug logging** in `/plugin configure tandem-plugin@mspbots` and read `%USERPROFILE%\.claude\plugins\data\tandem-plugin-mspbots\logs\tandem.log` |
+| No browser window from `/tandem-login` | No browser on the computer | Open the address Claude shows, or run `/tandem-login --code` |
+| **My plugin** stays at **Not reported yet** | No turn has ended since signing in, or the hooks fail | Use Claude Code for one turn. For details, turn on **Debug logging** in `/plugin configure tandem-plugin@mspbots` and read `%USERPROFILE%\.claude\plugins\data\tandem-plugin-mspbots\logs\tandem.log` |
 | **Upgrade** on **My plugin** | The plugin is older than the minimum version shown next to it | `claude plugin marketplace update mspbots`, then `claude plugin update tandem-plugin@mspbots`, then start Claude Code again and use one turn |
 
 To stop the plugin:
 
-- **For everyone**: in the managed settings, set `"tandem-plugin@mspbots": false` under `enabledPlugins`, which blocks the plugin at every scope, including copies installed by hand, and revoke the tokens in Tandem under **Admin** → **Tokens**. 【需实测】 Whether Claude Code then deletes the plugin's files and data folder from each computer.
-- **For one employee**: employees can't turn off or uninstall a plugin that managed settings install. Revoke their tokens under **Admin** → **Tokens**; their computers stop reporting at once. An employee who wants to send usage stats only turns off **Upload conversations** in `/plugin configure tandem-plugin@mspbots`.
-- **A copy installed by hand**: `claude plugin uninstall tandem-plugin@mspbots --scope user`; when no other scope has the plugin, this also deletes its options, token and data folder.
+- **For everyone**: in the managed settings, set `"tandem-plugin@mspbots": false` under `enabledPlugins`, which blocks the plugin at every scope, including copies installed by hand, and revoke the tokens in Tandem under **Admin** → **Tokens**. 【需实测】 Whether Claude Code then deletes the plugin's files and data folder from each computer. The token stays in Windows Credential Manager either way.
+- **For one employee**: employees can't turn off or uninstall a plugin that managed settings install. Revoke their tokens under **Admin** → **Tokens**; their computers stop reporting at once, and the plugin asks them to sign in again at the next session start. An employee who wants to send usage stats only turns off **Upload conversations** in `/plugin configure tandem-plugin@mspbots`. To keep one employee's data out of Tandem without asking them to sign in again, the system administrator adds an exclusion with only their email.
+- **A copy installed by hand**: `claude plugin uninstall tandem-plugin@mspbots --scope user`; when no other scope has the plugin, this also deletes its options and data folder. The token stays in Windows Credential Manager: remove the generic credential `tandem-plugin` under **Control Panel** → **Credential Manager** → **Windows Credentials**.
 
 ## Tests
 
@@ -186,7 +188,7 @@ uv run --group dev pytest tests/tandem
 uv run --group dev pytest
 ```
 
-The first command runs the wrapper tests, the second adds the upstream tests. The upstream tests assume POSIX: on Windows, seven of them fail because of `HOME`, `fcntl` locks and the log encoding. Run the full suite on Linux.
+The first command runs the wrapper tests, the second adds the upstream tests. The wrapper tests swap Windows Credential Manager for an in-memory keyring; on Windows, one of them starts a real background process to check that it has no console window. The upstream tests assume POSIX: on Windows, seven of them fail because of `HOME`, `fcntl` locks and the log encoding. Run the full suite on Linux.
 
 ## Merging upstream
 

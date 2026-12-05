@@ -50,7 +50,7 @@ Tandem 的接入层和服务层：插件和外部应用的接口、SCIM 接口�
 | `openapi` | 输出接口契约 |
 | `health` | 请求本机的 `/healthz`，容器健康检查用 |
 | `keys create --name … --permissions <系统权限，逗号分隔> [--expires-in-days N]` | 新建系统级 API key，完整的 key 只输出这一次；权限从 `system.organizations.write`、`system.organizations.delete`、`system.members.write`、`system.members.read`、`system.keys.write`、`system.conversations.read` 里选。没有网站时用它引导，外部应用再用这把 key 注册组织和成员、签发 key |
-| `tasks run cleanup`、`tasks run silence`、`tasks run attribution`、`tasks run prices` | 立即执行一次定时任务；别的进程正在执行它时跳过，输出 `skipped`；`prices` 只检查能否从 Langfuse 取到价格表 |
+| `tasks run cleanup`、`tasks run silence`、`tasks run attribution`、`tasks run prices` | 立即执行一次定时任务；别的进程正在执行它时跳过，输出 `skipped`；`prices` 从 Langfuse 取一次价格表，给还没有费用、模型已经有价格的用量补上费用 |
 
 除 `openapi` 和 `health` 外的命令都要读配置、连接统计库，连接时同样执行迁移；在容器里用 `docker exec <容器> /api <命令>`（本地是 `docker compose -f deploy/compose.yaml exec api /api <命令>`），容器的查法见 [DEPLOY.md](../../DEPLOY.md#首次部署后)。命令行的操作记入审计，操作人是 `system`。
 

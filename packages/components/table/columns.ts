@@ -39,6 +39,8 @@ export interface Remote<T> {
   facets: Facets
   more: boolean
   loading: boolean
+  pending: boolean
+  error: unknown
   next: () => void
   download?: () => void
 }

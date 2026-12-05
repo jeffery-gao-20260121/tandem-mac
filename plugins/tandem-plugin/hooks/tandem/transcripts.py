@@ -1,7 +1,8 @@
 import json
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from tandem import config
 
@@ -28,7 +29,7 @@ def moment(row: dict) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+        return datetime.fromisoformat(value).astimezone()
     except ValueError:
         return None
 

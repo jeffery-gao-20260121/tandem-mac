@@ -48,6 +48,7 @@ import { Route as ShellOrgProjectsRouteImport } from './routes/_shell/org/projec
 import { Route as ShellOrgUnitsRouteImport } from './routes/_shell/org/units'
 import { Route as ShellSystemIndexRouteImport } from './routes/_shell/system/index'
 import { Route as ShellSystemAuditRouteImport } from './routes/_shell/system/audit'
+import { Route as ShellSystemExclusionsRouteImport } from './routes/_shell/system/exclusions'
 import { Route as ShellSystemKeysRouteImport } from './routes/_shell/system/keys'
 import { Route as ShellSystemOrganizationsRouteImport } from './routes/_shell/system/organizations'
 import { Route as ShellSystemPricesRouteImport } from './routes/_shell/system/prices'
@@ -380,6 +381,16 @@ const ShellSystemAuditRoute = ShellSystemAuditRouteImport.update({
     'default',
   ),
 })
+const ShellSystemExclusionsRoute = ShellSystemExclusionsRouteImport.update({
+  id: '/exclusions',
+  path: '/exclusions',
+  getParentRoute: () => ShellSystemRouteRoute,
+} as any).update({
+  component: lazyRouteComponent(
+    () => import('./routes/_shell/system/exclusions.component.vue'),
+    'default',
+  ),
+})
 const ShellSystemKeysRoute = ShellSystemKeysRouteImport.update({
   id: '/keys',
   path: '/keys',
@@ -529,6 +540,7 @@ export interface FileRoutesByFullPath {
   '/org/projects': typeof ShellOrgProjectsRoute
   '/org/units': typeof ShellOrgUnitsRoute
   '/system/audit': typeof ShellSystemAuditRoute
+  '/system/exclusions': typeof ShellSystemExclusionsRoute
   '/system/keys': typeof ShellSystemKeysRoute
   '/system/organizations': typeof ShellSystemOrganizationsRoute
   '/system/prices': typeof ShellSystemPricesRoute
@@ -570,6 +582,7 @@ export interface FileRoutesByTo {
   '/org/projects': typeof ShellOrgProjectsRoute
   '/org/units': typeof ShellOrgUnitsRoute
   '/system/audit': typeof ShellSystemAuditRoute
+  '/system/exclusions': typeof ShellSystemExclusionsRoute
   '/system/keys': typeof ShellSystemKeysRoute
   '/system/organizations': typeof ShellSystemOrganizationsRoute
   '/system/prices': typeof ShellSystemPricesRoute
@@ -621,6 +634,7 @@ export interface FileRoutesById {
   '/_shell/org/projects': typeof ShellOrgProjectsRoute
   '/_shell/org/units': typeof ShellOrgUnitsRoute
   '/_shell/system/audit': typeof ShellSystemAuditRoute
+  '/_shell/system/exclusions': typeof ShellSystemExclusionsRoute
   '/_shell/system/keys': typeof ShellSystemKeysRoute
   '/_shell/system/organizations': typeof ShellSystemOrganizationsRoute
   '/_shell/system/prices': typeof ShellSystemPricesRoute
@@ -672,6 +686,7 @@ export interface FileRouteTypes {
     | '/org/projects'
     | '/org/units'
     | '/system/audit'
+    | '/system/exclusions'
     | '/system/keys'
     | '/system/organizations'
     | '/system/prices'
@@ -713,6 +728,7 @@ export interface FileRouteTypes {
     | '/org/projects'
     | '/org/units'
     | '/system/audit'
+    | '/system/exclusions'
     | '/system/keys'
     | '/system/organizations'
     | '/system/prices'
@@ -763,6 +779,7 @@ export interface FileRouteTypes {
     | '/_shell/org/projects'
     | '/_shell/org/units'
     | '/_shell/system/audit'
+    | '/_shell/system/exclusions'
     | '/_shell/system/keys'
     | '/_shell/system/organizations'
     | '/_shell/system/prices'
@@ -1048,6 +1065,13 @@ declare module '@tanstack/vue-router' {
       preLoaderRoute: typeof ShellSystemAuditRouteImport
       parentRoute: typeof ShellSystemRouteRoute
     }
+    '/_shell/system/exclusions': {
+      id: '/_shell/system/exclusions'
+      path: '/exclusions'
+      fullPath: '/system/exclusions'
+      preLoaderRoute: typeof ShellSystemExclusionsRouteImport
+      parentRoute: typeof ShellSystemRouteRoute
+    }
     '/_shell/system/keys': {
       id: '/_shell/system/keys'
       path: '/keys'
@@ -1267,6 +1291,7 @@ const ShellOrgRouteRouteWithChildren = ShellOrgRouteRoute._addFileChildren(
 
 interface ShellSystemRouteRouteChildren {
   ShellSystemAuditRoute: typeof ShellSystemAuditRoute
+  ShellSystemExclusionsRoute: typeof ShellSystemExclusionsRoute
   ShellSystemKeysRoute: typeof ShellSystemKeysRoute
   ShellSystemOrganizationsRoute: typeof ShellSystemOrganizationsRoute
   ShellSystemPricesRoute: typeof ShellSystemPricesRoute
@@ -1275,6 +1300,7 @@ interface ShellSystemRouteRouteChildren {
 
 const ShellSystemRouteRouteChildren: ShellSystemRouteRouteChildren = {
   ShellSystemAuditRoute: ShellSystemAuditRoute,
+  ShellSystemExclusionsRoute: ShellSystemExclusionsRoute,
   ShellSystemKeysRoute: ShellSystemKeysRoute,
   ShellSystemOrganizationsRoute: ShellSystemOrganizationsRoute,
   ShellSystemPricesRoute: ShellSystemPricesRoute,

@@ -121,17 +121,7 @@
     | HTTPS | 关 |
     | Middlewares | 留空 |
 
-14. 应用 → Advanced → Cluster Settings → Swarm Settings → Health Check → Save Health Check：
-
-    | 字段 | 值 |
-    |---|---|
-    | Test Commands | Add Command 三次：`CMD`、`/api`、`health` |
-    | Interval (nanoseconds) | `30000000000` |
-    | Timeout (nanoseconds) | `10000000000` |
-    | Start Period (nanoseconds) | `30000000000` |
-    | Retries | `3` |
-
-    【需实测】旧版 Dokploy 这里是 JSON 输入框，填 `{"Test": ["CMD", "/api", "health"], "Interval": 30000000000, "Timeout": 10000000000, "StartPeriod": 30000000000, "Retries": 3}`。
+14. 应用 → Advanced → Cluster Settings → Swarm Settings → Health Check：不填，镜像自带。填过的点 Clear → Save Health Check，下次 Deploy 生效。
 
 15. 镜像分发（多节点集群才需要，二选一）：
 
@@ -233,7 +223,7 @@
 
 26. OIDC 登录（开放成员直接登录时才需要）：身份提供方登记 Web 应用，回调地址 `https://tandem.mspbots.ai/api/auth/callback`，scope `openid email profile`；应用 → Environment 加 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`（身份提供方提供）→ Save → General → Deploy。
 
-27. 模型价格（缺价格时）：Langfuse → 项目 → Settings → Models：新增模型，match pattern 匹配“系统 → 模型价格”页上列出的模型 ID，填价格；10 分钟后 Tandem → 系统 → 模型价格 → 按新价格重算 → 选开始和结束日期。
+27. 模型价格（缺价格时）：Langfuse → 项目 → Settings → Models：新增模型，match pattern 匹配“系统 → 模型价格”页上列出的模型 ID，填价格；Tandem 10 分钟内同步价格表，自动补上这些模型之前没有费用的用量，不用重算。改了已有模型的价格、要用于已入库的数据时：10 分钟后 Tandem → 系统 → 模型价格 → 按新价格重算 → 选开始和结束日期。
 
 ## 更新
 
@@ -269,6 +259,7 @@
 | `type "ltree" does not exist` | 第 3 步和 `DATABASE_URL` 里的 `search_path` 都改成 `tandem,public` |
 | `prepared statement ... already exists` | 直接连 Postgres，或 PgBouncer 改成会话模式 |
 | `pull access denied for tandem-xxxx` | 做第 15 步 |
+| 502 `Bad Gateway`，任务反复重启 | 主节点执行 `docker service inspect <App Name> --format '{{json .Spec.TaskTemplate.ContainerSpec.Healthcheck}}'`，不是 `null` 就做第 14 步再 Deploy；急用时执行 `docker service update --no-healthcheck <App Name>` |
 | `404 page not found` | 核对第 13 步的 Host |
 | Logs 列出缺的或格式不对的变量 | 核对第 10 步 |
 | `/healthz` 返回 503 | `db` 是 `error` 时核对 `DATABASE_URL`；`langfuse` 是 `error` 时核对 `LANGFUSE_*` |

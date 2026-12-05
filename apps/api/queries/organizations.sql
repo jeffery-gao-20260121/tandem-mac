@@ -89,6 +89,9 @@ delete from groups where organization = $1;
 -- name: EraseMembers :execrows
 delete from members where organization = $1;
 
+-- name: EraseExclusions :execrows
+delete from exclusions where organization = sqlc.arg(organization)::uuid;
+
 -- name: EraseUnits :execrows
 delete from units where organization = $1;
 

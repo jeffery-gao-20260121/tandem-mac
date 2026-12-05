@@ -132,3 +132,27 @@ def test_labels_of_a_git_repository(labels, tmp_path, monkeypatch):
         subprocess.run(["git", "-C", str(root), *arguments], check=True)
     (root / ".tandem.json").write_text('{"project": "billing"}', encoding="utf-8")
     assert labels.labels(str(root / "src")) == {"repository": "github.com/mspbots/tandem", "folder": "src", "project": "billing"}
+
+
+@pytest.mark.parametrize(
+    ("pattern", "value", "matched"),
+    [
+        ("github.com/acme/*", "github.com/acme/secret", True),
+        ("github.com/acme/*", "github.com/other/secret", False),
+        ("*SECRET*", "my-secret-notes", True),
+        ("secret", "secret-notes", False),
+        ("a.b", "axb", False),
+        ("*", "", True),
+    ],
+)
+def test_patterns_match_the_whole_value_ignoring_case(labels, pattern, value, matched):
+    assert labels.like(pattern, value) is matched
+
+
+def test_a_rule_excludes_when_every_key_matches(labels):
+    rules = [{"repository": "github.com/acme/*", "folder": "private-*"}]
+    assert labels.excluded(rules, {"repository": "github.com/acme/app", "folder": "private-notes"})
+    assert not labels.excluded(rules, {"repository": "github.com/acme/app", "folder": "work"})
+    assert not labels.excluded(rules, {"folder": "private-notes"})
+    assert labels.excluded([{}], {})
+    assert not labels.excluded([], {"folder": "work"})

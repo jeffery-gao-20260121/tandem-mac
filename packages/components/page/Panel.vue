@@ -19,7 +19,7 @@ const { stop } = useIntersectionObserver(
     shown.value = true
     stop()
   },
-  { root: () => unrefElement(card)?.closest('main'), rootMargin: '200px', immediate: props.lazy },
+  { root: () => unrefElement(card)?.closest<HTMLElement>('[data-scroll-restoration-id]'), rootMargin: '200px', immediate: props.lazy },
 )
 </script>
 

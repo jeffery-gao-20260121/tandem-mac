@@ -2,7 +2,10 @@
 name = "tandem-plugin"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "keyring>=25.7,<26",
+  "diskcache>=5.6,<6",
+]
 
 [dependency-groups]
 dev = [

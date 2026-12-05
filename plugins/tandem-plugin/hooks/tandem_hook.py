@@ -3,13 +3,15 @@
 # requires-python = ">=3.12"
 # dependencies = [
 #   "langfuse>=4.7,<5",
+#   "keyring>=25.7,<26",
+#   "diskcache>=5.6,<6",
 # ]
 # ///
 import json
 import os
 import sys
 
-from tandem import config
+from tandem import background, config, log
 
 PARENTS = ("CC_LANGFUSE_TRACEPARENT", "CC_LANGFUSE_PARENT_TRACE_ID", "CC_LANGFUSE_PARENT_SPAN_ID")
 
@@ -39,15 +41,17 @@ def parse(raw: str) -> dict:
 
 
 def main(arguments: list[str]) -> int:
-    if os.environ.get("TANDEM_INTERNAL") == "1":
-        return 0
     command = arguments[0] if arguments else ""
+    if command == "trace":
+        from tandem import content
+
+        return content.trace()
     settings = config.load()
     if not settings.token and command != "--selftest":
+        if command == "session-start":
+            background.login(log.logger(command, "", settings.debug))
         return 0
     prepare(settings)
-    from tandem import background, log
-
     payload = {} if command == "--selftest" else parse(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
     logger = log.logger(command, str(payload.get("session_id") or ""), settings.debug)
     if command == "session-end" and background.detach("finish", payload, logger):

@@ -15,20 +15,39 @@ def upstream(hook_module, tmp_path, monkeypatch):
     monkeypatch.setattr(langfuse_hook, "STATE_FILE", folder / "langfuse_state.json")
     monkeypatch.setattr(langfuse_hook, "LOCK_FILE", folder / "langfuse_state.lock")
     monkeypatch.setattr(langfuse_hook, "LOG_FILE", folder / "langfuse_hook.log")
+    for name in ("flush_and_shutdown_langfuse_client", "build_session_history", "emit_turn_observations"):
+        monkeypatch.setattr(langfuse_hook, name, getattr(langfuse_hook, name))
     return langfuse_hook
+
+
+@pytest.fixture(autouse=True)
+def vault(monkeypatch):
+    import keyring
+    from tandem import config
+
+    values = {}
+    monkeypatch.setattr(keyring, "get_password", lambda service, username: values.get((service, username)))
+    monkeypatch.setattr(keyring, "set_password", lambda service, username, password: values.__setitem__((service, username), password))
+    config.token.cache_clear()
+    yield values
+    config.token.cache_clear()
 
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    from tandem import config, progress, sender
+    from tandem import config, content, progress, sender
 
     folder = tmp_path / "data"
     monkeypatch.setattr(config, "DATA", folder)
     monkeypatch.setattr(config, "CACHE", folder / "config.json")
+    monkeypatch.setattr(content, "UPLOADS", folder / "uploads")
     monkeypatch.setattr(progress, "FOLDER", folder / "state")
     monkeypatch.setattr(sender, "HALT", folder / "halt")
+    monkeypatch.setattr(sender, "PAUSE", folder / "pause")
     monkeypatch.setattr(sender, "OUTBOX", folder / "outbox")
-    return folder
+    content.queue.cache_clear()
+    yield folder
+    content.queue.cache_clear()
 
 
 @pytest.fixture
