@@ -41,7 +41,6 @@ In claude.ai, open **Organization settings** → **Claude Code** → **Managed s
   "pluginConfigs": {
     "tandem-plugin@mspbots": {
       "options": {
-        "TANDEM_URL": "https://tandem.mspbots.ai",
         "TANDEM_LOGIN_URL": "https://agent.mspbots.ai/apps/tandem"
       }
     }
@@ -56,12 +55,11 @@ In claude.ai, open **Organization settings** → **Claude Code** → **Managed s
 | `sparsePaths` | `.claude-plugin`, `plugins` | The two folders the marketplace uses; computers check out only these |
 | `autoUpdate` | `true` | Computers update the plugin in the background, see [Releasing](#releasing) |
 | Key under `enabledPlugins` and `pluginConfigs` | `tandem-plugin@mspbots` | `name` of the plugin's entry in `marketplace.json`, `@`, the marketplace name. `true` installs the plugin and keeps it on; employees can't turn it off |
-| `TANDEM_URL` | `https://tandem.mspbots.ai` | The Tandem address above. The plugin has no built-in address: until it is set, the hooks send nothing and `/tandem-login` stops with `The Tandem address is not set` |
-| `TANDEM_LOGIN_URL` | `https://agent.mspbots.ai/apps/tandem` | The platform address above: the sign-in page the plugin opens by itself when a session starts without a valid token. `/tandem-login <address>` signs in on another site for one sign-in |
+| `TANDEM_LOGIN_URL` | `https://agent.mspbots.ai/apps/tandem` | The platform address above: the sign-in page the plugin opens by itself when a session starts without a valid token. `/tandem-login <address>` signs in on another site for one sign-in. `TANDEM_URL` is left out: its default is `https://tandem.mspbots.ai` |
 
 - Claude Code fetches server-managed settings at startup and every hour, then registers the marketplace and installs the plugin at the start of the employee's next session.
 - By default Claude Code applies one managed source per computer, server-managed settings first, so keep these keys in the same JSON as the organization's other Claude Code policy. On Enterprise with group configurations, put them in every group's configuration and in **Everyone else**: configurations don't merge.
-- 【需实测】 The settings reference lets managed settings set `pluginConfigs`, keyed by plugin ID, but doesn't say whether the hooks then receive the options as `CLAUDE_PLUGIN_OPTION_<option>` and `/tandem-login` as `${user_config.<option>}`. Step 2 tests it: if no sign-in page opens and `/tandem-login` stops with `The Tandem address is not set`, they don't; remove `pluginConfigs` and have employees set both addresses themselves, see [Troubleshooting](#troubleshooting).
+- 【需实测】 The settings reference lets managed settings set `pluginConfigs`, keyed by plugin ID, but doesn't say whether the hooks then receive it as `CLAUDE_PLUGIN_OPTION_TANDEM_LOGIN_URL` and `/tandem-login` as `${user_config.TANDEM_LOGIN_URL}`. Step 2 tests it: if the sign-in page that opens reads `Members do not sign in on this site`, they don't; remove `pluginConfigs` and have employees set the sign-in address themselves, see [Troubleshooting](#troubleshooting).
 
 The plugin goes out through managed settings only, not through **Organization settings** → **Plugins & skills**: organization sync there takes only private or internal repositories on github.com, and a plugin it syncs loads as `tandem-plugin@synced`, while the scripts of the skills, which don't receive `CLAUDE_PLUGIN_DATA`, expect the data folder of `tandem-plugin@mspbots`, `tandem-plugin-mspbots`.
 
@@ -71,7 +69,7 @@ The plugin goes out through managed settings only, not through **Organization se
 |---|---|
 | Claude Code, started again: `/status` | **Setting sources** lists `Enterprise managed settings (remote)`. If not, the `Managed settings (remote)` line of `claude doctor` tells why the fetch failed or was skipped |
 | Claude Code: `/plugin` → **Installed** | `tandem-plugin` at **Managed** scope. The first session clones the marketplace in the background; if the plugin isn't listed yet, run `/reload-plugins` or start Claude Code again |
-| Shell: `claude plugin configure tandem-plugin@mspbots` | `TANDEM_URL` and `TANDEM_LOGIN_URL` marked `set` |
+| Shell: `claude plugin configure tandem-plugin@mspbots` | `TANDEM_LOGIN_URL` marked `set` |
 | The same computer | [First use](#first-use) through to **Reporting** on **My plugin** |
 
 ### 3. Tell the employees
@@ -96,10 +94,10 @@ On a computer outside the managed settings, such as one for testing a change, in
 
 ```
 claude plugin marketplace add opendesign-os/tandem --sparse .claude-plugin plugins
-claude plugin install tandem-plugin@mspbots --config TANDEM_URL=https://tandem.mspbots.ai --config TANDEM_LOGIN_URL=https://agent.mspbots.ai/apps/tandem
+claude plugin install tandem-plugin@mspbots --config TANDEM_LOGIN_URL=https://agent.mspbots.ai/apps/tandem
 ```
 
-In a Claude Code session the same takes `/plugin marketplace add opendesign-os/tandem`, then `/plugin install tandem-plugin@mspbots` with **Install for you (user scope)**, then `/plugin configure tandem-plugin@mspbots` to fill in **Tandem address** and **Sign-in address**. Auto-update is off for a marketplace added by hand: turn it on in `/plugin` → **Marketplaces**, or update with the commands under [Releasing](#releasing).
+In a Claude Code session the same takes `/plugin marketplace add opendesign-os/tandem`, then `/plugin install tandem-plugin@mspbots` with **Install for you (user scope)**, then `/plugin configure tandem-plugin@mspbots` to fill in **Sign-in address**. Auto-update is off for a marketplace added by hand: turn it on in `/plugin` → **Marketplaces**, or update with the commands under [Releasing](#releasing).
 
 ### Permissions on employees' computers
 
@@ -136,7 +134,7 @@ The token goes into Windows Credential Manager through keyring, as the generic c
 
 Two options set the addresses:
 
-- `TANDEM_URL`: the address of Tandem, required; the hooks, the content upload and the token requests of `login.py` use it. The plugin has no built-in address: until the option is set, the hooks send nothing and `login.py` stops with `The Tandem address is not set`. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:39300`.
+- `TANDEM_URL`: the address of Tandem, `https://tandem.mspbots.ai` unless set; the hooks, the content upload and the token requests of `login.py` use it. To test against a local Tandem, install with `--config TANDEM_URL=http://localhost:39300`.
 - `TANDEM_LOGIN_URL`: the sign-in address whose `/authorize` and `/device` pages the plugin opens, unless `/tandem-login` is given one; `TANDEM_URL` when empty, so the pages of Tandem itself. An application that signs employees in on its own sets it to its address, for example `https://agent.mspbots.ai/apps/tandem`, and serves both pages with the user keys its system key issues. When Tandem has no OIDC sign-in configured, its own pages only tell the employee that member sign-in is closed, so the plugin must be installed with `TANDEM_LOGIN_URL` set to such an application, as in [Rolling out to the organization](#rolling-out-to-the-organization).
 
 An address without a scheme, in an option or after `/tandem-login`, gets `https://`.
@@ -173,8 +171,7 @@ The plugin uses the nearest `.tandem.json` from the working directory up, so the
 | `/plugin` → **Errors**: `Git clone timed out after 120s` | `github.com` is slow or blocked | Open access to `github.com`, start Claude Code again |
 | `uv` is not recognized | uv isn't installed or isn't on PATH | `winget install --id=astral-sh.uv -e`, open a new terminal, start Claude Code again |
 | No sign-in page when Claude Code starts | A sign-in started less than a day ago and didn't finish, the plugin arrived during the session, or the computer has no browser | Run `/tandem-login https://agent.mspbots.ai/apps/tandem` |
-| `/tandem-login` stops with `The Tandem address is not set` | `TANDEM_URL` is empty: the managed settings didn't deliver it, or the plugin was installed by hand without it. Nothing is reported until it is set | `/plugin configure tandem-plugin@mspbots`, set **Tandem address** to `https://tandem.mspbots.ai`, run `/tandem-login` |
-| The sign-in tab reads `Cannot reach Tandem at <address>: <reason>` | This computer can't reach Tandem at that address; the reason names the certificate, name resolution, timeout or proxy problem | Open `<address>/healthz` in a browser on the same computer. If the address is wrong, set **Tandem address** in `/plugin configure tandem-plugin@mspbots`; otherwise send the reason to IT. Then run `/tandem-login` |
+| The sign-in tab reads `Cannot reach Tandem at <address>: <reason>` | This computer can't reach Tandem at that address; the reason names the certificate, name resolution, timeout or proxy problem | Open `<address>/healthz` in a browser on the same computer and send IT the reason and whether the page opened. Then run `/tandem-login` |
 | The sign-in page reads `Members do not sign in on this site` | `TANDEM_LOGIN_URL` is empty, so the plugin opened Tandem's own page | Run `/tandem-login https://agent.mspbots.ai/apps/tandem`. For the sign-ins the plugin starts by itself, set **Sign-in address** to the same address in `/plugin configure tandem-plugin@mspbots` |
 | `The sign-in expired after 10 minutes. Run /tandem-login again.` | The page wasn't finished in time | Run `/tandem-login` again |
 | No browser window from `/tandem-login` | No browser on the computer | Open the address Claude shows, or run `/tandem-login --code` |
@@ -219,5 +216,3 @@ Checked on 2026-12-04:
 - Claude Code: [Manage plugins for your organization](https://code.claude.com/docs/en/plugins/org) · [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) · [Managed settings](https://code.claude.com/docs/en/managed-settings) · [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) · [Plugin loading](https://code.claude.com/docs/en/plugins/loading) · [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) · [Install and manage plugins](https://code.claude.com/docs/en/plugins/install) · [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference) · [Plugin security](https://code.claude.com/docs/en/plugins/security) · [Troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting) · [Hooks](https://code.claude.com/docs/en/hooks) · [Skills](https://code.claude.com/docs/en/skills) · [PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
 - claude.com: [Sync your organization's plugins from a repository](https://claude.com/docs/plugins/org-sync) · [Roll out a plugin to your whole organization](https://claude.com/docs/plugins/org-rollout)
 - uv: [Installation](https://docs.astral.sh/uv/getting-started/installation/)
-
-Checked on 2026-12-06: [Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference) for the `required` option, and [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) for `--config` repeated once per option.

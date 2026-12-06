@@ -175,10 +175,10 @@ def test_login_start_opens_the_sign_in_page(cli, monkeypatch, capsys):
     assert cli.requests == []
 
 
-def test_login_start_needs_the_tandem_address(cli, monkeypatch, capsys):
-    assert run(monkeypatch, "start", "--url", "", "--portal", "") == 1
-    assert json.loads(capsys.readouterr().out) == {"ok": False, "error": login.ERRORS["address"]}
-    assert cli.opened == [] and cli.requests == [] and login.load() == {}
+def test_login_start_defaults_to_the_tandem_address(cli, monkeypatch, capsys):
+    assert run(monkeypatch, "start", "--url", "", "--portal", "") == 0
+    assert json.loads(capsys.readouterr().out)["url"].startswith("https://tandem.mspbots.ai/authorize?")
+    assert login.load()["gateway"] == "https://tandem.mspbots.ai"
 
 
 def test_an_unreachable_tandem_names_the_address_and_the_reason(data, monkeypatch):

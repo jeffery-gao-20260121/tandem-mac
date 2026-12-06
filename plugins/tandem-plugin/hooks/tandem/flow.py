@@ -151,7 +151,7 @@ def handle(command: str, payload: dict, settings: Settings, log: logging.LoggerA
 
 
 def selftest(settings: Settings) -> int:
-    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token) if config.GATEWAY else (0, {}, "")
+    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token)
     if status == 200:
         config.remember(body)
     result = {

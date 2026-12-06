@@ -37,7 +37,6 @@ ERRORS = {
     "invalid_grant": "The sign-in request is no longer valid. Run /tandem-login again.",
     "rate_limited": "Too many attempts. Try again in a few minutes.",
     "credentials": "The token cannot be saved in the credential manager of this computer. Run /tandem-login from a desktop session of your own account.",
-    "address": "The Tandem address is not set. Your administrator sets TANDEM_URL in the plugin options; to test, install the plugin with --config TANDEM_URL=<address>.",
 }
 PAGE = Template(
     """<!doctype html>
@@ -292,8 +291,6 @@ def main() -> int:
     if arguments.step == "wait":
         return wait()
     config.GATEWAY = config.gateway(arguments.url or config.option("TANDEM_URL"))
-    if not config.GATEWAY:
-        return reply({"ok": False, "error": ERRORS["address"]})
     portal = config.gateway(arguments.portal or config.option("TANDEM_LOGIN_URL") or config.GATEWAY)
     if arguments.automatic:
         return automatic(portal)

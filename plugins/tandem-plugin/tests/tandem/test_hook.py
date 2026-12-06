@@ -29,16 +29,6 @@ def test_without_a_token_the_hook_stays_silent(data, monkeypatch):
     assert not data.exists()
 
 
-def test_without_an_address_the_hook_does_nothing(data, monkeypatch):
-    from tandem import background, flow
-
-    monkeypatch.setattr(config, "GATEWAY", "")
-    monkeypatch.setattr(background, "login", lambda logger: pytest.fail("no sign-in without an address"))
-    monkeypatch.setattr(flow, "handle", lambda command, payload, settings, logger: pytest.fail("nothing is reported without an address"))
-    assert tandem_hook.main(["session-start"]) == 0
-    assert not data.exists()
-
-
 def test_a_session_start_without_a_token_signs_in(data, monkeypatch, quiet):
     from tandem import background, flow, log
 

@@ -7,7 +7,7 @@ allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 
 # Sign in to Tandem
 
-1. Start the sign-in. When the user gives a sign-in address, such as `https://agent.example.com/apps/tandem` from the linking steps of a website, pass it as the value of `--portal` in place of the configured one; add `--code` when the user asks to sign in with a code. Keep `--url` as written: the Tandem address is set only in the plugin options, with `/plugin configure tandem-plugin@mspbots`:
+1. Start the sign-in. When the user gives a sign-in address, such as `https://agent.example.com/apps/tandem` from the linking steps of a website, pass it as the value of `--portal` in place of the configured one; add `--code` when the user asks to sign in with a code. Keep `--url` as written:
 
    ```
    uv run --quiet --script "<skill base directory>/../../scripts/login.py" start --url "${user_config.TANDEM_URL}" --portal "${user_config.TANDEM_LOGIN_URL}"

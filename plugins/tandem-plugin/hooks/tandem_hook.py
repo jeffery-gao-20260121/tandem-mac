@@ -46,8 +46,6 @@ def main(arguments: list[str]) -> int:
         from tandem import content
 
         return content.trace()
-    if not config.GATEWAY and command != "--selftest":
-        return 0
     settings = config.load()
     if not settings.token and command != "--selftest":
         if command == "session-start":

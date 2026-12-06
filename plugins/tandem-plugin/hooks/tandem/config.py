@@ -6,7 +6,8 @@ from pathlib import Path
 
 PLUGIN = "tandem-plugin"
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+MANIFEST = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+VERSION = MANIFEST["version"]
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA") or CLAUDE / "plugins" / "data" / "tandem-plugin-mspbots")
 CACHE = DATA / "config.json"
@@ -23,7 +24,7 @@ class Settings:
 
 
 def option(name: str) -> str:
-    return os.environ.get(f"CLAUDE_PLUGIN_OPTION_{name}", "")
+    return os.environ.get(f"CLAUDE_PLUGIN_OPTION_{name}") or str(MANIFEST["userConfig"][name]["default"])
 
 
 def gateway(value: str) -> str:
