@@ -507,7 +507,7 @@ export const zhCN = {
     another: '绑定另一台电脑',
     binding: '三步把 Claude Code 接到 Tandem，换得的令牌属于当前组织',
     steps: {
-      open: { title: '打开 Claude Code', detail: '插件会自动在浏览器里打开登录页；没有打开或者关掉了，就在 Claude Code 里运行 /tandem-login' },
+      open: { title: '打开 Claude Code', detail: '插件会自动在浏览器里打开登录页；没有打开或者关掉了，就在 Claude Code 里运行下面的命令，从本站登录' },
       approve: { title: '在浏览器里登录', detail: '登录后自动绑定；没有浏览器时 /tandem-login 给出确认网址和 8 位确认码，核对后 10 分钟内确认' },
       use: { title: '正常用一轮', detail: '不用重开 Claude Code，第一轮上报后，这里会显示“正常上报”' },
     },

@@ -21,6 +21,13 @@ def upstream(hook_module, tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def address(monkeypatch):
+    from tandem import config
+
+    monkeypatch.setattr(config, "GATEWAY", "https://tandem.example.com")
+
+
+@pytest.fixture(autouse=True)
 def vault(monkeypatch):
     import keyring
     from tandem import config

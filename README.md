@@ -78,7 +78,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 流程 | 何时 | 在哪 | 做什么 |
 |---|---|---|---|
 | [组织下发](docs/layers/端侧层.md#组织下发) | 上线时设一次 | claude.ai 后台、员工电脑 | Owner 在 claude.ai 的托管设置里登记插件市场 mspbots、启用 tandem-plugin、预填登录地址，步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization)；IT 给每台电脑预装 git 和 uv → 员工用公司的 claude.ai 账号启动 Claude Code 时自动安装插件 |
-| [绑定](docs/layers/端侧层.md#登录) | 员工第一次使用，或换电脑、令牌失效时 | Claude Code、报表网站 | 会话开始时插件发现没有令牌，或网关拒绝了令牌，就在本机回环地址上等回调，打开浏览器到登录地址（插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem）的 `/authorize`；没登录成功时一天最多自动打开一次，员工可以随时运行 `/tandem-login` 重新打开 → 员工登录后页面替他签发授权码，浏览器跳回本机，插件用授权码和 PKCE 的 code_verifier 换取个人令牌，存进 Windows 凭据管理器；在 `/tandem-login` 里选用户码，或这台电脑没有浏览器时，插件改为显示登录地址的 `/device` 和用户码，员工核对后确认 → 令牌属于登录人当前的组织和成员 → 不用重开 Claude Code，这一轮结束时就开始上报，“我的插件”显示最后上报时间；下次会话开始时插件在后台补报本机 30 天内的历史会话 |
+| [绑定](docs/layers/端侧层.md#登录) | 员工第一次使用，或换电脑、令牌失效时 | Claude Code、报表网站 | 会话开始时插件发现没有令牌，或网关拒绝了令牌，就在本机回环地址上等回调，打开浏览器到登录地址（插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem）的 `/authorize`；没登录成功时一天最多自动打开一次，员工可以随时运行 `/tandem-login` 重新打开，或运行网站绑定步骤里给出的 `/tandem-login <登录地址>` 从那个网站登录 → 员工登录后页面替他签发授权码，浏览器跳回本机，插件用授权码和 PKCE 的 code_verifier 换取个人令牌，存进 Windows 凭据管理器；在 `/tandem-login` 里选用户码，或这台电脑没有浏览器时，插件改为显示登录地址的 `/device` 和用户码，员工核对后确认 → 令牌属于登录人当前的组织和成员 → 不用重开 Claude Code，这一轮结束时就开始上报，“我的插件”显示最后上报时间；下次会话开始时插件在后台补报本机 30 天内的历史会话 |
 | [统计上报](docs/layers/接入层.md#post-v1events) | 一轮被下一次提问或会话结束确认完成后 | Stop hook → api → 统计库 | Stop hook 读取新增的对话记录，按官方插件的规则切分轮次，生成带标签（仓库、文件夹、`.tandem.json` 里的项目）的统计事件，调用 `POST /v1/events`；api 校验令牌和字段后入库，按标签归属项目并算出估算费用，报表立刻能看到 |
 | [内容上报](docs/layers/接入层.md#lf-内容转发) | 每轮对话结束，内容通道开着时 | Stop hook → api → Langfuse | 同一个 Stop hook 在子进程里运行官方插件的 hook，按官方格式生成 trace，发到 `/lf/*`；api 把个人令牌换成 Langfuse 项目密钥再转发 |
 | [断网补发](docs/layers/端侧层.md#发送和断点续传) | 发送失败后 | 插件 | 统计事件留在待发列表，下一轮或下次启动时补发，发完再上传对话；Claude Code 保留 30 天的对话记录，补发从记录里取 |
@@ -146,7 +146,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 13 | 本机命令在员工当前会话里以 skill 方式运行，重活交给本机脚本 | 不另起进程，用量自然计入统计 | [端侧层.md](docs/layers/端侧层.md#本机命令) |
 | 14 | 费用按 API 标价估算，入库时算出；入库时还没有价格的用量（价格表还没取到，或模型还没有价格），每次同步价格表后自动补上；价格来自 Langfuse 的模型价格表，Tandem 不另存价格 | 官方的用量和账单数据延迟 4–24 小时，报表要在使用后 20 分钟内看到数据；Langfuse 随版本内置各家模型的价格，缺的在 Langfuse 里补自定义模型，Tandem 和 Langfuse 用同一份价格；api 刚启动、Langfuse 暂时不可用或新模型还没有价格时入库的用量，不会一直按 0 计入费用 | [服务层.md](docs/layers/服务层.md#费用估算prices) |
 | 15 | 不做额度百分比 | 要读取员工本机的登录凭据、调用非公开接口，安全上不可取；Team 席位没有官方渠道 | [额度百分比](#额度百分比) |
-| 16 | 插件经 claude.ai 的服务端托管设置（Managed settings）下发：`extraKnownMarketplaces` 登记本仓库的插件市场 mspbots，`enabledPlugins` 启用 `tandem-plugin@mspbots`，`pluginConfigs` 预填 `TANDEM_LOGIN_URL`；不用 Plugins & skills 的组织同步 | 在 claude.ai 后台设一次就下发到全员，不用动每台电脑，员工关不掉；组织同步只支持私有或内部仓库，本仓库是公开的，而且它同步的插件是 `tandem-plugin@synced`，和插件约定的 `tandem-plugin@mspbots` 对不上（2026-12-04 查阅）；插件装好后自动打开登录页，员工登录一次就绑定身份 | [端侧层.md](docs/layers/端侧层.md#组织下发)；步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization) |
+| 16 | 插件经 claude.ai 的服务端托管设置（Managed settings）下发：`extraKnownMarketplaces` 登记本仓库的插件市场 mspbots，`enabledPlugins` 启用 `tandem-plugin@mspbots`，`pluginConfigs` 预填 `TANDEM_URL` 和 `TANDEM_LOGIN_URL`，插件本身不内置任何地址；不用 Plugins & skills 的组织同步 | 在 claude.ai 后台设一次就下发到全员，不用动每台电脑，员工关不掉；地址随部署走，换环境或换域名只改托管设置，不用为地址发插件新版；组织同步只支持私有或内部仓库，本仓库是公开的，而且它同步的插件是 `tandem-plugin@synced`，和插件约定的 `tandem-plugin@mspbots` 对不上（2026-12-04 查阅）；插件装好后自动打开登录页，员工登录一次就绑定身份 | [端侧层.md](docs/layers/端侧层.md#组织下发)；步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization) |
 | 17 | 用 Dokploy 部署：从仓库按 `apps/api/Dockerfile` 构建一个镜像，在 Dokploy 管理的 Swarm 集群里运行一个副本，合并到 `main` 后自动构建部署；多节点时配镜像仓库，或把 api 限定在构建镜像的节点上；Postgres、Langfuse 和身份提供方都用外部的，统计库只用一个 `tandem` schema，schema 由运维手动建，api 不建 schema、只迁移表；本地用 `deploy/compose.yaml` 一键启动 | 部署环境已有 Dokploy 集群，构建、发布、域名和证书都由它管；Tandem 不运维数据库，只要一个 schema 和对它有权限的账号；部署步骤单独写在 [DEPLOY.md](DEPLOY.md) | [基础设施层.md](docs/layers/基础设施层.md) |
 | 18 | 文档：总文档一份 + 每层一份；图片只存 SVG | 便于整体阅读；SVG 体积小、可改文字、能看 diff | [AGENTS.md](AGENTS.md#文档规范) |
 | 19 | 组织与权限做成通用的系统：不含 Tandem 的业务，Tandem 只在注册表里声明资源、权限、角色、开关和标签，业务只调用 can（能不能）和 scope（能对哪些）两个判断 | 新增组织形态、资源、权限、角色、范围类型、开关、标签或身份源都不改表结构和判断逻辑；判断只有两个入口，接口、列表和报表的结果一致（参照 Zanzibar 和 OpenFGA 的 Check、ListObjects） | [组织与权限.md](docs/layers/组织与权限.md) |
@@ -221,7 +221,7 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 | 内容通道 | 完整的对话 trace，经 `/lf/*` 转发到 Langfuse |
 | 个人令牌 | 以 `tdm_` 开头，属于一个组织里的一名成员，由插件授权签发，插件用它上报 |
 | 插件授权 | 插件换取个人令牌的 OAuth 2.0 授权：默认是授权码加 PKCE，浏览器登录后跳回本机回环地址；也可以用设备授权 |
-| 登录地址 | 插件打开 `/authorize` 和 `/device` 的网站，插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem 自己；平台上配成上层应用的地址 |
+| 登录地址 | 插件打开 `/authorize` 和 `/device` 的网站：`/tandem-login <登录地址>` 指定的，否则插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem 自己；平台上配成上层应用的地址 |
 | 设备授权 | 插件登录用的 OAuth 2.0 设备授权（RFC 8628）：插件拿到设备码和 8 位用户码，员工在确认页核对用户码后确认，插件再用设备码换取个人令牌；码 10 分钟内有效，设备码只能用一次 |
 | 确认页 | 员工核对用户码、确认设备授权的网页：登录地址的 `/device` |
 | web | 报表网站的界面，构建成静态文件，由 api 提供 |

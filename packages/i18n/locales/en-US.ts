@@ -509,7 +509,7 @@ export const enUS: Messages = {
     another: 'Link another computer',
     binding: 'Three steps connect Claude Code to Tandem; the token belongs to the current organization',
     steps: {
-      open: { title: 'Open Claude Code', detail: 'The plugin opens the sign-in page in your browser; if it didn’t, or you closed it, run /tandem-login in Claude Code' },
+      open: { title: 'Open Claude Code', detail: 'The plugin opens the sign-in page in your browser; if it didn’t, or you closed it, run the command below in Claude Code to sign in on this site' },
       approve: { title: 'Sign in in the browser', detail: 'Signing in links the plugin; without a browser, /tandem-login shows a verification link and an 8-letter code to check and approve within 10 minutes' },
       use: { title: 'Use Claude Code once', detail: 'No restart needed; after the first report, this page shows Reporting' },
     },

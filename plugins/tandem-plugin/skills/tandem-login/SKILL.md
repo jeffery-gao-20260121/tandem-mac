@@ -1,12 +1,13 @@
 ---
 name: tandem-login
-description: Sign in to Tandem: a browser opens the sign-in page and the plugin is connected once the user signs in; with a user code instead when the user asks for it or this computer has no browser. The plugin opens the sign-in page by itself when a session starts without a valid token; use this when that page was closed or never appeared, when Tandem reports an invalid token, or when the user says "log in to Tandem", "tandem login" or "Tandem is not reporting".
+description: Sign in to Tandem: a browser opens the sign-in page and the plugin is connected once the user signs in; with a user code instead when the user asks for it or this computer has no browser. The plugin opens the sign-in page by itself when a session starts without a valid token; use this when that page was closed or never appeared, when Tandem reports an invalid token, when the user gives a sign-in address, or when the user says "log in to Tandem", "tandem login" or "Tandem is not reporting".
+argument-hint: "[sign-in address] [--code]"
 allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 ---
 
 # Sign in to Tandem
 
-1. Start the sign-in; add `--code` when the user asks to sign in with a code:
+1. Start the sign-in. When the user gives a sign-in address, such as `https://agent.example.com/apps/tandem` from the linking steps of a website, pass it as the value of `--portal` in place of the configured one; add `--code` when the user asks to sign in with a code. Keep `--url` as written: the Tandem address is set only in the plugin options, with `/plugin configure tandem-plugin@mspbots`:
 
    ```
    uv run --quiet --script "<skill base directory>/../../scripts/login.py" start --url "${user_config.TANDEM_URL}" --portal "${user_config.TANDEM_LOGIN_URL}"
@@ -15,6 +16,7 @@ allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 2. Tell the user what to do, depending on `mode` in the output:
    - `browser`: a browser window opens the sign-in page (`opened` is false when it could not); the user signs in there and the plugin is connected without anything to approve. Show `url` as well, so the user can open it in a browser on this computer if no window appeared.
    - `device`: ask the user to open `verification_uri_complete` in a browser on any device, sign in, check that the page shows the code `user_code`, and approve it within 10 minutes.
+   - no `mode` and `ok` is false: pass on `error` and stop.
 
    Never ask for a token or a password.
 3. Wait for the sign-in:

@@ -101,6 +101,7 @@ def test_share_queues_the_report(data, monkeypatch, capsys):
 
 
 LOCAL = "http://localhost:3300"
+REMOTE = "https://tandem.example.com"
 
 
 @pytest.fixture
@@ -174,10 +175,19 @@ def test_login_start_opens_the_sign_in_page(cli, monkeypatch, capsys):
     assert cli.requests == []
 
 
-def test_login_start_defaults_to_the_tandem_address(cli, monkeypatch, capsys):
-    run(monkeypatch, "start", "--url", "", "--portal", "")
-    assert json.loads(capsys.readouterr().out)["url"].startswith(f"{config.SERVICE}/authorize?")
-    assert login.load()["gateway"] == config.SERVICE
+def test_login_start_needs_the_tandem_address(cli, monkeypatch, capsys):
+    assert run(monkeypatch, "start", "--url", "", "--portal", "") == 1
+    assert json.loads(capsys.readouterr().out) == {"ok": False, "error": login.ERRORS["address"]}
+    assert cli.opened == [] and cli.requests == [] and login.load() == {}
+
+
+def test_an_unreachable_tandem_names_the_address_and_the_reason(data, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setattr(config, "GATEWAY", "http://127.0.0.1:9")
+    result = login.failure(*sender.request("POST", "/v1/token", form={}, timeout=1))
+    prefix, suffix = "Cannot reach Tandem at http://127.0.0.1:9: ", ". Check the network, then try again."
+    assert result["error"].startswith(prefix) and result["error"].endswith(suffix)
+    assert len(result["error"]) > len(prefix + suffix) and result["request"] == ""
 
 
 def test_login_start_uses_the_sign_in_address(cli, monkeypatch, capsys):
@@ -352,7 +362,7 @@ def test_login_wait_needs_a_sign_in_in_progress(cli, monkeypatch, capsys):
 def test_login_wait_stores_the_token_of_the_device_code(data, cli, vault, monkeypatch, capsys):
     cli.replies = [device(), refused("authorization_pending"), refused("slow_down"), granted(), (200, {"content_upload": True}, "request-4")]
     run(monkeypatch, "start", "--code", "--url", LOCAL)
-    monkeypatch.setattr(config, "GATEWAY", config.SERVICE)
+    monkeypatch.setattr(config, "GATEWAY", REMOTE)
     assert run(monkeypatch, "wait") == 0
     assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"ok": True, "email": "user@example.com"}
     assert cli.sleeps == [5, 5, 10]
@@ -405,7 +415,7 @@ def listening(data, monkeypatch):
         calls.requests.append((method, config.GATEWAY + path, form, token))
         return calls.replies.pop(0)
 
-    monkeypatch.setattr(config, "GATEWAY", config.SERVICE)
+    monkeypatch.setattr(config, "GATEWAY", REMOTE)
     monkeypatch.setattr(sender, "request", request)
     monkeypatch.setattr(login, "TICK", 0.05)
     login.save({key: value for key, value in attempt(expires=time.time() + 60).items() if key != "redirect_uri"})
@@ -434,7 +444,7 @@ def test_listen_signs_in_with_the_code(data, listening, vault):
     assert fetch(f"{redirect}?code=code-1&state=other")[0] == 404
     assert fetch(redirect.replace("/callback", "/favicon.ico"))[0] == 404
     status, page = fetch(f"{redirect}?code=code-1&state=state-1")
-    assert status == 200 and "Tandem is connected for user@example.com" in page
+    assert status == 200 and "Tandem is connected" in page and "<strong>user@example.com</strong>" in page
     listening.worker.join(5)
     assert not listening.worker.is_alive()
     assert login.load()["result"] == {"ok": True, "email": "user@example.com"}
@@ -448,7 +458,7 @@ def test_listen_signs_in_with_the_code(data, listening, vault):
 
 def test_listen_passes_on_an_error_of_the_sign_in_page(listening, vault):
     status, page = fetch(f"{login.load()['redirect_uri']}?error=access_denied&state=state-1")
-    assert status == 200 and "Signing in to Tandem failed" in page
+    assert status == 200 and "Signing in to Tandem failed" in page and "<code>/tandem-login</code>" in page
     listening.worker.join(5)
     assert login.load()["result"]["error"] == login.ERRORS["access_denied"]
     assert listening.requests == [] and vault == {}
@@ -457,7 +467,7 @@ def test_listen_passes_on_an_error_of_the_sign_in_page(listening, vault):
 def test_listen_shows_a_failed_redemption(listening, vault):
     listening.replies[:] = [refused("invalid_grant")]
     status, page = fetch(f"{login.load()['redirect_uri']}?code=code-1&state=state-1")
-    assert status == 200 and "Signing in to Tandem failed" in page
+    assert status == 200 and "Signing in to Tandem failed" in page and "<code>request-2</code>" in page
     listening.worker.join(5)
     assert login.load()["result"] == {"ok": False, "error": login.ERRORS["invalid_grant"], "request": "request-2"}
     assert vault == {}

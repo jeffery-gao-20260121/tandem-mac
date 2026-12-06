@@ -15,6 +15,12 @@ def test_claude_config_dir_holds_the_data_and_the_transcripts(monkeypatch, tmp_p
         importlib.reload(transcripts)
 
 
+def test_addresses_are_trimmed_and_default_to_https():
+    assert config.gateway(" agent.example.com/apps/tandem/ ") == "https://agent.example.com/apps/tandem"
+    assert config.gateway("http://localhost:39300/") == "http://localhost:39300"
+    assert config.gateway("") == ""
+
+
 def test_the_token_is_kept_per_address(vault, monkeypatch):
     config.store("token-1")
     assert vault == {("tandem-plugin", config.GATEWAY): "token-1"}

@@ -78,7 +78,9 @@ def test_unauthorized_token_halts_until_accepted_again(gateway):
 def test_unreachable_gateway(data, monkeypatch):
     monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr(config, "GATEWAY", "http://127.0.0.1:9")
-    assert sender.request("GET", "/v1/config", token="token-1", timeout=1) == (0, {}, "")
+    status, body, request_id = sender.request("GET", "/v1/config", token="token-1", timeout=1)
+    assert (status, body["error"]["code"], request_id) == (0, "unreachable", "")
+    assert body["error"]["message"]
 
 
 def test_batches_respect_count_and_size(monkeypatch):

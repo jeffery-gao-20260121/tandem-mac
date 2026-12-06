@@ -151,12 +151,13 @@ def handle(command: str, payload: dict, settings: Settings, log: logging.LoggerA
 
 
 def selftest(settings: Settings) -> int:
-    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token)
+    status, body, request_id = sender.request("GET", "/v1/config", token=settings.token) if config.GATEWAY else (0, {}, "")
     if status == 200:
         config.remember(body)
     result = {
         "ok": status == 200,
         "token": bool(settings.token),
+        "address": config.GATEWAY,
         "gateway": status,
         "python": sys.version.split()[0],
         "data": str(config.DATA),

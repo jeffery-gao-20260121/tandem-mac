@@ -88,10 +88,10 @@ def request(method: str, path: str, *, token: str = "", body: Any = None, form: 
         except ValueError:
             detail = {}
         return error.code, detail if isinstance(detail, dict) else {}, error.headers.get("X-Request-Id", "")
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, OSError, ValueError) as error:
         if token:
             fail()
-        return 0, {}, ""
+        return 0, {"error": {"code": "unreachable", "message": str(getattr(error, "reason", error))}}, ""
 
 
 def batches(events: list[dict]) -> list[list[dict]]:

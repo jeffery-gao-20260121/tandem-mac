@@ -9,7 +9,7 @@ const { t } = useI18n()
 const copy = useCopy()
 
 const steps = ['open', 'approve', 'use'] as const
-const command = '/tandem-login'
+const command = `/tandem-login ${new URL(import.meta.env.BASE_URL, window.location.origin).href.replace(/\/$/, '')}`
 </script>
 
 <template>
@@ -26,8 +26,8 @@ const command = '/tandem-login'
         <StepperDescription class="text-[13px]">
           {{ t(`plugin.steps.${step}.detail`) }}
         </StepperDescription>
-        <div v-if="step === 'open'" class="mt-2 flex w-fit items-center gap-1 rounded-md border bg-muted/60 py-1 pr-1 pl-3">
-          <code class="font-mono text-[13px]">{{ command }}</code>
+        <div v-if="step === 'open'" class="mt-2 flex w-fit max-w-full items-center gap-1 rounded-md border bg-muted/60 py-1 pr-1 pl-3">
+          <code class="min-w-0 font-mono text-[13px] break-all">{{ command }}</code>
           <Button variant="ghost" size="icon-xs" :aria-label="t('plugin.command')" @click="copy(command)">
             <Copy />
           </Button>

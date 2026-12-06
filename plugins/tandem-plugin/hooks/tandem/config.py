@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-SERVICE = "https://tandem.mspbots.ai"
 PLUGIN = "tandem-plugin"
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
@@ -28,7 +27,8 @@ def option(name: str) -> str:
 
 
 def gateway(value: str) -> str:
-    return (value or SERVICE).rstrip("/")
+    value = value.strip().rstrip("/")
+    return f"https://{value}" if value and "://" not in value else value
 
 
 GATEWAY = gateway(option("TANDEM_URL"))

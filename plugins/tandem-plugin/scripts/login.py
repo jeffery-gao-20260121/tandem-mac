@@ -18,6 +18,7 @@ import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
+from string import Template
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
 
@@ -36,8 +37,38 @@ ERRORS = {
     "invalid_grant": "The sign-in request is no longer valid. Run /tandem-login again.",
     "rate_limited": "Too many attempts. Try again in a few minutes.",
     "credentials": "The token cannot be saved in the credential manager of this computer. Run /tandem-login from a desktop session of your own account.",
+    "address": "The Tandem address is not set. Your administrator sets TANDEM_URL in the plugin options; to test, install the plugin with --config TANDEM_URL=<address>.",
 }
-PAGE = "<!doctype html><meta charset=utf-8><title>Tandem</title><body style=\"font-family:sans-serif;margin:3rem\"><p>{}</p></body>"
+PAGE = Template(
+    """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title · Tandem</title>
+<style>
+  :root { color-scheme: light dark; --page: #f4f5f7; --card: #ffffff; --text: #111827; --muted: #6b7280; --line: #e5e7eb; --tone: $tone; }
+  @media (prefers-color-scheme: dark) { :root { --page: #0b0d12; --card: #151821; --text: #f3f4f6; --muted: #9ca3af; --line: #262a35; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--page); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { width: 100%; max-width: 440px; padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 12px 32px rgb(0 0 0 / 0.06); }
+  .mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+  h1 { margin: 20px 0 8px; font-size: 20px; line-height: 1.3; }
+  p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+  strong { color: var(--text); font-weight: 600; }
+  .hint { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
+  code { padding: 1px 6px; border-radius: 6px; color: var(--text); background: color-mix(in srgb, var(--muted) 16%, transparent); font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+</style>
+<main>
+  <div class="mark">$icon</div>
+  <h1>$title</h1>
+  <p>$message</p>
+  <p class="hint">$hint</p>
+</main>
+</html>
+"""
+)
+CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+CROSS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
 
 
 def reply(value: dict) -> int:
@@ -67,8 +98,10 @@ def save(value: dict) -> None:
 def failure(status: int, body: dict, request_id: str) -> dict:
     error = body.get("error")
     code = error if isinstance(error, str) else (error or {}).get("code", "")
-    fallback = "Cannot reach Tandem. Check the network and try again." if status == 0 else f"Signing in failed with HTTP {status}. Try again later."
-    return {"ok": False, "error": ERRORS.get(code, fallback), "request": request_id}
+    message = ERRORS.get(code, f"Signing in failed with HTTP {status}. Try again later.")
+    if code == "unreachable":
+        message = f"Cannot reach Tandem at {config.GATEWAY}: {error['message']}. Check the network, then try again."
+    return {"ok": False, "error": message, "request": request_id}
 
 
 def finish(status: int, body: dict, request_id: str) -> dict:
@@ -148,6 +181,15 @@ def automatic(portal: str) -> int:
     return 0
 
 
+def render(result: dict) -> str:
+    if result["ok"]:
+        message = f"Signed in as <strong>{html.escape(result['email'])}</strong>. Claude Code on this computer now reports to Tandem."
+        return PAGE.substitute(tone="#16a34a", icon=CHECK, title="Tandem is connected", message=message, hint="You can close this tab and go back to Claude Code.")
+    request = f"<br>Request ID: <code>{html.escape(result['request'])}</code>" if result.get("request") else ""
+    hint = f"Run <code>/tandem-login</code> in Claude Code to try again.{request}"
+    return PAGE.substitute(tone="#dc2626", icon=CROSS, title="Signing in to Tandem failed", message=html.escape(result["error"]), hint=hint)
+
+
 def redeem(values: dict, redirect: str, verifier: str) -> dict:
     if values.get("error"):
         return failure(400, {"error": values["error"]}, "")
@@ -171,8 +213,7 @@ def listen() -> int:
                 self.send_error(404)
                 return
             result.update(redeem(values, callback(self.server.server_port), attempt["verifier"]))
-            message = f"Tandem is connected for {html.escape(result['email'])}. You can close this tab." if result["ok"] else f"Signing in to Tandem failed: {html.escape(result['error'])}"
-            page = PAGE.format(message).encode("utf-8")
+            page = render(result).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
@@ -251,6 +292,8 @@ def main() -> int:
     if arguments.step == "wait":
         return wait()
     config.GATEWAY = config.gateway(arguments.url or config.option("TANDEM_URL"))
+    if not config.GATEWAY:
+        return reply({"ok": False, "error": ERRORS["address"]})
     portal = config.gateway(arguments.portal or config.option("TANDEM_LOGIN_URL") or config.GATEWAY)
     if arguments.automatic:
         return automatic(portal)
