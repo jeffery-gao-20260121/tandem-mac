@@ -102,6 +102,7 @@ type Querier interface {
 	Issued(ctx context.Context, arg IssuedParams) ([]IssuedRow, error)
 	Key(ctx context.Context, id string) (KeyRow, error)
 	Keys(ctx context.Context, arg KeysParams) ([]KeysRow, error)
+	LabelTotals(ctx context.Context, arg LabelTotalsParams) ([]LabelTotalsRow, error)
 	Lengths(ctx context.Context, arg LengthsParams) ([]int64, error)
 	Lock(ctx context.Context, key int64) (bool, error)
 	MarkContent(ctx context.Context, arg MarkContentParams) error

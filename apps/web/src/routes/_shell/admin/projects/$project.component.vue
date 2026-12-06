@@ -13,7 +13,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCrumb } from '../../-components'
 import { useFigures, useNames } from '../../../../composables'
-import { BindingDialog, Bindings, ProjectDialog, Settings } from '../-components'
+import { ProjectDialog } from '../../../../components'
+import { BindingDialog, Bindings, Settings } from '../-components'
 import { Rules } from './-components'
 
 const route = getRouteApi('/_shell/admin/projects/$project')

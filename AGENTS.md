@@ -175,6 +175,7 @@ src/
 │                            API key 列表 Keys（按级别取接口，自己分页）和新建 KeyDialog、审计列表 Audits（组织审计和系统审计共用，自己分页）、
 │                            范围选择 ScopePicker（组织、单元、项目、汇报线）、本人才能做的操作 Personal（模拟成员时置灰并说明原因）、
 │                            系统管理员选择要模拟的成员 ImpersonateDialog、条件编辑 Selector（排除项和归属规则共用：一行一个“字段 = 模式”，已选的字段不再出现在其他行）、
+│                            新建和修改项目 ProjectDialog（管理后台和按项目报表共用，新建时可以预填字段和规则）、
 │                            对话抽屉 Transcript、每一轮 Exchange（进入可视范围再渲染）和思考过程 Thinking（对话页面、会话详情和最近会话共用）
 ├── composables/             useGlossary（权限、预置角色、开关、标签的显示名和条件的写法，只查语言包、不发请求）、
 │                            useRegistry（注册表、角色和开关的定义，带上 useGlossary，另有自定义角色的名称和开关取值的写法）、useNames（单元、项目、范围的显示名和路径）、
@@ -200,8 +201,8 @@ src/
         ├── index.ts         根路径：在组织里跳到 /me，不在组织里的系统管理员跳到 /system，成员跳到组织选择
         ├── me/              我的：报表、插件（上报状态、绑定步骤、令牌、上传说明、删除申请）、API key、周报（收到的、我分享的）；
         │                    -components 里是绑定步骤 Binding（没绑定时在页面上，已绑定时在对话框里；命令带上本站的地址）
-        ├── org/             管理层：总览、按成员、个人只读报表、按单元（逐级查看）、按项目（费用和预算）、名单，都按地址里的范围和项目筛选；
-        │                    -components 里是范围选择 Scope、项目筛选 Project、导出 Export
+        ├── org/             管理层：总览、按成员、个人只读报表、按单元（逐级查看）、按项目（费用、预算和未归属的用量）、名单，都按地址里的范围和项目筛选；
+        │                    -components 里是范围选择 Scope、项目筛选 Project、导出 Export、未归属的用量 Unattributed（按仓库或文件夹分行，每行可以建成项目）
         ├── admin/           管理后台：单元树和详情、项目和详情、成员（编辑、导入）、用户组、角色和权限矩阵、授权、开关、审计、
         │                    API key、SCIM、令牌、删除申请、对话、沉默名单；-components 里是各页的对话框、授权列表 Bindings、
         │                    权限矩阵 Matrix、按注册表生成的开关表单 Settings 和输入 SettingField、授权主体 Principal 和 PrincipalPicker；

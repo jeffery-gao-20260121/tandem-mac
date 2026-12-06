@@ -673,6 +673,19 @@ func (s *Services) Spendings(ctx context.Context, viewer domain.Viewer, in model
 	return models.Spendings{Scope: chosen.scope(), Range: chosen.span(), Weeks: chosen.weeks(), Page: page}, s.exported(ctx, audit{organization: viewer.Organization, actor: viewer, action: domain.ReportsExport}, w, len(page.Items))
 }
 
+func (s *Services) Labels(ctx context.Context, viewer domain.Viewer, in models.LabelsInput) (models.Labeling, error) {
+	chosen, w, err := s.listing(ctx, viewer, in, view{scope: in.Scope, project: in.Project, period: domain.Range(in.Range)})
+	if err != nil {
+		return models.Labeling{}, err
+	}
+	labels, err := s.labels(ctx, chosen.frame)
+	if err != nil {
+		return models.Labeling{}, err
+	}
+	page := labelCatalog.apply(labels, in, w)
+	return models.Labeling{Scope: chosen.scope(), Range: chosen.span(), Page: page}, s.exported(ctx, audit{organization: viewer.Organization, actor: viewer, action: domain.ReportsExport}, w, len(page.Items))
+}
+
 var activityCatalog = catalog[models.Activity]{
 	key: func(a models.Activity) string { return a.Member },
 	sorts: map[string]func(models.Activity) any{
@@ -749,6 +762,22 @@ var spendingCatalog = catalog[models.Spending]{
 			}
 			return p.Project.Name + " " + p.Project.Slug
 		},
+	},
+}
+
+var labelCatalog = catalog[models.Label]{
+	key: func(l models.Label) string { return l.Key + " " + l.Value },
+	sorts: map[string]func(models.Label) any{
+		"users":  func(l models.Label) any { return l.Users },
+		"turns":  func(l models.Label) any { return l.Turns },
+		"tokens": func(l models.Label) any { return l.Tokens },
+		"cost":   func(l models.Label) any { return l.Cost },
+	},
+	filters: map[string]func(models.Label) []string{
+		"key": func(l models.Label) []string { return one(l.Key) },
+	},
+	search: []func(models.Label) string{
+		func(l models.Label) string { return l.Value },
 	},
 }
 
@@ -1215,6 +1244,25 @@ func (s *Services) spendings(ctx context.Context, viewer domain.Viewer, chosen s
 	slices.SortStableFunc(list, func(a, b models.Spending) int { return cmp.Compare(b.Cost, a.Cost) })
 	if none != nil {
 		list = append(list, *none)
+	}
+	return list, nil
+}
+
+func (s *Services) labels(ctx context.Context, f frame) ([]models.Label, error) {
+	keys := []string{}
+	for _, label := range domain.Catalog.Labels {
+		if label.Rules {
+			keys = append(keys, label.Key)
+		}
+	}
+	rows, err := s.store.LabelTotals(ctx, schemas.LabelTotalsParams{Keys: keys, Organization: f.organization, Members: f.people, Filtered: f.filtered, Project: f.project,
+		Since: f.period.Since(f.location), Until: f.period.Until(f.location)})
+	if err != nil {
+		return nil, fmt.Errorf("sum the usage by label: %w", err)
+	}
+	list := make([]models.Label, 0, len(rows))
+	for _, row := range rows {
+		list = append(list, models.Label{Key: row.Key, Value: row.Value, Users: row.Users, Turns: row.Turns, Tokens: row.Tokens, Cost: row.Cost})
 	}
 	return list, nil
 }

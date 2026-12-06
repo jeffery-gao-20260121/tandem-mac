@@ -22,8 +22,10 @@ import type {
   GetOrgListParams,
   GetOrgMemberReportParams,
   GetOrgOverviewParams,
+  Labeling,
   List,
   ListMySessionsParams,
+  ListOrgLabelsParams,
   ListOrgMemberSessionsParams,
   ListOrgMembersParams,
   ListOrgProjectsParams,
@@ -258,6 +260,115 @@ export function useListMySessions<TData = Awaited<ReturnType<typeof listMySessio
   const queryOptions = getListMySessionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listMySessions>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
+
+  return query;
+}
+
+
+
+
+
+
+export const getListOrgLabelsUrl = (params?: ListOrgLabelsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/org/labels?${stringifiedParams}` : `/api/org/labels`
+}
+
+/**
+ * Sortable: users, turns, tokens, cost; prefix - for descending.
+ * Filters: scope, project, range, key; comma-separated values match any of them.
+ * Facets: key.
+ * q searches: value.
+ * @summary Turns of a scope by label in the range: each turn counts under its first label that rules can use, in the order of the registry (tandem.reports.read on the scope)
+ */
+export const listOrgLabels = async (params?: ListOrgLabelsParams, options?: RequestInit): Promise<Labeling> => {
+
+  const res = await fetch(getListOrgLabelsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: Labeling, status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: Labeling = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+
+
+export const getListOrgLabelsQueryKey = (params?: MaybeRefOrGetter<ListOrgLabelsParams>,) => {
+    return [
+    'api','org','labels', ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListOrgLabelsQueryOptions = <TData = Awaited<ReturnType<typeof listOrgLabels>>, TError = globalThis.Error & { info?: Failure; status?: number }>(params?: MaybeRefOrGetter<ListOrgLabelsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrgLabels>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  getListOrgLabelsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrgLabels>>> = ({ signal }) => listOrgLabels(toValue(params), { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrgLabels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListOrgLabelsQueryResult = NonNullable<Awaited<ReturnType<typeof listOrgLabels>>>
+export type ListOrgLabelsQueryError = globalThis.Error & { info?: Failure; status?: number }
+
+
+/**
+ * Sortable: users, turns, tokens, cost; prefix - for descending.
+ * Filters: scope, project, range, key; comma-separated values match any of them.
+ * Facets: key.
+ * q searches: value.
+ * @summary Turns of a scope by label in the range: each turn counts under its first label that rules can use, in the order of the registry (tandem.reports.read on the scope)
+ */
+export function useListOrgLabels<TData = Awaited<ReturnType<typeof listOrgLabels>>, TError = globalThis.Error & { info?: Failure; status?: number }>(
+ params?: MaybeRefOrGetter<ListOrgLabelsParams>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrgLabels>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ): UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListOrgLabelsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions as UseQueryOptions<Awaited<ReturnType<typeof listOrgLabels>>, TError, TData>, queryClient) as UseQueryReturnType<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
   query.queryKey = unref(queryOptions).queryKey as DataTag<QueryKey, TData, TError>;
 

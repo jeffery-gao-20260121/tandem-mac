@@ -289,6 +289,96 @@ func (q *Queries) Issued(ctx context.Context, arg IssuedParams) ([]IssuedRow, er
 	return items, nil
 }
 
+const labelTotals = `-- name: LabelTotals :many
+with picked as (
+    select t.session, t.number, s.member,
+        coalesce(l.key, '')::text as key, coalesce(t.labels ->> l.key, '')::text as value
+    from turns t
+    join sessions s on s.organization = t.organization and s.id = t.session
+    left join lateral (
+        select k.key from unnest($1::text[]) with ordinality as k (key, position)
+        where t.labels ->> k.key <> ''
+        order by k.position
+        limit 1
+    ) l on true
+    where t.organization = $2::uuid and s.member = any($3::uuid[])
+        and (not $4::boolean or t.project is not distinct from $5::bigint)
+        and t.started >= $6::timestamptz and t.started < $7::timestamptz
+),
+counted as (
+    select key, value, count(*) as turns, count(distinct member) as users
+    from picked
+    group by key, value
+),
+spent as (
+    select p.key, p.value,
+        sum(u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h) as tokens, sum(u.cost) as cost
+    from usage u
+    join picked p on p.session = u.session and p.number = u.turn
+    where u.organization = $2::uuid
+    group by p.key, p.value
+)
+select c.key, c.value, c.turns, c.users,
+    coalesce(u.tokens, 0)::bigint as tokens,
+    coalesce(u.cost, 0)::float8 as cost
+from counted c
+left join spent u on u.key = c.key and u.value = c.value
+`
+
+type LabelTotalsParams struct {
+	Keys         []string  `db:"keys"`
+	Organization string    `db:"organization"`
+	Members      []string  `db:"members"`
+	Filtered     bool      `db:"filtered"`
+	Project      *int64    `db:"project"`
+	Since        time.Time `db:"since"`
+	Until        time.Time `db:"until"`
+}
+
+type LabelTotalsRow struct {
+	Key    string  `db:"key"`
+	Value  string  `db:"value"`
+	Turns  int64   `db:"turns"`
+	Users  int64   `db:"users"`
+	Tokens int64   `db:"tokens"`
+	Cost   float64 `db:"cost"`
+}
+
+func (q *Queries) LabelTotals(ctx context.Context, arg LabelTotalsParams) ([]LabelTotalsRow, error) {
+	rows, err := q.db.Query(ctx, labelTotals,
+		arg.Keys,
+		arg.Organization,
+		arg.Members,
+		arg.Filtered,
+		arg.Project,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LabelTotalsRow
+	for rows.Next() {
+		var i LabelTotalsRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Value,
+			&i.Turns,
+			&i.Users,
+			&i.Tokens,
+			&i.Cost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lengths = `-- name: Lengths :many
 select count(*) as turns
 from turns t

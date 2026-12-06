@@ -465,6 +465,15 @@ export const enUS: Messages = {
       offenders: 'Over budget: {names}',
       within: 'All within budget',
     },
+    labels: {
+      title: 'Unattributed usage',
+      description: 'By repository, or by folder outside repositories; make one a project to attribute its usage',
+      label: 'Repository or folder',
+      none: 'No repository or folder',
+      create: 'Make a project',
+      created: 'Project “{name}” created; its usage is reattributed within minutes',
+      empty: 'No unattributed usage in the range',
+    },
   },
   lists: {
     description: 'Built from this week’s usage; thresholds follow the settings in effect for the scope',
@@ -667,6 +676,7 @@ export const enUS: Messages = {
     edit: 'Edit project',
     about: 'Within minutes, usage in the retention period is reattributed by the project’s rules',
     fixed: 'Lowercase letters, digits and hyphens, fixed once created; it’s what members write in .tandem.json',
+    ruled: 'You can change them on the project page later',
     kinds: 'e.g. customer, product, initiative',
     owner: 'Choose the owning unit',
     ownership: 'The project counts as below its owning unit for bindings and settings; leave it empty for the organization',

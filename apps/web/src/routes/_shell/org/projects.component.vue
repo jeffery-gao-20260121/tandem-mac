@@ -14,7 +14,7 @@ import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Range } from '../../../components'
 import { useNames } from '../../../composables'
-import { Export, Scope } from './-components'
+import { Export, Scope, Unattributed } from './-components'
 
 const route = getRouteApi('/_shell/org/projects')
 const search = route.useSearch()
@@ -32,6 +32,7 @@ const { data, isPending, error, isPlaceholderData } = useListOrgProjects(() => (
 
 const scope = computed(() => search.value.scope || data.value?.scope || '')
 const rows = computed(() => data.value?.items ?? [])
+const unattributed = computed(() => rows.value.some((row) => !row.project))
 const placeholder = usePlaceholder({ isPending, error }, () => t('spending.empty'))
 const message = computed(() => (rows.value.length ? undefined : placeholder.value))
 const titles = computed(() => (data.value?.weeks ?? []).map((week) => t('ui.week', { date: d(midnight(week), 'day') })))
@@ -200,6 +201,8 @@ const columns = column.columns([
           </template>
         </DataTable>
       </Panel>
+
+      <Unattributed v-if="unattributed" :scope="search.scope || undefined" :range="search.range" />
     </div>
   </Page>
 </template>

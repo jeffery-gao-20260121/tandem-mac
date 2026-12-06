@@ -11,9 +11,10 @@ import { Input } from '@tandem/shadcn/components/input'
 import { useForm } from '@tanstack/vue-form'
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { branches } from '../../../../utils'
+import { useGlossary } from '../composables'
+import { branches } from '../utils'
 
-const props = withDefaults(defineProps<{ project?: Project; unit?: string | null }>(), { project: undefined, unit: null })
+const props = withDefaults(defineProps<{ project?: Project; preset?: Partial<ProjectInput> }>(), { project: undefined, preset: () => ({}) })
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -21,21 +22,25 @@ const emit = defineEmits<{ saved: [project: Project] }>()
 
 const { t } = useI18n()
 const allows = useAccess()
+const { describe } = useGlossary()
 
 const { data: units } = useListUnits({ query: { enabled: computed(() => allows({ permission: 'iam.units.read' })) } })
 const create = useCreateProject()
 const update = useUpdateProject()
 
-const current = computed(() => props.project?.unit ?? props.unit)
-const owners = computed(() => [{ value: '', label: t('scope.organization') }, ...(units.value ? branches(units.value) : current.value ? [{ value: current.value, label: current.value }] : [])])
+const source = computed(() => props.project ?? props.preset)
+const owners = computed(() => {
+  const current = source.value.unit
+  return [{ value: '', label: t('scope.organization') }, ...(units.value ? branches(units.value) : current ? [{ value: current, label: current }] : [])]
+})
 const budget = ProjectInput.shape.budget
 
 const draft = () => ({
-  slug: props.project?.slug ?? '',
-  name: props.project?.name ?? '',
-  kind: props.project?.kind ?? '',
-  unit: props.project?.unit ?? props.unit ?? '',
-  budget: props.project?.budget ?? undefined,
+  slug: source.value.slug ?? '',
+  name: source.value.name ?? '',
+  kind: source.value.kind ?? '',
+  unit: source.value.unit ?? '',
+  budget: source.value.budget ?? undefined,
 })
 
 const form = useForm({
@@ -48,7 +53,7 @@ const form = useForm({
       },
     }
     if (props.project) update.mutate({ project: props.project.slug, data: { name: value.name, kind: value.kind, unit: value.unit || null, budget: value.budget ?? null } }, options)
-    else create.mutate({ data: { slug: value.slug, name: value.name, kind: value.kind || undefined, unit: value.unit || undefined, budget: value.budget } }, options)
+    else create.mutate({ data: { slug: value.slug, name: value.name, kind: value.kind || undefined, unit: value.unit || undefined, budget: value.budget, rules: props.preset.rules } }, options)
   },
 })
 
@@ -66,6 +71,13 @@ watch(open, (value) => {
           <DialogDescription>{{ project ? project.slug : t('projects.about') }}</DialogDescription>
         </DialogHeader>
         <FieldGroup class="gap-5">
+          <Field v-if="!project && preset.rules?.length">
+            <FieldLabel>{{ t('project.rules') }}</FieldLabel>
+            <code v-for="rule in preset.rules" :key="describe(rule.selector)" class="rounded-md bg-muted px-2.5 py-1.5 text-xs break-all">
+              {{ describe(rule.selector) }}
+            </code>
+            <FieldDescription>{{ t('projects.ruled') }}</FieldDescription>
+          </Field>
           <form.Field v-if="!project" v-slot="{ field }" name="slug" :validators="{ onChange: ProjectInput.shape.slug }">
             <Field :data-invalid="!field.state.meta.isValid">
               <FieldLabel :for="field.name">

@@ -39,6 +39,7 @@ type ProjectInput struct {
 	Kind   string   `json:"kind,omitempty" maxLength:"100" doc:"Kind, free text"`
 	Unit   *string  `json:"unit,omitempty" pattern:"^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$" doc:"Slug path of the owning unit; the organization when omitted"`
 	Budget *float64 `json:"budget,omitempty" minimum:"0" maximum:"9999999999" doc:"Monthly budget in USD"`
+	Rules  []Rule   `json:"rules,omitempty" maxItems:"50" doc:"Attribution rules"`
 }
 
 type ProjectPatch struct {

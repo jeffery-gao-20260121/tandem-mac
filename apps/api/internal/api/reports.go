@@ -42,6 +42,11 @@ func (h *handlers) ListOrgProjects(ctx context.Context, in *models.ProjectsRepor
 	return listed(page, in.Format, "report-projects", err)
 }
 
+func (h *handlers) ListOrgLabels(ctx context.Context, in *models.LabelsInput) (*models.Listing[models.Labeling], error) {
+	page, err := h.services.Labels(ctx, viewer(ctx), *in)
+	return listed(page, in.Format, "report-labels", err)
+}
+
 func (h *handlers) GetOrgList(ctx context.Context, in *models.ListInput) (*models.Listing[models.List], error) {
 	page, err := h.services.List(ctx, viewer(ctx), *in)
 	return listed(page, in.Format, "report-list-"+in.Kind, err)

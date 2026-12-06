@@ -13,7 +13,7 @@ import { midnight } from '@tandem/common'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCompare, useNames } from '../../../../composables'
-import { ProjectDialog } from '../-components'
+import { ProjectDialog } from '../../../../components'
 import { counted } from '../../../../utils'
 
 const route = getRouteApi('/_shell/admin/projects/')

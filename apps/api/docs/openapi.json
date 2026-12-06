@@ -2181,6 +2181,48 @@
         ],
         "type": "object"
       },
+      "Label": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "description": "Estimated cost in the range in USD",
+            "format": "double",
+            "type": "number"
+          },
+          "key": {
+            "description": "Key of the first label of the turns that rules can use, in the order of the registry; empty without one",
+            "type": "string"
+          },
+          "tokens": {
+            "description": "Tokens in the range",
+            "format": "int64",
+            "type": "integer"
+          },
+          "turns": {
+            "description": "Turns in the range",
+            "format": "int64",
+            "type": "integer"
+          },
+          "users": {
+            "description": "Members with these turns in the range",
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "description": "Value of the label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "users",
+          "turns",
+          "tokens",
+          "cost"
+        ],
+        "type": "object"
+      },
       "LabelType": {
         "additionalProperties": false,
         "properties": {
@@ -2207,6 +2249,71 @@
           "source",
           "length",
           "rules"
+        ],
+        "type": "object"
+      },
+      "Labeling": {
+        "additionalProperties": false,
+        "properties": {
+          "facets": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "description": "For each faceted field, how many items have each value under the search and the other filters",
+            "type": "object"
+          },
+          "items": {
+            "description": "Items of this page",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Cursor of the next page, null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "description": "Project filter: a project slug or none; null without a filter",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range": {
+            "$ref": "#/components/schemas/Span",
+            "description": "Days of the range"
+          },
+          "scope": {
+            "description": "Scope of the report: organization, unit:\u003cslug path\u003e, project:\u003cslug\u003e or reports",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "report_timezone in effect for the scope; days, weeks and hours are counted in it",
+            "type": "string"
+          },
+          "total": {
+            "description": "Items that match the filters and the search",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "range",
+          "scope",
+          "project",
+          "timezone",
+          "items",
+          "next_cursor",
+          "total",
+          "facets"
         ],
         "type": "object"
       },
@@ -4527,6 +4634,14 @@
             "maxLength": 200,
             "minLength": 1,
             "type": "string"
+          },
+          "rules": {
+            "description": "Attribution rules",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "maxItems": 50,
+            "type": "array"
           },
           "slug": {
             "description": "Lowercase letters, digits and hyphens, 1 to 64 characters; cannot change later",
@@ -15866,6 +15981,233 @@
         "summary": "Revoke one of my personal tokens (tandem.tokens.revoke on self)",
         "tags": [
           "tokens"
+        ]
+      }
+    },
+    "/api/org/labels": {
+      "get": {
+        "description": "Sortable: users, turns, tokens, cost; prefix - for descending.\nFilters: scope, project, range, key; comma-separated values match any of them.\nFacets: key.\nq searches: value.",
+        "operationId": "list-org-labels",
+        "parameters": [
+          {
+            "description": "organization, unit:\u003cslug path\u003e, project:\u003cslug\u003e or reports, within your tandem.reports.read; the first one you can choose when omitted",
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "description": "organization, unit:\u003cslug path\u003e, project:\u003cslug\u003e or reports, within your tandem.reports.read; the first one you can choose when omitted",
+              "maxLength": 800,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope",
+            "explode": false,
+            "in": "query",
+            "name": "project",
+            "schema": {
+              "description": "Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope",
+              "pattern": "^([a-z0-9-]{1,64})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00",
+            "explode": false,
+            "in": "query",
+            "name": "range",
+            "schema": {
+              "default": "week",
+              "description": "This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00",
+              "enum": [
+                "week",
+                "previous",
+                "recent"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Items per page, at most 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Items per page, at most 200",
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "next_cursor of the previous page; it only works with the same filters, sort and search",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the previous page; it only works with the same filters, sort and search",
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "description": "csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited",
+            "explode": false,
+            "in": "query",
+            "name": "format",
+            "schema": {
+              "default": "json",
+              "description": "csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field to sort by, - in front for descending; the key and value break ties",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "-cost",
+              "description": "Field to sort by, - in front for descending; the key and value break ties",
+              "enum": [
+                "users",
+                "-users",
+                "turns",
+                "-turns",
+                "tokens",
+                "-tokens",
+                "cost",
+                "-cost"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive search in the value",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Case-insensitive search in the value",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Label keys; an empty key stands for turns without a label that rules can use",
+            "explode": false,
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "description": "Label keys; an empty key stands for turns without a label that rules can use",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Labeling"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Not signed in, the session expired, or the member or organization is deactivated (unauthenticated); with an API key: missing, invalid, revoked or expired, or its organization or member is deactivated (invalid_key)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "The caller lacks the permission on the target (forbidden); with an API key also a system key, or an organization key where a member is needed (forbidden)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Internal error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "A dependency is unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "key": []
+          }
+        ],
+        "summary": "Turns of a scope by label in the range: each turn counts under its first label that rules can use, in the order of the registry (tandem.reports.read on the scope)",
+        "tags": [
+          "reports"
         ]
       }
     },

@@ -463,6 +463,15 @@ export const zhCN = {
       offenders: '超预算：{names}',
       within: '都在预算内',
     },
+    labels: {
+      title: '未归属的用量',
+      description: '按仓库分开，不在仓库里的按文件夹；建成项目就能归属到它',
+      label: '仓库或文件夹',
+      none: '没有仓库和文件夹',
+      create: '建成项目',
+      created: '已建成项目“{name}”，几分钟内完成重新归属',
+      empty: '这段时间没有未归属的用量',
+    },
   },
   lists: {
     description: '按本周的使用情况生成，阈值取所选范围生效的开关',
@@ -665,6 +674,7 @@ export const zhCN = {
     edit: '修改项目',
     about: '新建后几分钟内，保留期内的用量会按项目的规则重新归属',
     fixed: '小写字母、数字和连字符，建好后不能改；成员写在 .tandem.json 里的就是它',
+    ruled: '建好后可以在项目详情里修改',
     kinds: '比如客户、产品、专项',
     owner: '选择所属单元',
     ownership: '项目在授权和开关上算作所属单元的下级；不选时直接属于组织',

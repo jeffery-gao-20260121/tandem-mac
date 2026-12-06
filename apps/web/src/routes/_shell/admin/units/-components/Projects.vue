@@ -9,7 +9,7 @@ import { Button } from '@tandem/shadcn/components/button'
 import { useNavigate } from '@tanstack/vue-router'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ProjectDialog } from '../../-components'
+import { ProjectDialog } from '../../../../../components'
 
 const props = defineProps<{ path: string | null; writable: boolean }>()
 
@@ -56,6 +56,6 @@ const columns = column.columns([
         {{ placeholder }}
       </template>
     </DataTable>
-    <ProjectDialog v-model:open="creating" :unit="path" />
+    <ProjectDialog v-model:open="creating" :preset="{ unit: path ?? undefined }" />
   </Panel>
 </template>

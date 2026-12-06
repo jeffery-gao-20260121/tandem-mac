@@ -79,6 +79,41 @@ from counted c
 left join spent u on u.project is not distinct from c.project and u.bin = c.bin
 order by c.bin, c.project;
 
+-- name: LabelTotals :many
+with picked as (
+    select t.session, t.number, s.member,
+        coalesce(l.key, '')::text as key, coalesce(t.labels ->> l.key, '')::text as value
+    from turns t
+    join sessions s on s.organization = t.organization and s.id = t.session
+    left join lateral (
+        select k.key from unnest(sqlc.arg(keys)::text[]) with ordinality as k (key, position)
+        where t.labels ->> k.key <> ''
+        order by k.position
+        limit 1
+    ) l on true
+    where t.organization = sqlc.arg(organization)::uuid and s.member = any(sqlc.arg(members)::uuid[])
+        and (not sqlc.arg(filtered)::boolean or t.project is not distinct from sqlc.narg(project)::bigint)
+        and t.started >= sqlc.arg(since)::timestamptz and t.started < sqlc.arg(until)::timestamptz
+),
+counted as (
+    select key, value, count(*) as turns, count(distinct member) as users
+    from picked
+    group by key, value
+),
+spent as (
+    select p.key, p.value,
+        sum(u.input + u.output + u.cache_read + u.cache_write_5m + u.cache_write_1h) as tokens, sum(u.cost) as cost
+    from usage u
+    join picked p on p.session = u.session and p.number = u.turn
+    where u.organization = sqlc.arg(organization)::uuid
+    group by p.key, p.value
+)
+select c.key, c.value, c.turns, c.users,
+    coalesce(u.tokens, 0)::bigint as tokens,
+    coalesce(u.cost, 0)::float8 as cost
+from counted c
+left join spent u on u.key = c.key and u.value = c.value;
+
 -- name: Categories :many
 select width_bucket(t.started, sqlc.arg(bounds)::timestamptz[])::integer as bin, c.category,
     count(*) as calls,

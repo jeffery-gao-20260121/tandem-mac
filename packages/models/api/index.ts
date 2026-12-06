@@ -1018,6 +1018,11 @@ export const projectInputKindMax = 100;
 export const projectInputNameMin = 1;
 export const projectInputNameMax = 200;
 
+export const projectInputRulesItemPriorityMin = 0;
+export const projectInputRulesItemPriorityMax = 10000;
+
+export const projectInputRulesMax = 50;
+
 export const projectInputSlugRegExp = new RegExp('^[a-z0-9-]{1,64}$');
 export const projectInputUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
 
@@ -1025,6 +1030,10 @@ export const ProjectInput = zod.object({
   "budget": zod.number().min(projectInputBudgetMin).max(projectInputBudgetMax).optional().describe('Monthly budget in USD'),
   "kind": zod.string().max(projectInputKindMax).optional().describe('Kind, free text'),
   "name": zod.string().min(projectInputNameMin).max(projectInputNameMax).describe('Display name'),
+  "rules": zod.array(zod.object({
+  "priority": zod.int().min(projectInputRulesItemPriorityMin).max(projectInputRulesItemPriorityMax).describe('Lower numbers are tried first, 100 by default'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key to pattern; every key must match; * matches any characters, case is ignored')
+})).max(projectInputRulesMax).optional().describe('Attribution rules'),
   "slug": zod.string().regex(projectInputSlugRegExp).describe('Lowercase letters, digits and hyphens, 1 to 64 characters; cannot change later'),
   "unit": zod.string().regex(projectInputUnitRegExp).optional().describe('Slug path of the owning unit; the organization when omitted')
 })
@@ -1670,6 +1679,43 @@ export const ShareDetail = zod.object({
 
 export type ShareDetail = zod.input<typeof ShareDetail>;
 export type ShareDetailOutput = zod.output<typeof ShareDetail>;
+
+export const Label = zod.object({
+  "cost": zod.number().describe('Estimated cost in the range in USD'),
+  "key": zod.string().describe('Key of the first label of the turns that rules can use, in the order of the registry; empty without one'),
+  "tokens": zod.int().describe('Tokens in the range'),
+  "turns": zod.int().describe('Turns in the range'),
+  "users": zod.int().describe('Members with these turns in the range'),
+  "value": zod.string().describe('Value of the label')
+})
+
+export type Label = zod.input<typeof Label>;
+export type LabelOutput = zod.output<typeof Label>;
+
+export const Labeling = zod.object({
+  "facets": zod.record(zod.string(), zod.record(zod.string(), zod.int())).describe('For each faceted field, how many items have each value under the search and the other filters'),
+  "items": zod.array(zod.object({
+  "cost": zod.number().describe('Estimated cost in the range in USD'),
+  "key": zod.string().describe('Key of the first label of the turns that rules can use, in the order of the registry; empty without one'),
+  "tokens": zod.int().describe('Tokens in the range'),
+  "turns": zod.int().describe('Turns in the range'),
+  "users": zod.int().describe('Members with these turns in the range'),
+  "value": zod.string().describe('Value of the label')
+})).describe('Items of this page'),
+  "next_cursor": zod.string().nullable().describe('Cursor of the next page, null on the last page'),
+  "project": zod.string().nullable().describe('Project filter: a project slug or none; null without a filter'),
+  "range": zod.object({
+  "elapsed": zod.int().describe('Days of the range up to today, today included'),
+  "from": zod.iso.date().describe('First day of the range in the time zone of the report'),
+  "to": zod.iso.date().describe('Last day of the range, included')
+}).describe('Days of the range'),
+  "scope": zod.string().describe('Scope of the report: organization, unit:<slug path>, project:<slug> or reports'),
+  "timezone": zod.string().describe('report_timezone in effect for the scope; days, weeks and hours are counted in it'),
+  "total": zod.int().describe('Items that match the filters and the search')
+})
+
+export type Labeling = zod.input<typeof Labeling>;
+export type LabelingOutput = zod.output<typeof Labeling>;
 
 export const Activity = zod.object({
   "account": zod.enum(['none', 'team', 'api']).describe('Claude account type'),
@@ -2818,6 +2864,11 @@ export const createProjectBodyKindMax = 100;
 export const createProjectBodyNameMin = 1;
 export const createProjectBodyNameMax = 200;
 
+export const createProjectBodyRulesItemPriorityMin = 0;
+export const createProjectBodyRulesItemPriorityMax = 10000;
+
+export const createProjectBodyRulesMax = 50;
+
 export const createProjectBodySlugRegExp = new RegExp('^[a-z0-9-]{1,64}$');
 export const createProjectBodyUnitRegExp = new RegExp('^[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})*$');
 
@@ -2825,6 +2876,10 @@ export const CreateProjectBody = zod.object({
   "budget": zod.number().min(createProjectBodyBudgetMin).max(createProjectBodyBudgetMax).optional().describe('Monthly budget in USD'),
   "kind": zod.string().max(createProjectBodyKindMax).optional().describe('Kind, free text'),
   "name": zod.string().min(createProjectBodyNameMin).max(createProjectBodyNameMax).describe('Display name'),
+  "rules": zod.array(zod.object({
+  "priority": zod.int().min(createProjectBodyRulesItemPriorityMin).max(createProjectBodyRulesItemPriorityMax).describe('Lower numbers are tried first, 100 by default'),
+  "selector": zod.record(zod.string(), zod.string()).describe('Label key to pattern; every key must match; * matches any characters, case is ignored')
+})).max(createProjectBodyRulesMax).optional().describe('Attribution rules'),
   "slug": zod.string().regex(createProjectBodySlugRegExp).describe('Lowercase letters, digits and hyphens, 1 to 64 characters; cannot change later'),
   "unit": zod.string().regex(createProjectBodyUnitRegExp).optional().describe('Slug path of the owning unit; the organization when omitted')
 })
@@ -3189,6 +3244,36 @@ export const ListMyTokensParams = zod.object({
 
 export type ListMyTokensParams = zod.input<typeof ListMyTokensParams>;
 export type ListMyTokensParamsOutput = zod.output<typeof ListMyTokensParams>;
+
+export const listOrgLabelsParamsScopeMax = 800;
+
+export const listOrgLabelsParamsProjectRegExp = new RegExp('^([a-z0-9-]{1,64})$');
+export const listOrgLabelsParamsRangeDefault = `week`;
+export const listOrgLabelsParamsLimitDefault = 50;
+export const listOrgLabelsParamsLimitMin = 1;
+export const listOrgLabelsParamsLimitMax = 200;
+
+export const listOrgLabelsParamsCursorMax = 512;
+
+export const listOrgLabelsParamsFormatDefault = `json`;
+export const listOrgLabelsParamsSortDefault = `-cost`;
+export const listOrgLabelsParamsQMax = 200;
+
+
+export const ListOrgLabelsParams = zod.object({
+  "scope": zod.string().max(listOrgLabelsParamsScopeMax).optional().describe('organization, unit:<slug path>, project:<slug> or reports, within your tandem.reports.read; the first one you can choose when omitted'),
+  "project": zod.string().regex(listOrgLabelsParamsProjectRegExp).optional().describe('Only turns attributed to this project slug, or none for unattributed turns; not allowed with a project scope'),
+  "range": zod.enum(['week', 'previous', 'recent']).default(listOrgLabelsParamsRangeDefault).describe('This week, last week or the last 4 weeks, in natural weeks starting on Monday 00:00'),
+  "limit": zod.int().min(listOrgLabelsParamsLimitMin).max(listOrgLabelsParamsLimitMax).default(listOrgLabelsParamsLimitDefault).describe('Items per page, at most 200'),
+  "cursor": zod.string().max(listOrgLabelsParamsCursorMax).optional().describe('next_cursor of the previous page; it only works with the same filters, sort and search'),
+  "format": zod.enum(['json', 'csv']).default(listOrgLabelsParamsFormatDefault).describe('csv returns every matching item, at most 100,000, with the same filters, sort and search and without pages; every export is audited'),
+  "sort": zod.enum(['users', '-users', 'turns', '-turns', 'tokens', '-tokens', 'cost', '-cost']).default(listOrgLabelsParamsSortDefault).describe('Field to sort by, - in front for descending; the key and value break ties'),
+  "q": zod.string().max(listOrgLabelsParamsQMax).optional().describe('Case-insensitive search in the value'),
+  "key": zod.array(zod.string()).optional().describe('Label keys; an empty key stands for turns without a label that rules can use')
+})
+
+export type ListOrgLabelsParams = zod.input<typeof ListOrgLabelsParams>;
+export type ListOrgLabelsParamsOutput = zod.output<typeof ListOrgLabelsParams>;
 
 export const getOrgListParamsScopeMax = 800;
 

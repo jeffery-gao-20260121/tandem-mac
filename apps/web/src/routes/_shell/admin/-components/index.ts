@@ -7,7 +7,6 @@ export const GroupDialog = defineAsyncComponent(() => import('./GroupDialog.vue'
 export const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
 export { default as Matrix } from './Matrix.vue'
 export const MemberDialog = defineAsyncComponent(() => import('./MemberDialog.vue'))
-export const ProjectDialog = defineAsyncComponent(() => import('./ProjectDialog.vue'))
 export const ResolveDialog = defineAsyncComponent(() => import('./ResolveDialog.vue'))
 export const RoleDialog = defineAsyncComponent(() => import('./RoleDialog.vue'))
 export { default as Settings } from './Settings.vue'

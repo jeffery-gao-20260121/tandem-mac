@@ -48,6 +48,14 @@ type ProjectsReportInput struct {
 	Kind []string `query:"kind" facet:"true" doc:"Kinds of the projects"`
 }
 
+type LabelsInput struct {
+	ScopeRangeInput
+	Window
+	Sort string   `query:"sort" enum:"users,-users,turns,-turns,tokens,-tokens,cost,-cost" default:"-cost" doc:"Field to sort by, - in front for descending; the key and value break ties"`
+	Q    string   `query:"q" maxLength:"200" search:"value" doc:"Case-insensitive search in the value"`
+	Key  []string `query:"key" facet:"true" doc:"Label keys; an empty key stands for turns without a label that rules can use"`
+}
+
 type MemberReportInput struct {
 	MemberPath
 	ScopeInput
@@ -276,6 +284,21 @@ type Spendings struct {
 	Range Span     `json:"range" doc:"Days of the range"`
 	Weeks []string `json:"weeks" format:"date" doc:"Mondays of the 12 weeks ending with the last week of the range"`
 	Page[Spending]
+}
+
+type Label struct {
+	Key    string  `json:"key" doc:"Key of the first label of the turns that rules can use, in the order of the registry; empty without one"`
+	Value  string  `json:"value" doc:"Value of the label"`
+	Users  int64   `json:"users" doc:"Members with these turns in the range"`
+	Turns  int64   `json:"turns" doc:"Turns in the range"`
+	Tokens int64   `json:"tokens" doc:"Tokens in the range"`
+	Cost   float64 `json:"cost" doc:"Estimated cost in the range in USD"`
+}
+
+type Labeling struct {
+	Scope
+	Range Span `json:"range" doc:"Days of the range"`
+	Page[Label]
 }
 
 type Choice struct {

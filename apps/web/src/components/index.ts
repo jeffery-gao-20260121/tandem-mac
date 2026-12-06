@@ -8,6 +8,7 @@ export const KeyDialog = defineAsyncComponent(() => import('./KeyDialog.vue'))
 export { default as Keys } from './Keys.vue'
 export { default as Logo } from './Logo.vue'
 export { default as Personal } from './Personal.vue'
+export const ProjectDialog = defineAsyncComponent(() => import('./ProjectDialog.vue'))
 export { default as Range } from './Range.vue'
 export { default as ScopePicker } from './ScopePicker.vue'
 export { default as Selector } from './Selector.vue'

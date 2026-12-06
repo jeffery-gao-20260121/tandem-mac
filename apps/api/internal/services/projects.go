@@ -131,6 +131,10 @@ func (s *Services) CreateProject(ctx context.Context, viewer domain.Viewer, in m
 	if err := s.can(ctx, viewer, domain.ProjectsWrite, target); err != nil {
 		return models.Project{}, err
 	}
+	added, err := ruleset(viewer.Organization, in.Rules)
+	if err != nil {
+		return models.Project{}, err
+	}
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		id, err := q.CreateProject(ctx, schemas.CreateProjectParams{Organization: viewer.Organization, Slug: in.Slug, Name: strings.TrimSpace(in.Name),
 			Kind: strings.TrimSpace(in.Kind), Unit: unit, Budget: in.Budget})
@@ -138,6 +142,10 @@ func (s *Services) CreateProject(ctx context.Context, viewer domain.Viewer, in m
 			return domain.Conflict(fmt.Sprintf("A project with the slug %s already exists", in.Slug))
 		}
 		if err != nil {
+			return err
+		}
+		added.Project = id
+		if err := q.AddRules(ctx, added); err != nil {
 			return err
 		}
 		if err := q.RequestReattribution(ctx, viewer.Organization); err != nil {
@@ -209,14 +217,11 @@ func (s *Services) SaveRules(ctx context.Context, viewer domain.Viewer, in model
 	if err != nil {
 		return models.Project{}, err
 	}
-	added := schemas.AddRulesParams{Organization: viewer.Organization, Project: current.Project.ID, Priorities: []int32{}, Selectors: []string{}}
-	for _, rule := range in.Body.Rules {
-		if err := domain.CheckSelector(rule.Selector); err != nil {
-			return models.Project{}, err
-		}
-		added.Priorities = append(added.Priorities, rule.Priority)
-		added.Selectors = append(added.Selectors, string(pack(rule.Selector)))
+	added, err := ruleset(viewer.Organization, in.Body.Rules)
+	if err != nil {
+		return models.Project{}, err
 	}
+	added.Project = current.Project.ID
 	err = s.store.Transact(ctx, func(q schemas.Querier) error {
 		if _, err := q.ClearRules(ctx, schemas.ClearRulesParams{Organization: viewer.Organization, Project: current.Project.ID}); err != nil {
 			return err
@@ -233,6 +238,18 @@ func (s *Services) SaveRules(ctx context.Context, viewer domain.Viewer, in model
 		return models.Project{}, fmt.Errorf("save the rules of %s: %w", in.Project, err)
 	}
 	return s.single(ctx, viewer, in.Project)
+}
+
+func ruleset(organization string, rules []models.Rule) (schemas.AddRulesParams, error) {
+	added := schemas.AddRulesParams{Organization: organization, Priorities: []int32{}, Selectors: []string{}}
+	for _, rule := range rules {
+		if err := domain.CheckSelector(rule.Selector); err != nil {
+			return added, err
+		}
+		added.Priorities = append(added.Priorities, rule.Priority)
+		added.Selectors = append(added.Selectors, string(pack(rule.Selector)))
+	}
+	return added, nil
 }
 
 func (s *Services) editable(ctx context.Context, viewer domain.Viewer, slug string) (schemas.ProjectRow, domain.Tree, error) {
