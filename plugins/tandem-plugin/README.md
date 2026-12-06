@@ -148,7 +148,7 @@ The hooks, the events, the modules in `hooks/tandem` and the commands are descri
   - `repository`: the git remote of the working directory (`origin`, otherwise the first remote) as `host/path`, without the scheme, credentials, port and `.git`, for example `github.com/mspbots/tandem`. Remotes without a host, such as local paths, give none.
   - `folder`: the last segment of the working directory, `(home)` for the home directory.
   - `project`: the Tandem project from `.tandem.json`, see [Pinning a repository to a project](#pinning-a-repository-to-a-project).
-- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off. Fields are uploaded in full unless the organization sets a length in Tandem (`max_chars`), and then each field is cut at that length.
+- **Conversations**: the prompts, answers, thinking, tool inputs and results and images of each turn, unless "Upload conversations" is off in the plugin options or Tandem turns uploads off. Fields are uploaded in full unless the organization sets a length in Tandem (`max_chars`), and then each field is cut at that length. Secrets are redacted on the computer before upload: the rules of gitleaks v8.30.1 (`hooks/tandem/gitleaks/gitleaks.toml`, MIT, unchanged) and three of our own in `hooks/tandem/redaction.toml` (passwords in URLs, password assignments, `Authorization` headers) find them, and each one becomes `[REDACTED:<rule>]`. A field that can't be checked within 10 seconds per rule is replaced as a whole. Secrets in formats the rules don't know are uploaded as they are.
 - **Earlier sessions**: the first time a token is used on a computer, the sessions of the last 30 days in the `projects` folder of the Claude Code configuration (`CLAUDE_CONFIG_DIR`, otherwise `~/.claude`) are sent as well, as usage stats and, when uploads are on, conversations. They go out in the background over the next session starts, at most 500 events each time; conversations go out about 2 MiB of transcript at a time, taking turns between sessions, and resume where they stopped.
 - **Exclusions**: Tandem's system administrator can exclude repositories, folders, projects or members from reporting, under **System** → **Upload exclusions**. At each session start the plugin fetches the exclusions that apply to the signed-in member with the other settings and drops the matching usage stats events on the computer; once an event of a session matches, the conversation of that session is not uploaded either. Tandem drops matching data on arrival too, so an exclusion added in the middle of a session holds before the plugin fetches it. **My plugin** lists the exclusions that apply to the employee.
 
@@ -199,6 +199,12 @@ The first command runs the wrapper tests, the second adds the upstream tests. Th
 2. Run the full test suite. The wrapper calls upstream functions by name, so the tests in `tests/tandem` fail if one of them changes.
 3. Update the upstream version at the top of this file, of `docs/layers/端侧层.md` and in the sources of the root `README.md`.
 
+## Updating the redaction rules
+
+1. Replace `hooks/tandem/gitleaks/gitleaks.toml` with `config/gitleaks.toml` of the new gitleaks release, unchanged, from `https://raw.githubusercontent.com/gitleaks/gitleaks/<tag>/config/gitleaks.toml`, and its `LICENSE` if that changed.
+2. Run the tests in `tests/tandem`. They compile every rule and check that secrets are caught and ordinary text stays.
+3. Update the gitleaks version in this file, in `docs/layers/端侧层.md` and in the root `README.md`.
+
 ## Releasing
 
 Release the plugin together with Tandem, in one merge into `main`:
@@ -216,3 +222,8 @@ Checked on 2026-12-04:
 - Claude Code: [Manage plugins for your organization](https://code.claude.com/docs/en/plugins/org) · [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) · [Managed settings](https://code.claude.com/docs/en/managed-settings) · [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) · [Plugin loading](https://code.claude.com/docs/en/plugins/loading) · [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) · [Install and manage plugins](https://code.claude.com/docs/en/plugins/install) · [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference) · [Plugin security](https://code.claude.com/docs/en/plugins/security) · [Troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting) · [Hooks](https://code.claude.com/docs/en/hooks) · [Skills](https://code.claude.com/docs/en/skills) · [PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
 - claude.com: [Sync your organization's plugins from a repository](https://claude.com/docs/plugins/org-sync) · [Roll out a plugin to your whole organization](https://claude.com/docs/plugins/org-rollout)
 - uv: [Installation](https://docs.astral.sh/uv/getting-started/installation/)
+
+Checked on 2026-12-06:
+
+- gitleaks: [rules of v8.30.1](https://github.com/gitleaks/gitleaks/blob/v8.30.1/config/gitleaks.toml), the latest release
+- regex: [timeouts and version 1 behaviour](https://pypi.org/project/regex/)

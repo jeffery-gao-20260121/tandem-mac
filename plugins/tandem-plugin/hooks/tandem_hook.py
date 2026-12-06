@@ -5,6 +5,7 @@
 #   "langfuse>=4.7,<5",
 #   "keyring>=25.7,<26",
 #   "diskcache>=5.6,<6",
+#   "regex>=2024.11",
 # ]
 # ///
 import json

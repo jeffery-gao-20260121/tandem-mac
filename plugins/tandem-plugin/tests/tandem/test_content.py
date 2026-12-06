@@ -387,6 +387,22 @@ def test_trace_runs_upstream_with_an_uncapped_flush(upstream, monkeypatch):
     assert seen["start"] is not original
 
 
+def test_trace_redacts_what_the_client_sends(upstream, monkeypatch):
+    from tandem import content, redaction
+
+    received = {}
+    monkeypatch.setattr(upstream.Langfuse, "__init__", lambda client, **keywords: received.update(keywords), raising=False)
+    monkeypatch.setattr(content, "watch", lambda: [True])
+
+    def main():
+        upstream.Langfuse(public_key="pk-lf-test")
+        return 0
+
+    monkeypatch.setattr(upstream, "main", main)
+    assert content.trace() == 0
+    assert received == {"public_key": "pk-lf-test", "mask": redaction.redact}
+
+
 def test_trace_sends_each_message_once(upstream, monkeypatch, tmp_path):
     from tandem import content
 

@@ -1,0 +1,18 @@
+[[rules]]
+id = "url-password"
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,30}://[^\s:/?#@'"\x60]{0,100}:([^\s/?#'"\x60]{3,200})@'''
+keywords = ["://"]
+
+[[rules]]
+id = "password"
+regex = '''(?i)(?:passw(?:or)?d|\u5bc6\u7801)[\w.-]{0,20}[ \t'"]{0,3}(?::=|=>|[=:]|\uff1a|\u662f|\u4e3a)[ \t'"\x60]{0,5}([!#$%*+\-./0-9:=?@A-Z^_a-z~]{8,128})(?:[^!#$%*+\-./0-9:=?@A-Z^_a-z~(\[]|$)'''
+entropy = 2
+keywords = ["passw", "\u5bc6\u7801"]
+[[rules.allowlists]]
+regexes = ['''(?i)^[a-z_./:=-]+$''']
+
+[[rules]]
+id = "authorization"
+regex = '''(?i)\bauthorization[ \t'"]{0,3}[:=][ \t'"\x60]{0,5}(?:basic|bearer|token)[ \t]+([\w~+/.=-]{8,})'''
+entropy = 3
+keywords = ["authorization"]

@@ -16,7 +16,7 @@ from typing import Any
 import langfuse_hook as upstream
 from diskcache import Index
 
-from tandem import background, config, progress, sender, transcripts
+from tandem import background, config, progress, redaction, sender, transcripts
 
 TIMEOUT = 900
 WAIT = 30.0
@@ -149,6 +149,7 @@ def trace() -> int:
     saves: list[tuple[str, upstream.SessionState]] = []
     save = upstream.save_session_state
     read = upstream.read_subagent_jsonl
+    upstream.Langfuse = Client
     upstream.flush_and_shutdown_langfuse_client = flush
     upstream.build_session_history = lambda *arguments: None
     upstream.emit_turn_observations = delta(upstream.emit_turn_observations)
@@ -200,6 +201,11 @@ def seeded(start: Callable[..., Any]) -> Callable[..., Any]:
             SEED.reset(token)
 
     return call
+
+
+class Client(upstream.Langfuse):
+    def __init__(self, **keywords: Any) -> None:
+        super().__init__(**keywords, mask=redaction.redact)
 
 
 class Stable:
