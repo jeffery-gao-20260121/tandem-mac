@@ -175,6 +175,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 42 | 统计事件带每轮的 effort：插件取这一轮最后一条记了 effort 的 assistant 记录，优先用 `perTurnEffort`，没有时用 `effort`；只认 low、medium、high、xhigh、max 五档，认不出或没有记录时不带这个字段。报表按档汇总轮数、token 和估算费用，没有记录的轮次另成一项 | 管理层要知道高档 effort 用了多少轮、花了多少；对话记录的 assistant 记录里带着 `effort` 和 `perTurnEffort`（Claude Code 2.1.330–2.1.336 写的本机记录，2026-12-07 查阅）。【需实测】两个字段的区别和有没有官方说明：本机记录里两者只出现过相同或一方为空 | [端侧层.md](docs/layers/端侧层.md#统计事件) |
 | 43 | 网关转发对话时给每个 span 盖上身份：用户标识仍是成员 id，另在 metadata 里写成员的 `member.email`、`member.name`、`member.external_id` 和组织的 `organization.name`、`organization.external_id`，值为空的不写；外部 ID 是外部应用注册时给的，对接 Logto 的应用里就是 Logto 用户的 sub 和租户 ID。插件传来的用户标识和 member、organization 开头的 metadata 一律去掉 | 在 Langfuse 里看对话要知道是谁、属于哪个租户，不用回 Tandem 查成员 id；身份只认令牌，插件冒充不了。Langfuse v4 把 `langfuse.trace.metadata.*`、`langfuse.observation.metadata.*` 和整段 JSON 的 `langfuse.trace.metadata` 平铺进同一份 metadata（本地 Langfuse v4 实测，2026-12-07），它的 OTel 入库代码还收 `langfuse.metadata` 和 `ai.telemetry.metadata.*`（读本地 worker 的 OtelIngestionProcessor，2026-12-07），所以这几处都要去掉。【需实测】生产的 Langfuse 切到 v4 写入模式前，这些键是否同样平铺。代价：姓名和邮箱对能进 Langfuse 项目的人可见 | [接入层.md](docs/layers/接入层.md#lf-内容转发) |
 | 44 | 删除申请通过时只删他在这个组织的统计、周报和对话，吊销令牌，不停用成员；成员照常在职，插件重新连接后继续上报 | 删数据和离职是两回事：员工要清掉已上报的内容，不等于不再使用；离职由停用成员处理（外部应用、SCIM 或管理后台） | [服务层.md](docs/layers/服务层.md#删除申请) |
+| 45 | 插件自己准备 uv：三个 hook 和三个 skill 都经 `powershell.exe` 运行插件里的 `hooks/uv.ps1`，它先在 PATH 和 uv 常见的安装目录里找 uv；都没有时，SessionStart 用 uv 官方安装器（固定 0.13.10）装到用户目录并加入用户 PATH，一小时内最多试一次，输出写进插件数据目录的 `logs/setup.log`；Python 和依赖照旧由 uv 第一次运行时准备 | IT 漏装 uv 或 PATH 没配好时，hook 静默失败，网站上却显示已连接（实例：uv 装在 `%USERPROFILE%\.local\bin` 但不在 PATH 里）；Claude Code 的插件没有安装时运行的脚本，最早能运行的是 SessionStart（2026-12-07 查阅）；hook 用 exec 形式（`args`，Claude Code 2.1.139 起）直接启动 Windows 自带的 `powershell.exe`，不依赖 Git Bash 和 PATH 里的 uv | [端侧层.md](docs/layers/端侧层.md#hooksjson) |
 
 ## 调研结论
 
@@ -203,7 +204,7 @@ api 和报表对两种账号的处理完全一样，成员记录里记一列“�
 
 托管设置只负责装插件，还有两件事要配套解决，做法见[端侧层.md](docs/layers/端侧层.md#组织下发)：
 
-- 运行环境：IT 给每台电脑预装 git 和 uv（Claude Code 用 git 克隆插件市场），并配置 PyPI 和 Python 的镜像。
+- 运行环境：IT 给每台电脑预装 git（Claude Code 用 git 克隆插件市场），并配置 PyPI 和 Python 的镜像；uv 可以预装，没有时插件第一次开始会话时自己安装。
 - 个人令牌：下发的插件没有令牌，会话开始时插件自动打开浏览器登录页，员工登录后插件拿到令牌，当场开始上报；登录页关掉了或要用用户码时，员工运行 `/tandem-login`。
 
 ### 额度百分比

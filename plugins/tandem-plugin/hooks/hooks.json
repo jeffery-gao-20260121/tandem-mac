@@ -5,7 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --script \"${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py\" session-start",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PLUGIN_ROOT}/hooks/uv.ps1", "install", "run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py", "session-start"],
             "async": true
           }
         ]
@@ -16,7 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --script \"${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py\" stop",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PLUGIN_ROOT}/hooks/uv.ps1", "run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py", "stop"],
             "async": true
           }
         ]
@@ -27,7 +29,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --quiet --script \"${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py\" session-end",
+            "command": "powershell.exe",
+            "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PLUGIN_ROOT}/hooks/uv.ps1", "run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py", "session-end"],
             "timeout": 5
           }
         ]

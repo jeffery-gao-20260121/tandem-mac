@@ -2,7 +2,7 @@
 name: tandem-login
 description: Sign in to Tandem: a browser opens the sign-in page and the plugin is connected once the user signs in; with a user code instead when the user asks for it or this computer has no browser. The plugin opens the sign-in page by itself when a session starts without a valid token; use this when that page was closed or never appeared, when Tandem reports an invalid token, when the user gives a sign-in address, or when the user says "log in to Tandem", "tandem login" or "Tandem is not reporting".
 argument-hint: "[sign-in address] [--code]"
-allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
+allowed-tools: Bash(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*), PowerShell(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*)
 ---
 
 # Sign in to Tandem
@@ -10,7 +10,7 @@ allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 1. Start the sign-in. When the user gives a sign-in address, such as `https://agent.example.com/apps/tandem` from the linking steps of a website, pass it as the value of `--portal` in place of the configured one; add `--code` when the user asks to sign in with a code. Keep `--url` as written:
 
    ```
-   uv run --quiet --script "<skill base directory>/../../scripts/login.py" start --url "${user_config.TANDEM_URL}" --portal "${user_config.TANDEM_LOGIN_URL}"
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<skill base directory>/../../hooks/uv.ps1" run --quiet --script "<skill base directory>/../../scripts/login.py" start --url "${user_config.TANDEM_URL}" --portal "${user_config.TANDEM_LOGIN_URL}"
    ```
 
 2. Tell the user what to do, depending on `mode` in the output:
@@ -22,7 +22,7 @@ allowed-tools: Bash(uv run:*), PowerShell(uv run:*)
 3. Wait for the sign-in:
 
    ```
-   uv run --quiet --script "<skill base directory>/../../scripts/login.py" wait
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<skill base directory>/../../hooks/uv.ps1" run --quiet --script "<skill base directory>/../../scripts/login.py" wait
    ```
 
    It returns after about 90 seconds at most. While the output has `pending` set to true, run the same command again. If the user reports that the sign-in page showed an error, or cannot use a browser on this computer, start again with `--code`.
