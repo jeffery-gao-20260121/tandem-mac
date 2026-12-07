@@ -566,7 +566,7 @@ export const enUS: Messages = {
     erase: 'Delete my data',
     eraseDetail: 'Deletes your stats, shared reports and uploaded conversations in this organization, and revokes all your tokens. An admin whose access covers you handles it.',
     request: 'Request deletion',
-    confirm: { title: 'Ask to delete your data?', detail: 'Once approved, your stats, reports and conversations in this organization are deleted, all your tokens are revoked and you are deactivated. This can’t be undone.' },
+    confirm: { title: 'Ask to delete your data?', detail: 'Once approved, your stats, reports and conversations in this organization are deleted, all your tokens are revoked. This can’t be undone. You stay a member, and the plugin reports again once it reconnects.' },
     revoke: { title: 'Revoke token …{hint}?', detail: 'The plugin on that computer stops reporting at once. This can’t be undone; the next time Claude Code starts there, the plugin opens the sign-in page so you can link it again, or run /tandem-login.' },
   },
   deletion: {
@@ -1067,10 +1067,10 @@ export const enUS: Messages = {
   },
   deletions: {
     list: 'All requests',
-    note: 'Approving deletes stats, reports and conversations, revokes tokens and deactivates the member',
+    note: 'Approving deletes stats, reports and conversations, revokes tokens; the member stays active',
     empty: 'No deletion requests',
     title: 'Handle the request of {name}',
-    warning: 'Approving deletes this member’s stats and reports in this organization and their conversations in Langfuse, revokes all their tokens and deactivates them. This can’t be undone.',
+    warning: 'Approving deletes this member’s stats and reports in this organization and their conversations in Langfuse, revokes all their tokens. This can’t be undone. They stay active, and their plugin reports again once it reconnects.',
     optional: 'Optional, up to 500 characters',
     invalid: 'Up to 500 characters',
     reject: 'Reject',

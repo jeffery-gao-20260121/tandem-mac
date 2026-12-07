@@ -21481,7 +21481,17 @@
                 }
               }
             },
-            "description": "Not found"
+            "description": "The organization or the member is not found (not_found)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "The member is inactive (member_inactive)"
           },
           "429": {
             "content": {

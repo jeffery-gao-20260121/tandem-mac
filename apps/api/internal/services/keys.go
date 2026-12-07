@@ -164,7 +164,7 @@ func (s *Services) CreateMemberKey(ctx context.Context, key domain.Key, in model
 		return models.IssuedKey{}, err
 	}
 	if member.Member.Status != schemas.StatusActive {
-		return models.IssuedKey{}, domain.Missing("The member is inactive")
+		return models.IssuedKey{}, domain.Reason{Kind: domain.ErrInactive, Message: "The member is inactive"}
 	}
 	held, err := s.holds(ctx, in.Organization, member.Member.ID)
 	if err != nil {

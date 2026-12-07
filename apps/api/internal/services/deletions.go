@@ -91,15 +91,6 @@ func (s *Services) ResolveDeletion(ctx context.Context, viewer domain.Viewer, in
 			if details["shares"], err = q.DeleteShares(ctx, schemas.DeleteSharesParams{Organization: member.Organization, Member: member.Member}); err != nil {
 				return err
 			}
-			current, err := q.Member(ctx, schemas.MemberParams{Organization: viewer.Organization, ID: &request.Member})
-			if err != nil {
-				return err
-			}
-			entry := schemas.SaveMemberParams(current.Member)
-			entry.Status = schemas.StatusInactive
-			if _, err := s.save(ctx, q, e, change{actor: viewer, entry: entry, previous: &current.Member, quiet: true}); err != nil {
-				return err
-			}
 			if err := e.RevokeTokens(ctx, viewer.Organization, request.Member); err != nil {
 				return err
 			}
