@@ -127,6 +127,13 @@ type Folder struct {
 	Turns  int64   `json:"turns" doc:"Turns in the range"`
 }
 
+type Effort struct {
+	Effort *string `json:"effort" nullable:"true" enum:"low,medium,high,xhigh,max" doc:"Effort level of the turns, null for turns without one"`
+	Turns  int64   `json:"turns" doc:"Turns in the range"`
+	Tokens int64   `json:"tokens" doc:"Tokens of those turns, subagents included"`
+	Cost   float64 `json:"cost" doc:"Estimated cost of those turns in USD"`
+}
+
 type Category struct {
 	Category string   `json:"category" enum:"read,edit,shell,web,mcp,skill,agent,other" doc:"Tool category"`
 	Calls    int64    `json:"calls" doc:"Calls in the range"`
@@ -149,6 +156,7 @@ type Report struct {
 	Categories []Category   `json:"categories" doc:"Tool calls in the range by category, most called first"`
 	Records    Records      `json:"records" doc:"Personal records in days"`
 	Folders    []Folder     `json:"folders" doc:"Turns by folder label in the range"`
+	Efforts    []Effort     `json:"efforts" doc:"Turns in the range by effort level, from low to max, turns without one last"`
 	Skills     []Use        `json:"skills" doc:"Skill calls in the range"`
 	Connectors []Use        `json:"connectors" doc:"MCP server calls in the range"`
 }
@@ -206,6 +214,7 @@ type Overview struct {
 	Skills       []Rank       `json:"skills" doc:"The 10 most called skills in the range"`
 	Connectors   []Rank       `json:"connectors" doc:"The 10 most called MCP servers in the range"`
 	Folders      []Rank       `json:"folders" doc:"The 10 folders with the most turns in the range, turns without a folder left out"`
+	Efforts      []Effort     `json:"efforts" doc:"Turns in the range by effort level, from low to max, turns without one last"`
 }
 
 type Activity struct {

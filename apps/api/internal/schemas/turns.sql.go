@@ -108,11 +108,11 @@ func (q *Queries) CreateTools(ctx context.Context, arg CreateToolsParams) error 
 }
 
 const createTurn = `-- name: CreateTurn :execrows
-insert into turns (organization, session, number, started, interrupted, subagents, labels, project, token)
+insert into turns (organization, session, number, started, interrupted, subagents, effort, labels, project, token)
 values (
     $1::uuid, $2, $3, $4::timestamptz,
-    $5, $6, $7::jsonb,
-    attribute($1::uuid, $7::jsonb, $4::timestamptz), $8
+    $5, $6, nullif($7::text, '')::effort, $8::jsonb,
+    attribute($1::uuid, $8::jsonb, $4::timestamptz), $9
 )
 on conflict (organization, session, number) do nothing
 `
@@ -124,6 +124,7 @@ type CreateTurnParams struct {
 	Started      time.Time `db:"started"`
 	Interrupted  bool      `db:"interrupted"`
 	Subagents    int32     `db:"subagents"`
+	Effort       string    `db:"effort"`
 	Labels       []byte    `db:"labels"`
 	Token        *string   `db:"token"`
 }
@@ -136,6 +137,7 @@ func (q *Queries) CreateTurn(ctx context.Context, arg CreateTurnParams) (int64, 
 		arg.Started,
 		arg.Interrupted,
 		arg.Subagents,
+		arg.Effort,
 		arg.Labels,
 		arg.Token,
 	)

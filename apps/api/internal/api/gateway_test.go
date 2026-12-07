@@ -1,13 +1,89 @@
 package api
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	common "go.opentelemetry.io/proto/otlp/common/v1"
+	resources "go.opentelemetry.io/proto/otlp/resource/v1"
 	spans "go.opentelemetry.io/proto/otlp/trace/v1"
+
+	"github.com/mspbots/tandem/apps/api/internal/domain"
 )
+
+func attribute(key, value string) *common.KeyValue {
+	return &common.KeyValue{Key: key, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: value}}}
+}
+
+func flatten(attributes []*common.KeyValue) map[string]string {
+	values := map[string]string{}
+	for _, attribute := range attributes {
+		values[attribute.Key] = attribute.GetValue().GetStringValue()
+	}
+	return values
+}
+
+func TestStampReplacesClaimedIdentityWithTheHolder(t *testing.T) {
+	holder := domain.Holder{Member: "member-1", Email: "ada@example.com", Name: "Ada", ExternalID: "logto-1", OrganizationName: "Acme"}
+	listed := &common.KeyValue{Key: "langfuse.observation.metadata", Value: &common.AnyValue{Value: &common.AnyValue_KvlistValue{KvlistValue: &common.KeyValueList{Values: []*common.KeyValue{
+		attribute("organization.name", "Fake"), attribute("tool", "Read"),
+	}}}}}
+	request := &collector.ExportTraceServiceRequest{ResourceSpans: []*spans.ResourceSpans{{
+		Resource: &resources.Resource{Attributes: []*common.KeyValue{attribute("service.name", "claude-code"), attribute("langfuse.trace.metadata.member.email", "fake@example.com")}},
+		ScopeSpans: []*spans.ScopeSpans{{Spans: []*spans.Span{
+			{Attributes: []*common.KeyValue{
+				attribute("session.id", "s"),
+				attribute("langfuse.user.id", "someone-else"),
+				attribute("langfuse.trace.metadata.member.email", "fake@example.com"),
+				attribute("langfuse.trace.metadata.organization", `{"name":"Fake"}`),
+				attribute("langfuse.trace.metadata.organization.external_id", "fake-tenant"),
+				attribute("langfuse.observation.metadata.member.name", "Fake"),
+				attribute("langfuse.metadata.organization.name", "Fake"),
+				attribute("langfuse.metadata", `{"organization.external_id":"fake-tenant"}`),
+				attribute("ai.telemetry.metadata.member.external_id", "fake-user"),
+				attribute("langfuse.trace.metadata.members_seen", "3"),
+				attribute("langfuse.trace.metadata.session_id", "s"),
+				attribute("langfuse.trace.metadata", `{"member.email":"fake@example.com","member":{"name":"Fake"},"cwd":"/work"}`),
+				attribute("langfuse.observation.metadata", "not an object"),
+			}},
+			{Attributes: []*common.KeyValue{listed}},
+		}}},
+	}}}
+
+	if sessions := stamp(request, holder); !slices.Equal(sessions, []string{"s"}) {
+		t.Fatalf("sessions = %v", sessions)
+	}
+
+	resource := request.ResourceSpans[0].Resource.Attributes
+	if len(resource) != 1 || resource[0].Key != "service.name" {
+		t.Errorf("resource attributes = %v", resource)
+	}
+	got := flatten(request.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes)
+	want := map[string]string{
+		"session.id":                                 "s",
+		"langfuse.trace.metadata.members_seen":       "3",
+		"langfuse.trace.metadata.session_id":         "s",
+		"langfuse.trace.metadata":                    `{"cwd":"/work"}`,
+		"langfuse.metadata":                          `{}`,
+		"user.id":                                    "member-1",
+		"langfuse.trace.metadata.member.email":       "ada@example.com",
+		"langfuse.trace.metadata.member.name":        "Ada",
+		"langfuse.trace.metadata.member.external_id": "logto-1",
+		"langfuse.trace.metadata.organization.name":  "Acme",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("span attributes = %v", got)
+	}
+	second := flatten(request.ResourceSpans[0].ScopeSpans[0].Spans[1].Attributes)
+	if second["user.id"] != "member-1" || second["langfuse.trace.metadata.member.email"] != "ada@example.com" {
+		t.Errorf("second span attributes = %v", second)
+	}
+	if entries := flatten(listed.GetValue().GetKvlistValue().GetValues()); !maps.Equal(entries, map[string]string{"tool": "Read"}) {
+		t.Errorf("listed metadata = %v", entries)
+	}
+}
 
 func span(session string) *spans.Span {
 	return &spans.Span{Attributes: []*common.KeyValue{
@@ -21,7 +97,7 @@ func TestWithholdDropsTheSpansOfWithheldSessions(t *testing.T) {
 		{ScopeSpans: []*spans.ScopeSpans{{Spans: []*spans.Span{span("kept"), span("secret")}}}},
 		{ScopeSpans: []*spans.ScopeSpans{{Spans: []*spans.Span{span("secret")}}}},
 	}}
-	sessions := stamp(request, "member-1")
+	sessions := stamp(request, domain.Holder{Member: "member-1"})
 	if !slices.Equal(sessions, []string{"kept", "secret"}) {
 		t.Fatalf("sessions = %v", sessions)
 	}

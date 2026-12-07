@@ -143,7 +143,7 @@ The hooks, the events, the modules in `hooks/tandem` and the commands are descri
 
 ## What is sent
 
-- **Usage stats**: an event per turn (times, prompt length, tokens per model, tool calls, subagents, interruptions) and an event when a session starts and when it ends.
+- **Usage stats**: an event per turn (times, prompt length, tokens per model, tool calls, subagents, interruptions, the effort level Claude Code recorded) and an event when a session starts and when it ends.
 - **Labels** on every usage stats event, only those that have a value:
   - `repository`: the git remote of the working directory (`origin`, otherwise the first remote) as `host/path`, without the scheme, credentials, port and `.git`, for example `github.com/mspbots/tandem`. Remotes without a host, such as local paths, give none.
   - `folder`: the last segment of the working directory, `(home)` for the home directory.

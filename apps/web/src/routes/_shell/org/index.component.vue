@@ -13,7 +13,7 @@ import { getRouteApi } from '@tanstack/vue-router'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Range } from '../../../components'
-import { useCompare, useFigures, useHours, useModels } from '../../../composables'
+import { useCompare, useEfforts, useFigures, useHours, useModels } from '../../../composables'
 import { Project, Scope } from './-components'
 
 const route = getRouteApi('/_shell/org/')
@@ -36,6 +36,7 @@ const { tiles, figure, labels, titles, partial, label, hint, format, tick, serie
 const compare = useCompare()
 const { mix, costs } = useModels(() => overview.value?.models)
 const hours = useHours(overview)
+const efforts = useEfforts(() => overview.value?.efforts)
 
 const scope = computed(() => search.value.scope || overview.value?.scope || '')
 const { loading, failure, message } = usePanel(overview, error)
@@ -221,12 +222,17 @@ const tops = computed(() => {
         </Panel>
       </div>
 
-      <Panel :title="t('overview.folders')" :description="t('overview.ranking')" :loading="loading" :message="message(!tops.folders.items.length)" lazy>
-        <Bars :items="tops.folders.items" :label="label('turns')" :format="formats.integer" :columns="tops.folders.items.length > 4 ? 2 : 1" />
-        <template v-if="tops.folders.items.length > 1" #footer>
-          <Summary :items="tops.folders.summary" />
-        </template>
-      </Panel>
+      <div class="grid gap-4 lg:grid-cols-3">
+        <Panel class="lg:col-span-2" :title="t('overview.folders')" :description="t('overview.ranking')" :loading="loading" :message="message(!tops.folders.items.length)" lazy>
+          <Bars :items="tops.folders.items" :label="label('turns')" :format="formats.integer" :columns="tops.folders.items.length > 4 ? 2 : 1" />
+          <template v-if="tops.folders.items.length > 1" #footer>
+            <Summary :items="tops.folders.summary" />
+          </template>
+        </Panel>
+        <Panel :title="t('report.efforts')" :description="t('report.levels')" :loading="loading" :message="message(!efforts.length)" lazy>
+          <Breakdown :items="efforts" :label="label('turns')" :format="formats.integer" />
+        </Panel>
+      </div>
     </div>
   </Page>
 </template>

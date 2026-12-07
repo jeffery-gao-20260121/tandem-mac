@@ -35,7 +35,8 @@ func (q *Queries) CreateToken(ctx context.Context, arg CreateTokenParams) (strin
 }
 
 const holder = `-- name: Holder :one
-select t.id, t.organization, t.member, m.email, u.path
+select t.id, t.organization, o.name as organization_name, o.external_id as organization_external_id,
+    t.member, m.email, m.name, m.external_id, u.path
 from tokens t
 join members m on m.id = t.member
 join organizations o on o.id = t.organization
@@ -44,11 +45,15 @@ where t.hash = $1 and t.revoked is null and m.status = 'active' and o.active
 `
 
 type HolderRow struct {
-	ID           string  `db:"id"`
-	Organization string  `db:"organization"`
-	Member       string  `db:"member"`
-	Email        string  `db:"email"`
-	Path         *string `db:"path"`
+	ID                     string  `db:"id"`
+	Organization           string  `db:"organization"`
+	OrganizationName       string  `db:"organization_name"`
+	OrganizationExternalID *string `db:"organization_external_id"`
+	Member                 string  `db:"member"`
+	Email                  string  `db:"email"`
+	Name                   string  `db:"name"`
+	ExternalID             *string `db:"external_id"`
+	Path                   *string `db:"path"`
 }
 
 func (q *Queries) Holder(ctx context.Context, hash []byte) (HolderRow, error) {
@@ -57,8 +62,12 @@ func (q *Queries) Holder(ctx context.Context, hash []byte) (HolderRow, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Organization,
+		&i.OrganizationName,
+		&i.OrganizationExternalID,
 		&i.Member,
 		&i.Email,
+		&i.Name,
+		&i.ExternalID,
 		&i.Path,
 	)
 	return i, err

@@ -100,6 +100,7 @@ func (s *Services) Ingest(ctx context.Context, holder domain.Holder, in models.E
 				Started:      event.Started,
 				Interrupted:  event.Interrupted,
 				Subagents:    event.Subagents,
+				Effort:       event.Effort,
 				Labels:       packed,
 				Token:        &holder.ID,
 			})

@@ -28,7 +28,17 @@ func (s *Services) Verify(ctx context.Context, credential domain.Credential) (do
 		if err != nil {
 			return domain.Holder{}, fmt.Errorf("verify the token: %w", err)
 		}
-		holder = domain.Holder{ID: row.ID, Organization: row.Organization, Member: row.Member, Email: row.Email, Path: plain(row.Path)}
+		holder = domain.Holder{
+			ID:                     row.ID,
+			Organization:           row.Organization,
+			OrganizationName:       row.OrganizationName,
+			OrganizationExternalID: plain(row.OrganizationExternalID),
+			Member:                 row.Member,
+			Email:                  row.Email,
+			Name:                   row.Name,
+			ExternalID:             plain(row.ExternalID),
+			Path:                   plain(row.Path),
+		}
 		s.holders.Add(index, holder)
 	}
 	versions := domain.ParseAgent(credential.Agent)

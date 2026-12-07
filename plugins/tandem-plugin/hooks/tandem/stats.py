@@ -31,6 +31,7 @@ USAGE = {
     "input_cache_creation_1h": "cache_write_1h",
     "cache_creation_input_tokens": "cache_write_5m",
 }
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 TOOLS = 500
 WINDOW = timedelta(days=30)
 
@@ -120,6 +121,14 @@ def agents(value: upstream.Turn, subagents: dict[str, dict], workflows: upstream
     return count
 
 
+def effort(messages: list[dict]) -> str | None:
+    for message in reversed(messages):
+        for key in ("perTurnEffort", "effort"):
+            if message.get(key) in EFFORTS:
+                return message[key]
+    return None
+
+
 def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, dict], workflows: upstream.WorkflowAgentTranscriptsByRunId) -> dict:
     usage: dict[str, dict[str, int]] = {}
     seen: set[str] = set()
@@ -144,6 +153,7 @@ def turn(session: str, number: int, value: upstream.Turn, subagents: dict[str, d
         "turn": number,
         "started_at": moment(started),
         "labels": labels.labels(user.get("cwd")) or None,
+        "effort": effort(value.assistant_msgs),
         "usage": [{"model": model, **counts} for model, counts in usage.items()],
         "tools": tools[:TOOLS],
         "subagents": spawned,

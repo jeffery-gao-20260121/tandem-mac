@@ -1443,6 +1443,16 @@ export const Day = zod.object({
 export type Day = zod.input<typeof Day>;
 export type DayOutput = zod.output<typeof Day>;
 
+export const Effort = zod.object({
+  "cost": zod.number().describe('Estimated cost of those turns in USD'),
+  "effort": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal('xhigh'),zod.literal('max'),zod.literal(null)]).nullable().describe('Effort level of the turns, null for turns without one'),
+  "tokens": zod.int().describe('Tokens of those turns, subagents included'),
+  "turns": zod.int().describe('Turns in the range')
+})
+
+export type Effort = zod.input<typeof Effort>;
+export type EffortOutput = zod.output<typeof Effort>;
+
 export const Figure = zod.object({
   "name": zod.enum(['turns', 'active_days', 'sessions', 'tokens', 'cost', 'turns_per_session', 'cache_hit_rate', 'tool_success_rate', 'interruption_rate', 'subagents', 'input', 'output', 'cache_read', 'cache_write', 'users', 'new_users', 'active_rate', 'coverage', 'active_days_per_user', 'cost_per_user']).describe('Metric, defined in the statistics rules of the service layer'),
   "previous": zod.number().nullable().describe('Value over the period of the same length right before the range, up to the same moment; null for a rate whose denominator is 0'),
@@ -1521,6 +1531,12 @@ export const Report = zod.object({
   "date": zod.iso.date().describe('Day in the time zone of the report'),
   "turns": zod.int().nullable().describe('Turns started that day, null for days after today')
 })).describe('Every day of the 52 weeks ending with this week; the range is a part of them'),
+  "efforts": zod.array(zod.object({
+  "cost": zod.number().describe('Estimated cost of those turns in USD'),
+  "effort": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal('xhigh'),zod.literal('max'),zod.literal(null)]).nullable().describe('Effort level of the turns, null for turns without one'),
+  "tokens": zod.int().describe('Tokens of those turns, subagents included'),
+  "turns": zod.int().describe('Turns in the range')
+})).describe('Turns in the range by effort level, from low to max, turns without one last'),
   "figures": zod.array(zod.object({
   "name": zod.enum(['turns', 'active_days', 'sessions', 'tokens', 'cost', 'turns_per_session', 'cache_hit_rate', 'tool_success_rate', 'interruption_rate', 'subagents', 'input', 'output', 'cache_read', 'cache_write', 'users', 'new_users', 'active_rate', 'coverage', 'active_days_per_user', 'cost_per_user']).describe('Metric, defined in the statistics rules of the service layer'),
   "previous": zod.number().nullable().describe('Value over the period of the same length right before the range, up to the same moment; null for a rate whose denominator is 0'),
@@ -1862,6 +1878,12 @@ export const Overview = zod.object({
   "from": zod.int().describe('Smallest value in the bucket'),
   "to": zod.int().nullable().describe('Largest value in the bucket, null for the last bucket')
 })).describe('Seats and the members with turns in the range, by their turns in the range: 0, 1-4, 5-9, 10-19, 20-49, 50-99, 100-199, 200-499, 500 or more'),
+  "efforts": zod.array(zod.object({
+  "cost": zod.number().describe('Estimated cost of those turns in USD'),
+  "effort": zod.union([zod.literal('low'),zod.literal('medium'),zod.literal('high'),zod.literal('xhigh'),zod.literal('max'),zod.literal(null)]).nullable().describe('Effort level of the turns, null for turns without one'),
+  "tokens": zod.int().describe('Tokens of those turns, subagents included'),
+  "turns": zod.int().describe('Turns in the range')
+})).describe('Turns in the range by effort level, from low to max, turns without one last'),
   "figures": zod.array(zod.object({
   "name": zod.enum(['turns', 'active_days', 'sessions', 'tokens', 'cost', 'turns_per_session', 'cache_hit_rate', 'tool_success_rate', 'interruption_rate', 'subagents', 'input', 'output', 'cache_read', 'cache_write', 'users', 'new_users', 'active_rate', 'coverage', 'active_days_per_user', 'cost_per_user']).describe('Metric, defined in the statistics rules of the service layer'),
   "previous": zod.number().nullable().describe('Value over the period of the same length right before the range, up to the same moment; null for a rate whose denominator is 0'),

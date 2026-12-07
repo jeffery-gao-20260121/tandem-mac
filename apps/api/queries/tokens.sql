@@ -1,5 +1,6 @@
 -- name: Holder :one
-select t.id, t.organization, t.member, m.email, u.path
+select t.id, t.organization, o.name as organization_name, o.external_id as organization_external_id,
+    t.member, m.email, m.name, m.external_id, u.path
 from tokens t
 join members m on m.id = t.member
 join organizations o on o.id = t.organization

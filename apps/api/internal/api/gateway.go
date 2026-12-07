@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/http/httputil"
@@ -28,9 +30,15 @@ import (
 const (
 	traces   = "/api/public/otel/v1/traces"
 	identity = "user.id"
+	metadata = "langfuse.trace.metadata"
 	prefix   = "/lf"
 	timeout  = 30 * time.Second
 	quota    = 120
+)
+
+var (
+	containers = []string{metadata, "langfuse.observation.metadata", "langfuse.metadata", "ai.telemetry.metadata"}
+	subjects   = []string{"member", "organization"}
 )
 
 var passages = []struct {
@@ -123,7 +131,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "The traces cannot be read as OTLP")
 		return
 	}
-	sessions := stamp(request, holder.Member)
+	sessions := stamp(request, holder)
 	withheld, err := g.services.Withheld(r.Context(), holder, exclusions, sessions)
 	if err != nil {
 		fail(w, r, err)
@@ -191,19 +199,16 @@ func read(r *http.Request) (*collector.ExportTraceServiceRequest, bool, error) {
 	return request, textual, err
 }
 
-func stamp(request *collector.ExportTraceServiceRequest, member string) []string {
+func stamp(request *collector.ExportTraceServiceRequest, holder domain.Holder) []string {
 	var sessions []string
-	owner := &common.KeyValue{Key: identity, Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: member}}}
-	foreign := func(attribute *common.KeyValue) bool {
-		return attribute.Key == identity || attribute.Key == "langfuse.user.id"
-	}
+	marks := traits(holder)
 	for _, resource := range request.ResourceSpans {
 		if resource.Resource != nil {
-			resource.Resource.Attributes = slices.DeleteFunc(resource.Resource.Attributes, foreign)
+			resource.Resource.Attributes = scrub(resource.Resource.Attributes)
 		}
 		for _, scope := range resource.ScopeSpans {
 			for _, span := range scope.Spans {
-				span.Attributes = append(slices.DeleteFunc(span.Attributes, foreign), owner)
+				span.Attributes = append(scrub(span.Attributes), marks...)
 				if value := session(span); value != "" && !slices.Contains(sessions, value) {
 					sessions = append(sessions, value)
 				}
@@ -211,6 +216,68 @@ func stamp(request *collector.ExportTraceServiceRequest, member string) []string
 		}
 	}
 	return sessions
+}
+
+func traits(holder domain.Holder) []*common.KeyValue {
+	pairs := [][2]string{
+		{identity, holder.Member},
+		{metadata + ".member.email", holder.Email},
+		{metadata + ".member.name", holder.Name},
+		{metadata + ".member.external_id", holder.ExternalID},
+		{metadata + ".organization.name", holder.OrganizationName},
+		{metadata + ".organization.external_id", holder.OrganizationExternalID},
+	}
+	var attributes []*common.KeyValue
+	for _, pair := range pairs {
+		if pair[1] != "" {
+			attributes = append(attributes, &common.KeyValue{Key: pair[0], Value: &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: pair[1]}}})
+		}
+	}
+	return attributes
+}
+
+func scrub(attributes []*common.KeyValue) []*common.KeyValue {
+	return slices.DeleteFunc(attributes, func(attribute *common.KeyValue) bool {
+		if attribute.Key == identity || attribute.Key == "langfuse.user.id" {
+			return true
+		}
+		for _, container := range containers {
+			if attribute.Key == container {
+				return !clean(attribute)
+			}
+			if rest, found := strings.CutPrefix(attribute.Key, container+"."); found && claimed(rest) {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func clean(attribute *common.KeyValue) bool {
+	if list := attribute.GetValue().GetKvlistValue(); list != nil {
+		list.Values = slices.DeleteFunc(list.Values, func(entry *common.KeyValue) bool { return claimed(entry.Key) })
+		return true
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(attribute.GetValue().GetStringValue()), &fields); err != nil || fields == nil {
+		return false
+	}
+	maps.DeleteFunc(fields, func(key string, _ json.RawMessage) bool { return claimed(key) })
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return false
+	}
+	attribute.Value = &common.AnyValue{Value: &common.AnyValue_StringValue{StringValue: string(body)}}
+	return true
+}
+
+func claimed(key string) bool {
+	for _, subject := range subjects {
+		if key == subject || strings.HasPrefix(key, subject+".") {
+			return true
+		}
+	}
+	return false
 }
 
 func session(span *spans.Span) string {

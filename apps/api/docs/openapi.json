@@ -1523,6 +1523,47 @@
         ],
         "type": "object"
       },
+      "Effort": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "description": "Estimated cost of those turns in USD",
+            "format": "double",
+            "type": "number"
+          },
+          "effort": {
+            "description": "Effort level of the turns, null for turns without one",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokens": {
+            "description": "Tokens of those turns, subagents included",
+            "format": "int64",
+            "type": "integer"
+          },
+          "turns": {
+            "description": "Turns in the range",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "effort",
+          "turns",
+          "tokens",
+          "cost"
+        ],
+        "type": "object"
+      },
       "Entry": {
         "additionalProperties": false,
         "properties": {
@@ -3273,6 +3314,13 @@
             },
             "type": "array"
           },
+          "efforts": {
+            "description": "Turns in the range by effort level, from low to max, turns without one last",
+            "items": {
+              "$ref": "#/components/schemas/Effort"
+            },
+            "type": "array"
+          },
           "figures": {
             "description": "users, new_users, active_rate, coverage, active_days_per_user, turns, tokens, cost, cost_per_user and cache_hit_rate",
             "items": {
@@ -3359,6 +3407,7 @@
           "skills",
           "connectors",
           "folders",
+          "efforts",
           "scope",
           "project",
           "timezone"
@@ -4931,6 +4980,13 @@
             },
             "type": "array"
           },
+          "efforts": {
+            "description": "Turns in the range by effort level, from low to max, turns without one last",
+            "items": {
+              "$ref": "#/components/schemas/Effort"
+            },
+            "type": "array"
+          },
           "figures": {
             "description": "turns, active_days, sessions, tokens, cost, turns_per_session, cache_hit_rate, tool_success_rate, interruption_rate and subagents",
             "items": {
@@ -5027,6 +5083,7 @@
           "categories",
           "records",
           "folders",
+          "efforts",
           "skills",
           "connectors"
         ],
@@ -6349,6 +6406,17 @@
       "TurnEvent": {
         "additionalProperties": false,
         "properties": {
+          "effort": {
+            "description": "Effort level Claude Code recorded for the turn; absent when it recorded none",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "type": "string"
+          },
           "event_id": {
             "description": "\u003csession_id\u003e:\u003cturn\u003e",
             "maxLength": 120,

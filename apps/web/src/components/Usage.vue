@@ -13,7 +13,7 @@ import { keepPreviousData } from '@tanstack/vue-query'
 import { Link } from '@tanstack/vue-router'
 import { computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useFigures, useHours, useModels } from '../composables'
+import { useEfforts, useFigures, useHours, useModels } from '../composables'
 import Sessions from './Sessions.vue'
 
 const props = withDefaults(defineProps<{ range: NonNullable<GetMyReportParams['range']>; member?: string; scope?: string }>(), { member: undefined, scope: undefined })
@@ -29,6 +29,7 @@ const { data: report, error, isPlaceholderData } = props.member === undefined
 const { tiles, figure, labels, titles, partial, label, change, trend, alternate } = useFigures(report)
 const { mix, costs } = useModels(() => report.value?.models)
 const hours = useHours(report)
+const efforts = useEfforts(() => report.value?.efforts)
 
 const { loading, failure, message } = usePanel(report, error)
 const silent = computed(() => !!report.value && report.value.days.every((day) => !day.turns))
@@ -274,12 +275,17 @@ const columns = column.columns([
       </Panel>
     </div>
 
-    <Panel :title="t('report.folders')" :description="t('report.share')" :loading="loading" :message="message(!folders.length)" lazy>
-      <Bars :items="folders" :label="label('turns')" :format="formats.integer" :columns="folders.length > 4 ? 2 : 1" />
-      <template v-if="folders.length > 1" #footer>
-        <Summary :items="summaries.folders" />
-      </template>
-    </Panel>
+    <div class="grid gap-4 lg:grid-cols-3">
+      <Panel class="lg:col-span-2" :title="t('report.folders')" :description="t('report.share')" :loading="loading" :message="message(!folders.length)" lazy>
+        <Bars :items="folders" :label="label('turns')" :format="formats.integer" :columns="folders.length > 4 ? 2 : 1" />
+        <template v-if="folders.length > 1" #footer>
+          <Summary :items="summaries.folders" />
+        </template>
+      </Panel>
+      <Panel :title="t('report.efforts')" :description="t('report.levels')" :loading="loading" :message="message(!efforts.length)" lazy>
+        <Breakdown :items="efforts" :label="label('turns')" :format="formats.integer" />
+      </Panel>
+    </div>
 
     <Sessions :range="range" :member="member" :scope="scope" />
   </div>

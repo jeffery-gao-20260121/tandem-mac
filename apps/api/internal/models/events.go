@@ -43,6 +43,7 @@ type TurnEvent struct {
 	Tools       []Tool    `json:"tools" maxItems:"500" doc:"Tool calls in order"`
 	Subagents   int32     `json:"subagents,omitempty" minimum:"0" doc:"Subagents started in the turn, nested ones included"`
 	Interrupted bool      `json:"interrupted,omitempty" doc:"Whether the member interrupted the turn"`
+	Effort      string    `json:"effort,omitempty" enum:"low,medium,high,xhigh,max" doc:"Effort level Claude Code recorded for the turn; absent when it recorded none"`
 }
 
 type Usage struct {

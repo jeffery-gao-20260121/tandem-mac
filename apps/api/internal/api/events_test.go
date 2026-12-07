@@ -1,0 +1,40 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/mspbots/tandem/apps/api/internal/models"
+)
+
+func TestTriageChecksTheEffort(t *testing.T) {
+	registry := huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
+	h := &handlers{registry: registry, events: map[string]*huma.Schema{"turn": registry.Schema(reflect.TypeFor[models.TurnEvent](), false, "")}}
+	started := time.Now().UTC().Format(time.RFC3339)
+	turn := func(number int, effort string) models.Event {
+		extra := ""
+		if effort != "" {
+			extra = fmt.Sprintf(`,"effort":%q`, effort)
+		}
+		return models.Event{RawMessage: json.RawMessage(fmt.Sprintf(`{"type":"turn","event_id":"s:%d","session_id":"s","turn":%d,"started_at":%q,"usage":[],"tools":[]%s}`, number, number, started, extra))}
+	}
+
+	events, rejected := h.triage([]models.Event{turn(1, "max"), turn(2, ""), turn(3, "extreme")})
+
+	efforts := make([]string, 0, len(events.Turns))
+	for _, event := range events.Turns {
+		efforts = append(efforts, event.Effort)
+	}
+	if !slices.Equal(efforts, []string{"max", ""}) {
+		t.Errorf("accepted efforts %q", efforts)
+	}
+	if !slices.Equal(rejected, []models.Rejection{models.Reject("s:3", "effort")}) {
+		t.Errorf("rejected %+v", rejected)
+	}
+}

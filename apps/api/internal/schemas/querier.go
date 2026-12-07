@@ -70,6 +70,7 @@ type Querier interface {
 	DeleteUnit(ctx context.Context, arg DeleteUnitParams) (int64, error)
 	Deletions(ctx context.Context, arg DeletionsParams) ([]DeletionsRow, error)
 	Device(ctx context.Context, hash []byte) (DeviceRow, error)
+	Efforts(ctx context.Context, arg EffortsParams) ([]EffortsRow, error)
 	EndSession(ctx context.Context, arg EndSessionParams) error
 	Entitlements(ctx context.Context, arg EntitlementsParams) ([]EntitlementsRow, error)
 	EraseBindings(ctx context.Context, organization string) (int64, error)

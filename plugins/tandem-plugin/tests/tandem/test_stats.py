@@ -134,6 +134,28 @@ def test_commands_connectors_and_interruptions(stats, upstream, tmp_path):
     assert events[0]["interrupted"] is True
 
 
+def test_effort_comes_from_the_last_assistant_message_that_records_one(stats, upstream, tmp_path):
+    path = tmp_path / "session-e.jsonl"
+
+    def assistant(number: int, **levels) -> dict:
+        return {"type": "assistant", "uuid": f"assistant-{number}", "sessionId": "session-e", "timestamp": f"2026-11-30T09:0{number}:01.000Z", **levels, "message": {"id": f"message-{number}", "role": "assistant", "model": "claude-test", "content": [{"type": "text", "text": "Done."}]}}
+
+    def user(number: int) -> dict:
+        return {"type": "user", "uuid": f"user-{number}", "sessionId": "session-e", "timestamp": f"2026-11-30T09:0{number}:00.000Z", "message": {"role": "user", "content": f"Task {number}."}}
+
+    rows = [
+        user(1), assistant(1, effort="high", perTurnEffort="high"), assistant(2, effort="max", perTurnEffort="max"),
+        user(3), assistant(3, effort="high", perTurnEffort=None),
+        user(4), assistant(4, effort="extreme"),
+        user(5), assistant(5),
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    events = stats.collect("session-e", path, upstream.SessionState(), final=True).events
+    assert [event.get("effort") for event in events] == ["max", "high", None, None]
+    assert "effort" not in events[3]
+
+
 def test_session_boundaries(stats):
     start = stats.boundary("session-a", "start", {"source": "resume", "cwd": "/work/tandem"})
     end = stats.boundary("session-a", "end", {"reason": "clear"})
