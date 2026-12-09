@@ -2,6 +2,8 @@
 
 A Claude Code plugin that reports usage stats and conversation traces to Tandem and adds three local commands. It is a fork of the [Langfuse Claude Code observability plugin](https://github.com/langfuse/Claude-Observability-Plugin) v1.2.2 (MIT).
 
+This is the macOS version, on the branch `mac`: the hooks and the commands run through `/bin/sh` and the token is kept in the login keychain. The Windows version is on `main`.
+
 The organization installs it on every employee's computer through Claude Code managed settings, from the marketplace at the root of this repository: see [Rolling out to the organization](#rolling-out-to-the-organization). The plugin installs uv by itself when the computer doesn't have it. When a session starts without a valid token, the plugin opens the Tandem sign-in page in the browser; the employee signs in once on each computer and reporting starts: see [First use](#first-use).
 
 ## Rolling out to the organization
@@ -16,7 +18,7 @@ Before you start:
 | Platform | `https://agent.mspbots.ai/apps/tandem` is published and serves `/authorize` and `/device`. Tandem has no OIDC sign-in, so employees can link the plugin only there |
 | claude.ai | A Team or Enterprise organization, and its Owner or Primary Owner for step 1 |
 | Computers: Claude Code | v2.1.285 or later, signed in with the company claude.ai account: API keys and third-party providers don't receive server-managed settings. The terminal, the VS Code and JetBrains extensions and the Code tab of Claude Desktop run the plugin; claude.ai and the Chat and Cowork tabs of Claude Desktop don't, because they take their plugins from the claude.ai account |
-| Computers: tools | git on PATH, for Claude Code to clone the marketplace. uv is optional: the plugin looks for it on PATH and in its usual install folders, and when it finds none, the first session start installs uv 0.13.10 with its official installer into `%USERPROFILE%\.local\bin` and adds that folder to the user PATH |
+| Computers: tools | git, for Claude Code to clone the marketplace: the Xcode Command Line Tools (`xcode-select --install`) or Homebrew's git. uv is optional: the plugin looks for it on PATH and in its usual install folders, Homebrew's included, and when it finds none, the first session start installs uv 0.13.10 with its official installer into `~/.local/bin`, which the installer adds to the PATH in the shell profiles |
 | Computers: network | `github.com`, `api.anthropic.com`, `tandem.mspbots.ai`; `astral.sh` for the installer script and `releases.astral.sh`, or the GitHub release of uv, for uv itself when the plugin installs uv (`UV_INSTALLER_GITHUB_BASE_URL` points the second download at an IT mirror; the installer script still comes from `astral.sh`); PyPI or the uv mirrors IT sets, from which uv fetches Python 3.12 and the hook's dependencies on first use |
 
 ### 1. Add the managed settings
@@ -103,10 +105,10 @@ In a Claude Code session the same takes `/plugin marketplace add opendesign-os/t
 
 | What runs | Prompts | Why |
 |---|---|---|
-| The hooks: SessionStart and Stop in the background, SessionEnd within 5 seconds | None | Hooks start `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/hooks/uv.ps1" … run --quiet --script "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py" …` directly, without a shell, as the employee, outside permission rules and the sandbox. `uv.ps1` finds uv and runs it; only SessionStart may install it, at most once an hour, and writes the installer's output to `logs/setup.log` in the plugin's data folder. Not yet tested: whether a group policy that enforces AllSigned stops the hooks despite `-ExecutionPolicy Bypass`. The processes they start in the background, for the conversation upload, the end of a session and the sign-in, have no console window |
+| The hooks: SessionStart and Stop in the background, SessionEnd within 5 seconds | None | Hooks start `/bin/sh "${CLAUDE_PLUGIN_ROOT}/hooks/uv.sh" … run --quiet --script "${CLAUDE_PLUGIN_ROOT}/hooks/tandem_hook.py" …` directly, as the employee, outside permission rules and the sandbox. `uv.sh` finds uv and runs it; only SessionStart may install it, at most once an hour, and writes the installer's output to `logs/setup.log` in the plugin's data folder. The processes they start in the background, for the conversation upload, the end of a session and the sign-in, run in a session of their own, without a terminal |
 | The sign-in that the SessionStart hook starts without a valid token | None | It opens the default browser and listens on `127.0.0.1` for 10 minutes at most |
-| The token in Windows Credential Manager | None | A generic credential `tandem-plugin` of the employee's Windows account, read by the hooks and written by the sign-in |
-| `uv.ps1` in `/tandem-login`, `/tandem-weekly` and `/tandem-find` | None | Each skill's `allowed-tools` pre-approves `Bash(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*)` and `PowerShell(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*)` for its turn, which run `uv.ps1` the way the hooks do, without installing; on Windows Claude Code runs them with the PowerShell tool, which is on by default for claude.ai accounts. The pre-approval holds even when the organization sets `allowManagedPermissionRulesOnly`, because the marketplace is declared in the managed `extraKnownMarketplaces` (v2.1.284 or later) |
+| The token in the login keychain | None as a rule | A generic password `tandem-plugin` in the employee's login keychain, read by the hooks and written by the sign-in. 【需实测】 macOS lets the Python that created it read it without asking; when uv's Python 3.12 is replaced by a newer patch release, macOS may ask once whether that Python may use the item, and **Always Allow** ends the questions |
+| `uv.sh` in `/tandem-login`, `/tandem-weekly` and `/tandem-find` | None | Each skill's `allowed-tools` pre-approves `Bash(/bin/sh *uv.sh* run --quiet --script *)` for its turn, which runs `uv.sh` the way the hooks do, without installing. The wildcards are needed because the path to `uv.sh` is quoted and differs per computer; a command that puts the path in a shell variable is not covered, and Claude Code refuses it as unverifiable (2026-12-09, Claude Code 2.1.339). The pre-approval holds even when the organization sets `allowManagedPermissionRulesOnly`, because the marketplace is declared in the managed `extraKnownMarketplaces` (v2.1.284 or later) |
 | Anything else Claude runs | As usual | The employee's permission settings |
 
 ## First use
@@ -130,7 +132,7 @@ The plugin gets a personal token from Tandem, which is its OAuth 2.0 authorizati
 
 `/tandem-login` runs `scripts/login.py start` and then `scripts/login.py wait`; each `wait` returns after about 90 seconds and Claude runs it again while it reports `pending`. `/tandem-login <address>` signs in on the site at that address for this sign-in, in place of the sign-in address below; the linking steps on **My plugin** of Tandem and of the platform show the command with their own address, worked out from the address of the page, such as `/tandem-login https://agent.mspbots.ai/apps/tandem`. The token still comes from `TANDEM_URL`, so a site given this way can't send the reports elsewhere.
 
-The token goes into Windows Credential Manager through keyring, as the generic credential `tandem-plugin` whose user name is the Tandem address; it is never written into the plugin options or a file. The hooks read it every time they run, so a new token is used at once. The sign-in in progress, and the last one started automatically, are kept in `login.json` in the plugin data folder.
+The token goes into the login keychain through keyring, as the generic password `tandem-plugin` whose account is the Tandem address; it is never written into the plugin options or a file. The hooks read it every time they run, so a new token is used at once. The sign-in in progress, and the last one started automatically, are kept in `login.json` in the plugin data folder.
 
 Two options set the addresses:
 
@@ -167,22 +169,22 @@ The plugin uses the nearest `.tandem.json` from the working directory up, so the
 | Symptom | Cause | Fix |
 |---|---|---|
 | No `tandem-plugin` in `/plugin`, no `/tandem-login` | The managed settings didn't arrive: `/status` doesn't list `Enterprise managed settings (remote)` | Sign in with the company claude.ai account (`claude auth login`), not an API key or a third-party provider; `claude doctor` tells why the fetch failed or was skipped |
-| `/plugin` → **Errors**: `Command 'git' not found or is in an unsafe location` | git isn't on PATH | Install Git for Windows, open a new terminal, check `git --version`, start Claude Code again |
+| `/plugin` → **Errors**: `Command 'git' not found or is in an unsafe location` | git isn't installed | Run `xcode-select --install`, or install git with Homebrew, open a new terminal, check `git --version`, start Claude Code again |
 | `/plugin` → **Errors**: `Git clone timed out after 120s` | `github.com` is slow or blocked | Open access to `github.com`, start Claude Code again |
-| No usage reported after signing in, `logs/tandem.log` in the plugin's data folder stays empty | The hooks can't find or install uv: no network to `astral.sh`, or a group policy blocks PowerShell scripts | Read `logs/setup.log` in the plugin's data folder; install uv with `winget install --id=astral-sh.uv -e`, then start Claude Code again |
+| No usage reported after signing in, `logs/tandem.log` in the plugin's data folder stays empty | The hooks can't find or install uv: no network to `astral.sh` | Read `logs/setup.log` in the plugin's data folder; install uv with `brew install uv`, then start Claude Code again |
 | No sign-in page when Claude Code starts | A sign-in started less than a day ago and didn't finish, the plugin arrived during the session, or the computer has no browser | Run `/tandem-login https://agent.mspbots.ai/apps/tandem` |
 | The sign-in tab reads `Cannot reach Tandem at <address>: <reason>` | This computer can't reach Tandem at that address; the reason names the certificate, name resolution, timeout or proxy problem | Open `<address>/healthz` in a browser on the same computer and send IT the reason and whether the page opened. Then run `/tandem-login` |
 | The sign-in page reads `Members do not sign in on this site` | `TANDEM_LOGIN_URL` is empty, so the plugin opened Tandem's own page | Run `/tandem-login https://agent.mspbots.ai/apps/tandem`. For the sign-ins the plugin starts by itself, set **Sign-in address** to the same address in `/plugin configure tandem-plugin@mspbots` |
 | `The sign-in expired after 10 minutes. Run /tandem-login again.` | The page wasn't finished in time | Run `/tandem-login` again |
 | No browser window from `/tandem-login` | No browser on the computer | Open the address Claude shows, or run `/tandem-login --code` |
-| **My plugin** stays at **Not reported yet** | No turn has ended since signing in, or the hooks fail | Use Claude Code for one turn. For details, turn on **Debug logging** in `/plugin configure tandem-plugin@mspbots` and read `%USERPROFILE%\.claude\plugins\data\tandem-plugin-mspbots\logs\tandem.log` |
+| **My plugin** stays at **Not reported yet** | No turn has ended since signing in, or the hooks fail | Use Claude Code for one turn. For details, turn on **Debug logging** in `/plugin configure tandem-plugin@mspbots` and read `~/.claude/plugins/data/tandem-plugin-mspbots/logs/tandem.log` |
 | **Upgrade** on **My plugin** | The plugin is older than the minimum version shown next to it | `claude plugin marketplace update mspbots`, then `claude plugin update tandem-plugin@mspbots`, then start Claude Code again and use one turn |
 
 To stop the plugin:
 
-- **For everyone**: in the managed settings, set `"tandem-plugin@mspbots": false` under `enabledPlugins`, which blocks the plugin at every scope, including copies installed by hand, and revoke the tokens in Tandem under **Admin** → **Tokens**. 【需实测】 Whether Claude Code then deletes the plugin's files and data folder from each computer. The token stays in Windows Credential Manager either way.
+- **For everyone**: in the managed settings, set `"tandem-plugin@mspbots": false` under `enabledPlugins`, which blocks the plugin at every scope, including copies installed by hand, and revoke the tokens in Tandem under **Admin** → **Tokens**. 【需实测】 Whether Claude Code then deletes the plugin's files and data folder from each computer. The token stays in the login keychain either way.
 - **For one employee**: employees can't turn off or uninstall a plugin that managed settings install. Revoke their tokens under **Admin** → **Tokens**; their computers stop reporting at once, and the plugin asks them to sign in again at the next session start. An employee who wants to send usage stats only turns off **Upload conversations** in `/plugin configure tandem-plugin@mspbots`. To keep one employee's data out of Tandem without asking them to sign in again, the system administrator adds an exclusion with only their email.
-- **A copy installed by hand**: `claude plugin uninstall tandem-plugin@mspbots --scope user`; when no other scope has the plugin, this also deletes its options and data folder. The token stays in Windows Credential Manager: remove the generic credential `tandem-plugin` under **Control Panel** → **Credential Manager** → **Windows Credentials**.
+- **A copy installed by hand**: `claude plugin uninstall tandem-plugin@mspbots --scope user`; when no other scope has the plugin, this also deletes its options and data folder. The token stays in the login keychain: remove it with `security delete-generic-password -s tandem-plugin`, or delete `tandem-plugin` in **Keychain Access**.
 
 ## Tests
 
@@ -191,7 +193,7 @@ uv run --group dev pytest tests/tandem
 uv run --group dev pytest
 ```
 
-The first command runs the wrapper tests, the second adds the upstream tests. The wrapper tests swap Windows Credential Manager for an in-memory keyring; on Windows, one of them starts a real background process to check that it has no console window. The upstream tests assume POSIX: on Windows, seven of them fail because of `HOME`, `fcntl` locks and the log encoding. Run the full suite on Linux.
+The first command runs the wrapper tests, the second adds the upstream tests. The wrapper tests swap the keychain for an in-memory keyring. The launcher tests run `uv.sh` with a home folder of their own and, to check the installation, a stand-in for `curl`, so they need uv but no network. The full suite passes on macOS (2026-12-09: 494 passed, 1 skipped; the skipped test checks for console windows on Windows).
 
 ## Merging upstream
 
@@ -219,7 +221,7 @@ Release the plugin together with Tandem, in one merge into `main`:
 
 Checked on 2026-12-04:
 
-- Claude Code: [Manage plugins for your organization](https://code.claude.com/docs/en/plugins/org) · [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) · [Managed settings](https://code.claude.com/docs/en/managed-settings) · [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) · [Plugin loading](https://code.claude.com/docs/en/plugins/loading) · [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) · [Install and manage plugins](https://code.claude.com/docs/en/plugins/install) · [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference) · [Plugin security](https://code.claude.com/docs/en/plugins/security) · [Troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting) · [Hooks](https://code.claude.com/docs/en/hooks) · [Skills](https://code.claude.com/docs/en/skills) · [PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
+- Claude Code: [Manage plugins for your organization](https://code.claude.com/docs/en/plugins/org) · [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) · [Managed settings](https://code.claude.com/docs/en/managed-settings) · [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) · [Plugin loading](https://code.claude.com/docs/en/plugins/loading) · [Plugin commands](https://code.claude.com/docs/en/plugins/cli-reference) · [Install and manage plugins](https://code.claude.com/docs/en/plugins/install) · [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference) · [Plugin security](https://code.claude.com/docs/en/plugins/security) · [Troubleshoot plugins](https://code.claude.com/docs/en/plugins/troubleshooting) · [Hooks](https://code.claude.com/docs/en/hooks) · [Skills](https://code.claude.com/docs/en/skills)
 - claude.com: [Sync your organization's plugins from a repository](https://claude.com/docs/plugins/org-sync) · [Roll out a plugin to your whole organization](https://claude.com/docs/plugins/org-rollout)
 - uv: [Installation](https://docs.astral.sh/uv/getting-started/installation/)
 

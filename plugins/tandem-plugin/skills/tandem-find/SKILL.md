@@ -1,7 +1,7 @@
 ---
 name: tandem-find
 description: Search earlier Claude Code conversations on this computer, find the session and give the command to continue it. Use when the user says "find the conversation where…", "which session was that … in" or "tandem find".
-allowed-tools: Bash(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*), PowerShell(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*)
+allowed-tools: Bash(/bin/sh *uv.sh* run --quiet --script *)
 ---
 
 # Find an earlier conversation
@@ -10,7 +10,7 @@ allowed-tools: Bash(powershell.exe -NoProfile -ExecutionPolicy Bypass -File:*), 
 2. Run:
 
    ```
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<skill base directory>/../../hooks/uv.ps1" run --quiet --script "<skill base directory>/../../scripts/find.py" --query "keyword1 keyword2" --from YYYY-MM-DD --to YYYY-MM-DD --limit 10
+   /bin/sh "<skill base directory>/../../hooks/uv.sh" run --quiet --script "<skill base directory>/../../scripts/find.py" --query "keyword1 keyword2" --from YYYY-MM-DD --to YYYY-MM-DD --limit 10
    ```
 
    Leave out `--from` and `--to` when there is no date range. The first run builds the index and takes longer.

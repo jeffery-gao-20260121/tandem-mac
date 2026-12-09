@@ -20,7 +20,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 
 ## 范围
 
-覆盖 Windows 电脑上用公司 claude.ai 账号登录的 Claude Code：命令行、VS Code 和 JetBrains 插件、Desktop 的 Code 模式。插件经 claude.ai 的托管设置统一下发。不在范围内：
+覆盖 macOS 电脑上用公司 claude.ai 账号登录的 Claude Code（`mac` 分支；Windows 版在 `main` 分支）：命令行、VS Code 和 JetBrains 插件、Desktop 的 Code 模式。插件经 claude.ai 的托管设置统一下发。不在范围内：
 
 - macOS 和 Linux 电脑；
 - 用 Console API key 登录的 Claude Code：收不到 claude.ai 的托管设置；
@@ -57,7 +57,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 
 | 组件 | 部署 | 所属层 | 技术 | 职责 |
 |---|---|---|---|---|
-| 插件 tandem-plugin | 员工电脑；经 claude.ai 的托管设置统一下发 | 端侧层 | Python 3.12 + uv，fork 自 Langfuse 官方插件，沿用上游代码 | 三个 hook 采集统计和对话、断点续传；本机命令；用插件授权绑定员工：没有有效令牌时自动打开浏览器登录页，登录后自动绑定，也可以用用户码；令牌存在 Windows 凭据管理器 |
+| 插件 tandem-plugin | 员工电脑；经 claude.ai 的托管设置统一下发 | 端侧层 | Python 3.12 + uv，fork 自 Langfuse 官方插件，沿用上游代码 | 三个 hook 采集统计和对话、断点续传；本机命令；用插件授权绑定员工：没有有效令牌时自动打开浏览器登录页，登录后自动绑定，也可以用用户码；令牌存在 macOS 的登录钥匙串 |
 | web | 构建产物打进 api 的镜像，由 api 作为静态文件提供 | 展示层 | Vue 3 单页应用 | 报表网站的界面 |
 | api | Dokploy 集群里的一个 Swarm 服务 | 接入层、服务层 | Go；标准库 net/http、pgx、goose、sqlc、go-oidc 和 x/oauth2（OIDC 登录）、elimity-com/scim（SCIM 2.0）、robfig/cron v3（定时任务） | 在 39300 端口提供 HTTP：插件和外部应用的接口 `/v1/*`、身份提供方的 SCIM 接口 `/scim/v2/*`、转发到 Langfuse 的 `/lf/*`、网站接口 `/api/*`、web 的静态文件；在进程里运行定时任务：清理、沉默检测、重新归属、刷新模型价格 |
 | 统计库 | 外部的 Postgres，Tandem 只用其中的 `tandem` schema | 数据层 | Postgres 16 | 统计和管理数据；schema 手动建，表由 api 启动时迁移 |
@@ -78,7 +78,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 流程 | 何时 | 在哪 | 做什么 |
 |---|---|---|---|
 | [组织下发](docs/layers/端侧层.md#组织下发) | 上线时设一次 | claude.ai 后台、员工电脑 | Owner 在 claude.ai 的托管设置里登记插件市场 mspbots、启用 tandem-plugin、预填登录地址，步骤见[插件 README](plugins/tandem-plugin/README.md#rolling-out-to-the-organization)；IT 给每台电脑预装 git 和 uv → 员工用公司的 claude.ai 账号启动 Claude Code 时自动安装插件 |
-| [绑定](docs/layers/端侧层.md#登录) | 员工第一次使用，或换电脑、令牌失效时 | Claude Code、报表网站 | 会话开始时插件发现没有令牌，或网关拒绝了令牌，就在本机回环地址上等回调，打开浏览器到登录地址（插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem）的 `/authorize`；没登录成功时一天最多自动打开一次，员工可以随时运行 `/tandem-login` 重新打开，或运行网站绑定步骤里给出的 `/tandem-login <登录地址>` 从那个网站登录 → 员工登录后页面替他签发授权码，浏览器跳回本机，插件用授权码和 PKCE 的 code_verifier 换取个人令牌，存进 Windows 凭据管理器；在 `/tandem-login` 里选用户码，或这台电脑没有浏览器时，插件改为显示登录地址的 `/device` 和用户码，员工核对后确认 → 令牌属于登录人当前的组织和成员 → 不用重开 Claude Code，这一轮结束时就开始上报，“我的插件”显示最后上报时间；下次会话开始时插件在后台补报本机 30 天内的历史会话 |
+| [绑定](docs/layers/端侧层.md#登录) | 员工第一次使用，或换电脑、令牌失效时 | Claude Code、报表网站 | 会话开始时插件发现没有令牌，或网关拒绝了令牌，就在本机回环地址上等回调，打开浏览器到登录地址（插件配置 `TANDEM_LOGIN_URL`，默认是 Tandem）的 `/authorize`；没登录成功时一天最多自动打开一次，员工可以随时运行 `/tandem-login` 重新打开，或运行网站绑定步骤里给出的 `/tandem-login <登录地址>` 从那个网站登录 → 员工登录后页面替他签发授权码，浏览器跳回本机，插件用授权码和 PKCE 的 code_verifier 换取个人令牌，存进登录钥匙串；在 `/tandem-login` 里选用户码，或这台电脑没有浏览器时，插件改为显示登录地址的 `/device` 和用户码，员工核对后确认 → 令牌属于登录人当前的组织和成员 → 不用重开 Claude Code，这一轮结束时就开始上报，“我的插件”显示最后上报时间；下次会话开始时插件在后台补报本机 30 天内的历史会话 |
 | [统计上报](docs/layers/接入层.md#post-v1events) | 一轮被下一次提问或会话结束确认完成后 | Stop hook → api → 统计库 | Stop hook 读取新增的对话记录，按官方插件的规则切分轮次，生成带标签（仓库、文件夹、`.tandem.json` 里的项目）的统计事件，调用 `POST /v1/events`；api 校验令牌和字段后入库，按标签归属项目并算出估算费用，报表立刻能看到 |
 | [内容上报](docs/layers/接入层.md#lf-内容转发) | 每轮对话结束，内容通道开着时 | Stop hook → api → Langfuse | 同一个 Stop hook 在子进程里运行官方插件的 hook，按官方格式生成 trace，发到 `/lf/*`；api 把个人令牌换成 Langfuse 项目密钥再转发 |
 | [断网补发](docs/layers/端侧层.md#发送和断点续传) | 发送失败后 | 插件 | 统计事件留在待发列表，下一轮或下次启动时补发，发完再上传对话；Claude Code 保留 30 天的对话记录，补发从记录里取 |
@@ -98,7 +98,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 使用统计 | 内部 | 统计库 | 本人；同一组织里有 `tandem.reports.read` 的人看它覆盖的范围 | 2 年 |
 | 对话内容 | 机密 | 私有 Langfuse | 对话审阅者，在报表网站上查看 | 90 天 |
 | 周报分享 | 内部 | 统计库 | 本人和本人的经理 | 2 年 |
-| 个人令牌、API key | 秘密 | 个人令牌在员工电脑的 Windows 凭据管理器，API key 由外部应用或员工自己保管；统计库只存 SHA-256 | — | 吊销或过期为止 |
+| 个人令牌、API key | 秘密 | 个人令牌在员工电脑的登录钥匙串，API key 由外部应用或员工自己保管；统计库只存 SHA-256 | — | 吊销或过期为止 |
 | api 的密钥和系统管理员密码 | 秘密 | api 的环境变量：生产在 Dokploy 应用的 Environment Settings，本地在 `apps/api/.env` | — | 轮换为止 |
 | 发送进度、搜索索引 | 个人 | 员工电脑 | 本人 | 卸载插件即删除 |
 
@@ -167,7 +167,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 34 | 返回集合的接口统一分页、筛选、排序、搜索和导出：`limit`（默认 50，最多 200）和不透明的 `cursor`（按 AIP-158 的语义实现：偏移量加查询条件的校验和，条件变了返回 400 `invalid_cursor`）；`sort` 一个字段，`-` 表示降序；`q` 搜索声明的字段；筛选直接用字段名，逗号分隔表示任一；`format=csv` 用同样的条件导出并记入审计；响应是 `{items, next_cursor, total, facets}`。每个资源在 api 的 models 里一处声明这些字段，契约从它生成 | 参照 Google AIP-132、AIP-158、JSON:API 的排序和 Stripe、GitHub REST 的列表筛选（2026-12-03 查阅）；网页的表格可以用服务端模式，筛选下拉直接显示分面的数量；同一个接口既能分页浏览也能导出，导出和页面看到的一致 | [接入层.md](docs/layers/接入层.md#列表接口) |
 | 35 | 绑定后补报历史会话：插件第一次用一把令牌时，把本机 30 天内、还没处理过的会话登记为待补发，统计和对话（内容通道开着时）按补发的规则在后台陆续发出 | 员工一绑定就能看到最近一个月的用量，不用从零积累；30 天是 Claude Code 默认保留对话记录的时间，也在网关接收事件的期限内；统计按 event_id、对话按 trace ID 去重，重新绑定不会重复计数 | [端侧层.md](docs/layers/端侧层.md#session-start后台运行) |
 | 36 | 外部应用按外部 ID 注册组织和成员：同一个外部 ID 再注册就是更新，成员的角色（来源为 external 的授权）、单元、经理、时区、账号类型、状态一并同步；同邮箱、还没有外部 ID 的成员会被关联而不是重建；系统级 key 用 `system.members.write`、`system.members.read`，组织级 key 用 `iam.members.write`；删除组织的数据用 `system.organizations.delete`，删掉统计、对话（按成员 id 在 Langfuse 里删除）、成员和 key，只留组织记录和审计 | 外部应用是成员和角色的来源，重放注册不会产生重复；网站上手动授的角色不受同步影响；租户注销后数据能彻底删掉，审计仍可追溯 | [服务层.md](docs/layers/服务层.md#外部应用接入) |
-| 37 | 插件装上就自动绑定：会话开始时没有令牌，或网关拒绝了令牌，插件在后台打开登录地址的 `/authorize`，员工登录后由插件的回环监听直接换取令牌；没登录成功时一天最多自动打开一次，`/tandem-login` 随时可以重新打开。令牌存在 Windows 凭据管理器（keyring），hook 每次运行时读取 | 托管设置装好插件后，员工只要在打开的页面上登录一次就开始上报；令牌仍要员工本人登录才签发，身份不会被冒用；令牌存在凭据管理器，只装了 Desktop 的员工也能绑定，写入后当场生效，不用重开 Claude Code | [端侧层.md](docs/layers/端侧层.md#登录) |
+| 37 | 插件装上就自动绑定：会话开始时没有令牌，或网关拒绝了令牌，插件在后台打开登录地址的 `/authorize`，员工登录后由插件的回环监听直接换取令牌；没登录成功时一天最多自动打开一次，`/tandem-login` 随时可以重新打开。令牌存在登录钥匙串（keyring），hook 每次运行时读取 | 托管设置装好插件后，员工只要在打开的页面上登录一次就开始上报；令牌仍要员工本人登录才签发，身份不会被冒用；令牌存在钥匙串，只装了 Desktop 的员工也能绑定，写入后当场生效，不用重开 Claude Code | [端侧层.md](docs/layers/端侧层.md#登录) |
 | 38 | 内容通道用本地持久队列顺序上传，不一次性并发：会话写进 diskcache 队列，全机唯一的后台 worker 按最旧优先逐个运行上游 hook，发完一个再发下一个，发成功才出队；去掉上游 flush 的 5 秒上限、改由子进程超时兜底，请求体 gzip，遇到 429、5xx 或网络错误按 `Retry-After` 或指数退避把三个通道一起暂停 | 补发和多会话同时触发时也只有一个上传进程：不争锁、不因超时丢内容、不弹窗口，崩溃或重启可续，不突发大量请求；队列用成熟库 diskcache，不自研（参照 Langfuse SDK 的批量与背压、OTel 导出器的退避，2026-12-04） | [端侧层.md](docs/layers/端侧层.md#对话-trace) |
 | 39 | 系统管理员可以设置上报排除：按组织、仓库、文件夹、项目或成员邮箱排除一部分会话，命中的统计和对话由插件在本机、api 在入库和转发时丢弃，不上报、不入库；只影响之后的上报，增删记入审计，成员能看到对自己生效的排除项 | 有些仓库、项目或人员（如客户的保密项目）的数据不应采集，在源头不采集比事后删除更彻底；只有系统管理员能改，排除项公开、有审计，员工看得到，不是隐蔽的例外；插件和 api 两道检查，插件还没拉到新的排除项时 api 照样丢弃 | [接入层.md](docs/layers/接入层.md#上报排除) |
 | 40 | 组织管理员可以删除一个会话：在报表的最近会话里删掉它在 Langfuse 里的对话和统计库里的轮次、用量，记入审计；系统管理员模拟成员时也可以，不管被模拟的成员有没有这个权限；API key 不能带这个权限 | 员工把私人内容带进了会话时只删这一个会话，不必走删除全部数据的删除申请；删除不能恢复，只给组织管理员；系统管理员排查问题时可以代为处理；外部应用不经人工操作不能删数据 | [组织与权限.md](docs/layers/组织与权限.md#tandem-的权限) |
@@ -175,7 +175,7 @@ Tandem 自带一套通用的组织与权限系统，一套部署服务多个组�
 | 42 | 统计事件带每轮的 effort：插件取这一轮最后一条记了 effort 的 assistant 记录，优先用 `perTurnEffort`，没有时用 `effort`；只认 low、medium、high、xhigh、max 五档，认不出或没有记录时不带这个字段。报表按档汇总轮数、token 和估算费用，没有记录的轮次另成一项 | 管理层要知道高档 effort 用了多少轮、花了多少；对话记录的 assistant 记录里带着 `effort` 和 `perTurnEffort`（Claude Code 2.1.330–2.1.336 写的本机记录，2026-12-07 查阅）。【需实测】两个字段的区别和有没有官方说明：本机记录里两者只出现过相同或一方为空 | [端侧层.md](docs/layers/端侧层.md#统计事件) |
 | 43 | 网关转发对话时给每个 span 盖上身份：用户标识仍是成员 id，另在 metadata 里写成员的 `member.email`、`member.name`、`member.external_id` 和组织的 `organization.name`、`organization.external_id`，值为空的不写；外部 ID 是外部应用注册时给的，对接 Logto 的应用里就是 Logto 用户的 sub 和租户 ID。插件传来的用户标识和 member、organization 开头的 metadata 一律去掉 | 在 Langfuse 里看对话要知道是谁、属于哪个租户，不用回 Tandem 查成员 id；身份只认令牌，插件冒充不了。Langfuse v4 把 `langfuse.trace.metadata.*`、`langfuse.observation.metadata.*` 和整段 JSON 的 `langfuse.trace.metadata` 平铺进同一份 metadata（本地 Langfuse v4 实测，2026-12-07），它的 OTel 入库代码还收 `langfuse.metadata` 和 `ai.telemetry.metadata.*`（读本地 worker 的 OtelIngestionProcessor，2026-12-07），所以这几处都要去掉。【需实测】生产的 Langfuse 切到 v4 写入模式前，这些键是否同样平铺。代价：姓名和邮箱对能进 Langfuse 项目的人可见 | [接入层.md](docs/layers/接入层.md#lf-内容转发) |
 | 44 | 删除申请通过时只删他在这个组织的统计、周报和对话，吊销令牌，不停用成员；成员照常在职，插件重新连接后继续上报 | 删数据和离职是两回事：员工要清掉已上报的内容，不等于不再使用；离职由停用成员处理（外部应用、SCIM 或管理后台） | [服务层.md](docs/layers/服务层.md#删除申请) |
-| 45 | 插件自己准备 uv：三个 hook 和三个 skill 都经 `powershell.exe` 运行插件里的 `hooks/uv.ps1`，它先在 PATH 和 uv 常见的安装目录里找 uv；都没有时，SessionStart 用 uv 官方安装器（固定 0.13.10）装到用户目录并加入用户 PATH，一小时内最多试一次，输出写进插件数据目录的 `logs/setup.log`；Python 和依赖照旧由 uv 第一次运行时准备 | IT 漏装 uv 或 PATH 没配好时，hook 静默失败，网站上却显示已连接（实例：uv 装在 `%USERPROFILE%\.local\bin` 但不在 PATH 里）；Claude Code 的插件没有安装时运行的脚本，最早能运行的是 SessionStart（2026-12-07 查阅）；hook 用 exec 形式（`args`，Claude Code 2.1.139 起）直接启动 Windows 自带的 `powershell.exe`，不依赖 Git Bash 和 PATH 里的 uv | [端侧层.md](docs/layers/端侧层.md#hooksjson) |
+| 45 | 插件自己准备 uv：三个 hook 和三个 skill 都经 `/bin/sh` 运行插件里的 `hooks/uv.sh`，它先在 PATH 和 uv 常见的安装目录（含 Homebrew）里找 uv；都没有时，SessionStart 用 uv 官方安装器（固定 0.13.10）装到 `~/.local/bin`，由安装器加进 shell 配置文件里的 PATH，一小时内最多试一次，输出写进插件数据目录的 `logs/setup.log`；Python 和依赖照旧由 uv 第一次运行时准备 | IT 漏装 uv 或 PATH 没配好时，hook 静默失败，网站上却显示已连接（实例：uv 装在 `~/.local/bin` 或 Homebrew 目录但不在 PATH 里，从 Desktop 启动时常见）；Claude Code 的插件没有安装时运行的脚本，最早能运行的是 SessionStart（2026-12-07 查阅）；hook 用 exec 形式（`args`，Claude Code 2.1.139 起）直接启动系统自带的 `/bin/sh`，不依赖 PATH 里的 uv；hook 没有按操作系统区分的字段，所以 Windows 版（`powershell.exe` 和 `uv.ps1`）和 macOS 版分在两个分支 | [端侧层.md](docs/layers/端侧层.md#hooksjson) |
 
 ## 调研结论
 
