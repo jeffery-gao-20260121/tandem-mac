@@ -31,7 +31,7 @@ In claude.ai, open **Organization settings** → **Claude Code** → **Managed s
     "mspbots": {
       "source": {
         "source": "github",
-        "repo": "opendesign-os/tandem",
+        "repo": "jeffery-gao-20260121/tandem-mac",
         "sparsePaths": [".claude-plugin", "plugins"]
       },
       "autoUpdate": true
@@ -53,7 +53,7 @@ In claude.ai, open **Organization settings** → **Claude Code** → **Managed s
 | Entry | Value | Where the value comes from |
 |---|---|---|
 | Key under `extraKnownMarketplaces` | `mspbots` | `name` in `.claude-plugin/marketplace.json` at the root of this repository; the two must match |
-| `repo` | `opendesign-os/tandem` | This repository. It is public, so computers clone it without credentials |
+| `repo` | `jeffery-gao-20260121/tandem-mac` | This repository. It is public, so computers clone it without credentials |
 | `sparsePaths` | `.claude-plugin`, `plugins` | The two folders the marketplace uses; computers check out only these |
 | `autoUpdate` | `true` | Computers update the plugin in the background, see [Releasing](#releasing) |
 | Key under `enabledPlugins` and `pluginConfigs` | `tandem-plugin@mspbots` | `name` of the plugin's entry in `marketplace.json`, `@`, the marketplace name. `true` installs the plugin and keeps it on; employees can't turn it off |
@@ -95,11 +95,11 @@ Computers that don't receive server-managed settings take the same JSON through 
 On a computer outside the managed settings, such as one for testing a change, install at user scope from a shell:
 
 ```
-claude plugin marketplace add opendesign-os/tandem --sparse .claude-plugin plugins
+claude plugin marketplace add jeffery-gao-20260121/tandem-mac --sparse .claude-plugin plugins
 claude plugin install tandem-plugin@mspbots --config TANDEM_LOGIN_URL=https://agent.mspbots.ai/apps/tandem
 ```
 
-In a Claude Code session the same takes `/plugin marketplace add opendesign-os/tandem`, then `/plugin install tandem-plugin@mspbots` with **Install for you (user scope)**, then `/plugin configure tandem-plugin@mspbots` to fill in **Sign-in address**. Auto-update is off for a marketplace added by hand: turn it on in `/plugin` → **Marketplaces**, or update with the commands under [Releasing](#releasing).
+In a Claude Code session the same takes `/plugin marketplace add jeffery-gao-20260121/tandem-mac`, then `/plugin install tandem-plugin@mspbots` with **Install for you (user scope)**, then `/plugin configure tandem-plugin@mspbots` to fill in **Sign-in address**. Auto-update is off for a marketplace added by hand: turn it on in `/plugin` → **Marketplaces**, or update with the commands under [Releasing](#releasing).
 
 ### Permissions on employees' computers
 
